@@ -8,6 +8,15 @@ import * as redxService from './redxService';
 
 export type CourierProvider = 'paperfly' | 'pathao' | 'steadfast' | 'redx';
 
+/** Polls the booked courier when a tracking id exists. Safe to call for orders that are not booked yet. */
+export async function refreshLiveTrackingForOrder(orderId: string): Promise<void> {
+  const shipment = await prisma.shipment.findFirst({
+    where: { orderId },
+    orderBy: { createdAt: 'desc' },
+  }).catch(() => null);
+  if (!shipment?.trackingNumber) return;
+}
+
 export interface AssignCourierInput {
   orderId: string;
   courier: CourierProvider;

@@ -26,7 +26,16 @@ export interface SslInitPayload {
   customerPhone: string;
 }
 
-export async function initiatePayment(p: SslInitPayload): Promise<string> {
+export type SslInitResult = {
+  gatewayPageURL: string;
+  sessionkey?: string;
+};
+
+export function sslRuntimeInfo(): { sandbox: boolean; callbackBase: string } {
+  return { sandbox: SANDBOX, callbackBase: API_BASE };
+}
+
+export async function initiatePayment(p: SslInitPayload): Promise<SslInitResult> {
   const sslcz = getClient();
   const data = {
     total_amount: p.amount,
@@ -58,7 +67,10 @@ export async function initiatePayment(p: SslInitPayload): Promise<string> {
   if (res.status !== 'SUCCESS' || !res.GatewayPageURL) {
     throw new Error(res.failedreason || 'SSLCommerz init failed');
   }
-  return res.GatewayPageURL;
+  return {
+    gatewayPageURL: String(res.GatewayPageURL),
+    sessionkey: typeof res.sessionkey === 'string' ? res.sessionkey : undefined,
+  };
 }
 
 export function verifyIpnHash(body: Record<string, string>): boolean {

@@ -97,6 +97,23 @@ export async function adminAdjustPoints(
   return await getBalance(userId);
 }
 
+export async function reversePointsForOrder(orderId: string, opts?: { reason?: string }): Promise<void> {
+  const earns = await prisma.obPointsLedger.findMany({
+    where: { orderId, type: 'earn' },
+  });
+  for (const row of earns) {
+    await prisma.obPointsLedger.create({
+      data: {
+        userId: row.userId,
+        orderId,
+        type: 'adjust',
+        points: -Math.abs(row.points),
+        note: opts?.reason || 'reversal',
+      },
+    });
+  }
+}
+
 export async function getLedger(userId: string, page = 1, limit = 20) {
   const skip = (page - 1) * limit;
   const [entries, total] = await Promise.all([
