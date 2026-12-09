@@ -316,7 +316,7 @@ function RegisterPageInner() {
             <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 text-sm animate-in fade-in slide-in-from-top-2 duration-300">
               <Gift className="h-4 w-4 shrink-0 text-emerald-600" />
               <span className="text-emerald-700 dark:text-emerald-400">
-                Referral code <strong className="font-mono">{referralCode}</strong> applied — you'll earn bonus rewards!
+                Referral code <strong className="font-mono">{referralCode}</strong> applied — you&apos;ll earn bonus rewards!
               </span>
             </div>
           )}

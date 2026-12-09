@@ -1,4 +1,4 @@
-/* OceanBazar Service Worker — Push Notifications + Offline Cache */
+/* Blooming Buy Service Worker — Push Notifications + Offline Cache */
 
 const CACHE_NAME = 'ob-cache-v1';
 const OFFLINE_URLS = ['/'];
@@ -23,9 +23,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   if (!event.data) return;
   let data = {};
-  try { data = event.data.json(); } catch { data = { title: 'OceanBazar', body: event.data.text() }; }
+  try { data = event.data.json(); } catch { data = { title: 'Blooming Buy', body: event.data.text() }; }
 
-  const title = data.title || 'OceanBazar';
+  const title = data.title || 'Blooming Buy';
   const options = {
     body: data.body || data.message || '',
     icon: '/icon-192.png',

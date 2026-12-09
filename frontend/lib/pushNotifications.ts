@@ -3,7 +3,7 @@
 import { trackPwaEvent } from '@/lib/pwaAnalytics';
 
 /**
- * OceanBazar Web Push Notifications
+ * Blooming Buy Web Push Notifications
  * Uses the Web Push API + service worker (sw.js).
  *
  * Required env var:

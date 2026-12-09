@@ -12,39 +12,39 @@ export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
 }
 
-const SITE_URL = 'https://oceanbazar.com';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Oceanbazar — বাংলাদেশের সেরা অনলাইন শপ',
-    template: '%s | Oceanbazar',
+    default: 'Blooming Buy — Quality & Integrity',
+    template: '%s | Blooming Buy',
   },
   description:
-    'Oceanbazar — বাংলাদেশের অন্যতম সেরা অনলাইন শপিং প্ল্যাটফর্ম। Retail ও Wholesale-এ সেরা দামে ইলেকট্রনিক্স, পোশাক, গৃহসজ্জা ও আরও অনেক কিছু।',
+    'Blooming Buy — বাংলাদেশের পার্সোনাল ও ঘরের জিনিসের দোকান। আসল পণ্য, টাকায় দাম, সারা দেশে ডেলিভারি। Quality & Integrity.',
   keywords: [
-    'oceanbazar', 'online shop bangladesh', 'বাংলাদেশ অনলাইন শপ',
-    'wholesale bangladesh', 'retail shop bd', 'ecommerce bd',
+    'Blooming Buy', 'online shop bangladesh', 'বাংলাদেশ অনলাইন শপ',
+    'press on nails bangladesh', 'sheet mask', 'wholesale bangladesh',
   ],
-  authors: [{ name: 'Oceanbazar', url: SITE_URL }],
-  creator: 'Oceanbazar',
-  publisher: 'Oceanbazar',
+  authors: [{ name: 'Blooming Buy', url: SITE_URL }],
+  creator: 'Blooming Buy',
+  publisher: 'Blooming Buy',
   robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
   openGraph: {
     type: 'website',
     locale: 'bn_BD',
     alternateLocale: 'en_US',
     url: SITE_URL,
-    siteName: 'Oceanbazar',
-    title: 'Oceanbazar — বাংলাদেশের সেরা অনলাইন শপ',
-    description: 'Retail & Wholesale ecommerce for Bangladesh. Best prices guaranteed.',
-    images: [{ url: '/images/og-image.jpg', width: 1200, height: 630, alt: 'Oceanbazar' }],
+    siteName: 'Blooming Buy',
+    title: 'Blooming Buy — Quality & Integrity',
+    description: 'Genuine personal and household goods in Bangladesh. Quality & Integrity.',
+    images: [{ url: '/brand/og-image.png', width: 1200, height: 630, alt: 'Blooming Buy' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Oceanbazar',
-    description: 'Bangladesh\'s best online shop',
-    images: ['/images/og-image.jpg'],
+    title: 'Blooming Buy',
+    description: 'Quality & Integrity. Personal and household goods in Bangladesh.',
+    images: ['/brand/og-image.png'],
   },
   alternates: {
     canonical: SITE_URL,
@@ -54,8 +54,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0a0a0a' },
+    { media: '(prefers-color-scheme: light)', color: '#fbf7fb' },
+    { media: '(prefers-color-scheme: dark)', color: '#140a1c' },
   ],
   width: 'device-width',
   initialScale: 1,

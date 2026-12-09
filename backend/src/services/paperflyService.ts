@@ -50,7 +50,7 @@ export async function createOrder(input: PaperflyOrderInput): Promise<PaperflyOr
     const client = getClient();
     const payload: Record<string, any> = {
       merchantOrderReference: input.merchantOrderReference,
-      storeName: input.storeName || 'Oceanbazar',
+      storeName: input.storeName || 'Blooming Buy',
       productBrief: String(input.productBrief || 'Product').slice(0, 200),
       packagePrice: String(input.packagePrice),
       max_weight: input.max_weight || '0.5',

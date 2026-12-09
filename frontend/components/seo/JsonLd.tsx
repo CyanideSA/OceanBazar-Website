@@ -15,7 +15,7 @@ export function OrganizationJsonLd() {
   const data = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
-    name: 'Oceanbazar',
+    name: 'Blooming Buy',
     url: SITE_URL,
     logo: `${SITE_URL}/ob-brand-logo.png?v=10`,
     sameAs: [
@@ -44,7 +44,7 @@ export function WebSiteJsonLd() {
   const data = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: 'Oceanbazar',
+    name: 'Blooming Buy',
     url: SITE_URL,
     potentialAction: {
       '@type': 'SearchAction',
@@ -109,7 +109,7 @@ export function ProductJsonLd({ product, locale = 'en' }: ProductJsonLdProps) {
     itemCondition: 'https://schema.org/NewCondition',
     seller: {
       '@type': 'Organization',
-      name: 'Oceanbazar',
+      name: 'Blooming Buy',
     },
     priceValidUntil: new Date(Date.now() + 30 * 86400_000).toISOString().split('T')[0],
   };

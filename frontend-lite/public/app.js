@@ -1,4 +1,4 @@
-/* OceanBazar Lite — ES5 progressive enhancement (no frameworks) */
+/* Blooming Buy Lite — ES5 progressive enhancement (no frameworks) */
 (function () {
   'use strict';
 

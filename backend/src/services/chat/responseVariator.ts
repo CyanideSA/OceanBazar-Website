@@ -2,7 +2,7 @@ import type { StructuredMessage, MessageType } from './types';
 import { msgId } from './types';
 
 const GREETINGS = [
-  'Hi{name}! Welcome to OceanBazar — how can I help you today?',
+  'Hi{name}! Welcome to Blooming Buy — how can I help you today?',
   'Hello{name}! Great to see you. What can I assist you with?',
   'Hey{name}! I am here to help with orders, products, returns, and more.',
 ];

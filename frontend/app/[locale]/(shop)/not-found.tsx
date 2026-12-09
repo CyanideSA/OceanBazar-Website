@@ -37,7 +37,7 @@ export default function NotFound() {
 
       <div className="mt-12 flex items-center gap-2 text-sm text-muted-foreground">
         <Waves className="h-4 w-4 text-primary" />
-        <span>OceanBazar — Bangladesh&apos;s Smart Shopping Platform</span>
+        <span>Blooming Buy — Bangladesh&apos;s Smart Shopping Platform</span>
       </div>
     </div>
   );

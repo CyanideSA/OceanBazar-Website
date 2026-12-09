@@ -99,7 +99,7 @@ export default function WholesalePage() {
             <Building2 className="h-8 w-8" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold uppercase tracking-wider opacity-80">OceanBazar</p>
+            <p className="text-xs font-bold uppercase tracking-wider opacity-80">Blooming Buy</p>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight md:text-4xl">{tNav('wholesaleHub')}</h1>
             <p className="mt-2 max-w-xl text-sm opacity-90 md:text-base">{tw('heroSub')}</p>
           </div>

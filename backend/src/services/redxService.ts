@@ -242,7 +242,7 @@ export async function calculateParcelCharge(params: {
 
 // ─── Status Mapping ───────────────────────────────────────────────────────────
 
-/** Maps RedX parcel statuses to internal OceanBazar statuses */
+/** Maps RedX parcel statuses to internal Blooming Buy statuses */
 export function mapRedxStatus(status: string): string {
   const normalized = String(status).toLowerCase().replace(/[\s-]+/g, '_');
   const map: Record<string, string> = {

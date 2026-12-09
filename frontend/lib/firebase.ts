@@ -51,7 +51,7 @@ function getFirebaseApp(): FirebaseApp | null {
     if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development' && !warnedMissing) {
       warnedMissing = true;
       console.warn(
-        '[Oceanbazar] Firebase client env not configured (or still using .env.example placeholders). ' +
+        '[Blooming Buy] Firebase client env not configured (or still using .env.example placeholders). ' +
           'Copy frontend/.env.example → .env.local and set NEXT_PUBLIC_FIREBASE_* . Social login stays disabled until then.'
       );
     }
@@ -62,7 +62,7 @@ function getFirebaseApp(): FirebaseApp | null {
   try {
     cachedApp = getApps().length === 0 ? initializeApp(cfg) : getApps()[0];
   } catch (e) {
-    console.error('[Oceanbazar] Firebase initializeApp failed:', e);
+    console.error('[Blooming Buy] Firebase initializeApp failed:', e);
     cachedApp = null;
   }
 

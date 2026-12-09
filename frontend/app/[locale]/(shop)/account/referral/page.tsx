@@ -109,7 +109,7 @@ export default function ReferralPage() {
         {/* Share quick-access */}
         <div className="flex flex-wrap gap-2 pt-1">
           {[
-            { label: 'WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(`Join OceanBazar using my referral link and get exclusive deals! ${stats.shareUrl}`)}`, color: 'bg-green-500' },
+            { label: 'WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(`Join Blooming Buy using my referral link and get exclusive deals! ${stats.shareUrl}`)}`, color: 'bg-green-500' },
             { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(stats.shareUrl)}`, color: 'bg-blue-600' },
             { label: 'Copy link', href: '#', color: 'bg-primary', onClick: () => copy(stats.shareUrl, 'url') },
           ].map((btn) => (

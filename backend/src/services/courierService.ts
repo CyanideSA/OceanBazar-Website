@@ -69,7 +69,7 @@ export async function assignCourier(input: AssignCourierInput): Promise<AssignCo
       case 'paperfly': {
         const result = await paperflyService.createOrder({
           merchantOrderReference: order.orderNumber,
-          storeName: input.pickMerchantName || process.env.STORE_NAME || 'Oceanbazar',
+          storeName: input.pickMerchantName || process.env.STORE_NAME || 'Blooming Buy',
           productBrief: order.items.map(i => i.productTitle).join(', ').slice(0, 200),
           packagePrice: String(input.codAmount),
           max_weight: input.weight ? String(input.weight) : '0.5',

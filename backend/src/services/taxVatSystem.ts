@@ -1,5 +1,5 @@
 /**
- * Bangladesh VAT + SSLCommerz fee foundation for OceanBazar (Node/Prisma).
+ * Bangladesh VAT + SSLCommerz fee foundation for Blooming Buy (Node/Prisma).
  * - Standard VAT: configurable (default 7.5% exclusive).
  * - SSLCommerz 2.5%: shown and added to customer total for online (SSL) checkout when pass-through is enabled.
  * - Pathao shipping overlay unchanged; shipping/service not VAT'd separately.
@@ -97,7 +97,7 @@ export async function ensureTaxVatSchema(): Promise<void> {
       await prisma.$executeRawUnsafe(`
         INSERT INTO tax_categories (id, code, name, description)
         VALUES
-          ('11111111-1111-1111-1111-111111111111', 'STANDARD', 'Standard VAT', 'Default OceanBazar taxable goods'),
+          ('11111111-1111-1111-1111-111111111111', 'STANDARD', 'Standard VAT', 'Default Blooming Buy taxable goods'),
           ('22222222-2222-2222-2222-222222222222', 'ZERO_RATED', 'Zero-rated', '0% VAT'),
           ('33333333-3333-3333-3333-333333333333', 'EXEMPT', 'Exempt', 'VAT-exempt supplies')
         ON CONFLICT (code) DO NOTHING`);
@@ -109,7 +109,7 @@ export async function ensureTaxVatSchema(): Promise<void> {
         SELECT
           'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
           c.id,
-          'OceanBazar standard inclusive VAT',
+          'Blooming Buy standard inclusive VAT',
           'VAT',
           7.5000,
           TRUE,
@@ -347,7 +347,7 @@ export async function updateTaxAndGatewayConfig(input: {
     )
     SELECT
       c.id,
-      ${`OceanBazar STANDARD VAT ${vatPct}%`},
+      ${`Blooming Buy STANDARD VAT ${vatPct}%`},
       'VAT',
       ${vatPct},
       ${Boolean(input.priceInclusive)},

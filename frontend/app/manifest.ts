@@ -4,13 +4,13 @@ export const dynamic = 'force-static';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Oceanbazar — বাংলাদেশের সেরা অনলাইন শপ',
-    short_name: 'Oceanbazar',
-    description: 'Retail & Wholesale ecommerce for Bangladesh',
+    name: 'Blooming Buy — Quality & Integrity',
+    short_name: 'Blooming Buy',
+    description: 'Genuine personal and household goods in Bangladesh',
     start_url: '/bn',
     display: 'standalone',
-    background_color: '#ffffff',
-    theme_color: '#0ea5e9',
+    background_color: '#fbf7fb',
+    theme_color: '#6d28a8',
     orientation: 'portrait',
     categories: ['shopping', 'lifestyle'],
     icons: [

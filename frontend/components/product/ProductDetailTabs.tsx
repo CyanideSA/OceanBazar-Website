@@ -220,7 +220,7 @@ export default function ProductDetailTabs({ product, tab, onTab, reviews }: Prop
                   {q.answer ? (
                     <p className="text-sm text-muted-foreground">A: {q.answer}</p>
                   ) : (
-                    <p className="text-xs italic text-muted-foreground">Awaiting answer from OceanBazar</p>
+                    <p className="text-xs italic text-muted-foreground">Awaiting answer from Blooming Buy</p>
                   )}
                   <p className="text-xs text-muted-foreground mt-2">
                     Asked by {q.asker_name || 'Customer'} · {new Date(q.asked_at).toLocaleDateString()}

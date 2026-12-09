@@ -33,7 +33,7 @@ export async function uploadMedia(
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
       {
-        folder: `oceanbazar/${folder}`,
+        folder: `Blooming Buy/${folder}`,
         public_id: options.publicId,
         resource_type: options.resourceType || 'auto',
         transformation: options.transformation,

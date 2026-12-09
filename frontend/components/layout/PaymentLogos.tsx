@@ -16,7 +16,7 @@ export default function PaymentLogos({ showLabel = true }: PaymentLogosProps) {
   return (
     <div className="w-full" data-ob-pay-with="1">
       {showLabel && (
-        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-blue-200/70">
+        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-violet-200/70">
           {t('payWith')}
         </p>
       )}

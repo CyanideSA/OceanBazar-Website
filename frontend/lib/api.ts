@@ -191,6 +191,7 @@ export const cartApi = {
 // ─── Orders ───────────────────────────────────────────────────────────────────
 export const ordersApi = {
   place: (data: object) => api.post('/orders/place', data),
+  placeGuest: (data: object) => api.post('/orders/place-guest', data),
   list: (page?: number) => api.get('/orders', { params: { page } }),
   get: (id: string) => api.get(`/orders/${id}`),
   tracking: (id: string) => api.get(`/orders/${id}/tracking`),
@@ -322,6 +323,11 @@ export const deliveryApi = {
   carriers: () => api.get('/delivery/carriers'),
   pathaoQuote: (data: { shippingAddressId: number; itemCount?: number }) =>
     api.post<{ quote: { price: number; provider?: string; discount?: number } }>(
+      '/delivery/pathao/quote',
+      data,
+    ),
+  pathaoQuoteGeo: (data: { pathaoCityId: number; pathaoZoneId: number; itemCount?: number }) =>
+    api.post<{ quote: { price: number; provider?: string } }>(
       '/delivery/pathao/quote',
       data,
     ),

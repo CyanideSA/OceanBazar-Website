@@ -193,7 +193,7 @@ function IntakeFormModal({
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
             <MessageSquare className="h-8 w-8 text-primary" />
           </div>
-          <h2 className="text-xl font-bold text-foreground">OceanBazar Support</h2>
+          <h2 className="text-xl font-bold text-foreground">Blooming Buy Support</h2>
           <p className="mt-2 text-sm text-muted-foreground">
             {accountUser
               ? 'Choose a topic and tell us how we can help.'
@@ -290,8 +290,8 @@ function StatusBar({ status, agentName }: { status: Session['status']; agentName
     waiting_agent: { dot: 'bg-amber-400 animate-pulse', label: 'Connecting you…', sub: 'Finding an available agent' },
     active: { dot: 'bg-emerald-500', label: agentName || 'OB Agent', sub: 'Human agent • Online' },
     finished: { dot: 'bg-muted-foreground', label: 'Conversation closed', sub: 'Resolved' },
-    not_resolved: { dot: 'bg-amber-400 animate-pulse', label: 'OceanBazar Support', sub: 'Waiting for agent' },
-  }[status] || { dot: 'bg-muted-foreground', label: 'OceanBazar Support', sub: '' };
+    not_resolved: { dot: 'bg-amber-400 animate-pulse', label: 'Blooming Buy Support', sub: 'Waiting for agent' },
+  }[status] || { dot: 'bg-muted-foreground', label: 'Blooming Buy Support', sub: '' };
 
   return (
     <div className="flex items-center gap-3 border-b border-border bg-primary px-5 py-3.5">
@@ -608,7 +608,7 @@ function EnabledChatPage() {
                 <div className="py-4 text-center">
                   <div className="inline-flex flex-col items-center gap-2 rounded-2xl border border-border bg-muted/50 px-6 py-4">
                     <p className="text-sm font-medium text-foreground">This conversation has been resolved ✅</p>
-                    <p className="text-xs text-muted-foreground">Thank you for contacting OceanBazar!</p>
+                    <p className="text-xs text-muted-foreground">Thank you for contacting Blooming Buy!</p>
                     <button
                       type="button"
                       onClick={() => { setSession(null); setMessages([]); }}

@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Mail, Facebook, Instagram, Linkedin, Youtube } from 'lucide-react';
 import Logo from '@/components/shared/Logo';
-import OceanVideoBackground from '@/components/shared/OceanVideoBackground';
 import MaintenanceLanguageSwitch from '@/components/status/MaintenanceLanguageSwitch';
 
 const SOCIAL = [
@@ -26,21 +25,20 @@ export default function ProductionMaintenancePage() {
   }, []);
 
   return (
-    <div className="relative min-h-screen overflow-hidden text-white">
-      <OceanVideoBackground />
+    <div className="bb-footer-bg relative min-h-screen overflow-hidden text-white">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-15%,rgba(56,189,248,0.18),transparent)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-15%,rgba(232,121,249,0.2),transparent)]"
       />
-      <div className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-blue-400/50 to-transparent" />
+      <div className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-fuchsia-300/50 to-transparent" />
 
       <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
         <MaintenanceLanguageSwitch />
       </div>
 
       <div className="relative z-10 mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-5 py-16 sm:px-8">
-        <div className="mb-10 drop-shadow-[0_16px_48px_rgba(0,0,0,0.45)]">
-          <Logo width={220} height={103} priority interaction="none" />
+        <div className="mb-10 w-full max-w-sm rounded-3xl bg-[#fbf7fb] px-4 py-3 shadow-soft-lg">
+          <Logo width={320} height={120} priority interaction="footer" showTagline />
         </div>
         <div className="w-full rounded-2xl border border-white/15 bg-black/35 p-8 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-12">
           <p className="text-center text-xs font-semibold uppercase tracking-[0.35em] text-sky-300/95">
@@ -66,10 +64,10 @@ export default function ProductionMaintenancePage() {
           <div className="mt-10 flex flex-col items-center gap-2 border-t border-white/15 pt-8">
             <p className="text-sm text-slate-300">{t('contactLabel')}</p>
             <a
-              href="mailto:oceanbazar@outlook.com"
+              href="mailto:Blooming Buy@outlook.com"
               className="inline-flex items-center gap-2 text-sm font-medium text-sky-200 transition hover:text-white"
             >
-              <Mail className="h-4 w-4" /> oceanbazar@outlook.com
+              <Mail className="h-4 w-4" /> Blooming Buy@outlook.com
             </a>
           </div>
           <div className="mt-8 flex justify-center gap-3">
@@ -86,7 +84,7 @@ export default function ProductionMaintenancePage() {
           </div>
         </div>
         <p className="mt-10 text-center text-xs text-slate-400/90">
-          © {new Date().getFullYear()} OceanBazar · {t('domain')} · {t('rights')}
+          © {new Date().getFullYear()} Blooming Buy · {t('domain')} · {t('rights')}
         </p>
       </div>
     </div>

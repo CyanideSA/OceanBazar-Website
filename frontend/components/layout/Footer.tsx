@@ -8,8 +8,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import LanguageSelect from '@/components/shared/LanguageSelect';
 import PaymentLogos from '@/components/layout/PaymentLogos';
 import Logo from '@/components/shared/Logo';
-import OceanVideoBackground from '@/components/shared/OceanVideoBackground';
 import LiveChatLink from '@/components/chat/LiveChatLink';
+import MessageUsLink from '@/components/shared/MessageUsLink';
 import { ThreadsIcon } from '@/components/shared/ThreadsIcon';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
 import {
@@ -68,25 +68,25 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
   }, [siteSettings, supportEmail, supportPhone, initialSettings, remoteSettings]);
 
   return (
-    <footer className="relative overflow-hidden text-white" data-ob-footer="visible">
-      <OceanVideoBackground overlayClassName="absolute inset-0 bg-gradient-to-b from-slate-950/90 via-blue-950/85 to-slate-950/95" />
+    <footer className="bb-footer-bg relative overflow-hidden text-white" data-ob-footer="visible">
 
       <div className="footer-shimmer absolute inset-0 pointer-events-none" aria-hidden />
 
-      <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-blue-400/50 to-transparent" />
+      <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-fuchsia-300/50 to-transparent" />
 
       <div className="relative z-10">
         <div className="w-full px-4 sm:px-6 lg:px-[0.5in]">
           <div className="grid grid-cols-1 gap-x-8 gap-y-10 pt-14 pb-10 sm:grid-cols-2 lg:grid-cols-4 lg:pt-16 lg:pb-12">
             <div className="min-w-0 sm:col-span-2 lg:col-span-1">
-              <div className="mb-3 -ml-1 w-full max-w-[13rem] sm:max-w-[15rem] lg:max-w-[17.5rem]">
+              <div className="mb-4 w-full max-w-[16rem] rounded-2xl bg-[#fbf7fb] px-3 py-2 shadow-soft sm:max-w-[18rem]">
                 <Logo
                   width={300}
-                  height={85}
+                  height={110}
                   interaction="footer"
+                  showTagline
                 />
               </div>
-              <p className="max-w-md text-sm leading-relaxed text-blue-100/80 text-pretty lg:max-w-xs">
+              <p className="max-w-md text-sm leading-relaxed text-violet-100/80 text-pretty lg:max-w-xs">
                 {t('tagline')}
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2.5" data-ob-footer-socials={String(socialLinks.length)}>
@@ -96,7 +96,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                     href={social.href}
                     target={social.href.startsWith('mailto:') ? undefined : '_blank'}
                     rel={social.href.startsWith('mailto:') ? undefined : 'noopener noreferrer'}
-                    className="flex h-11 w-11 items-center justify-center rounded-full bg-cyan-400 text-slate-950 shadow-md transition-colors hover:bg-cyan-300"
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-violet-950 shadow-md transition-colors hover:bg-fuchsia-50"
                     aria-label={social.label}
                     title={social.label}
                   >
@@ -105,13 +105,19 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                 ))}
                 <Link
                   href={`/${locale}/contact`}
-                  className="flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-slate-900 shadow-md transition-colors hover:bg-cyan-50"
+                  className="flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-violet-950 shadow-md transition-colors hover:bg-fuchsia-50"
                 >
                   {t('contactUs')}
                 </Link>
+                <MessageUsLink
+                  message="Hello Blooming Buy, I would like to place an order."
+                  className="flex h-11 items-center gap-1.5 rounded-full bg-[#25D366] px-4 text-xs font-bold text-white shadow-md transition-colors hover:brightness-105"
+                >
+                  WhatsApp
+                </MessageUsLink>
               </div>
               {(supportEmail || supportPhone) && (
-                <div className="mt-3 space-y-1.5 text-sm text-blue-50">
+                <div className="mt-3 space-y-1.5 text-sm text-violet-50">
                   {supportEmail ? (
                     <a href={`mailto:${supportEmail}`} className="flex items-center gap-1.5 hover:text-white">
                       <Mail className="h-3.5 w-3.5 shrink-0" /> {supportEmail}
@@ -127,8 +133,8 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             </div>
 
             <div>
-              <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-cyan-300">{t('shopSection')}</h4>
-              <ul className="space-y-1.5 text-sm text-blue-100/80">
+              <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-fuchsia-200">{t('shopSection')}</h4>
+              <ul className="space-y-1.5 text-sm text-violet-100/80">
                 <li><Link href={`/${locale}/products`} className="block py-1 transition-colors hover:text-white">{t('allProducts')}</Link></li>
                 <li><Link href={`/${locale}/products/featured`} className="block py-1 transition-colors hover:text-white">{t('featured')}</Link></li>
                 <li><Link href={`/${locale}/products/top-trending`} className="block py-1 transition-colors hover:text-white">{t('topTrending')}</Link></li>
@@ -138,8 +144,8 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             </div>
 
             <div>
-              <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-cyan-300">{tNav('account')}</h4>
-              <ul className="space-y-1.5 text-sm text-blue-100/80">
+              <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-fuchsia-200">{tNav('account')}</h4>
+              <ul className="space-y-1.5 text-sm text-violet-100/80">
                 <li><Link href={`/${locale}/account`} className="block py-1 transition-colors hover:text-white">{t('myAccount')}</Link></li>
                 <li><Link href={`/${locale}/account/orders`} className="block py-1 transition-colors hover:text-white">{t('myOrders')}</Link></li>
                 <li><Link href={`/${locale}/order-tracking`} className="block py-1 transition-colors hover:text-white">Track Order</Link></li>
@@ -152,8 +158,8 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             </div>
 
             <div>
-              <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-cyan-300">{t('business')}</h4>
-              <ul className="space-y-1.5 text-sm text-blue-100/80">
+              <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-fuchsia-200">{t('business')}</h4>
+              <ul className="space-y-1.5 text-sm text-violet-100/80">
                 <li><Link href={`/${locale}/marketing`} className="block py-1 transition-colors hover:text-white">{t('whyOceanBazar')}</Link></li>
                 <li><Link href={`/${locale}/contact`} className="block py-1 transition-colors hover:text-white">{t('contactUs')}</Link></li>
                 <li><Link href={`/${locale}/business-inquiries`} className="block py-1 transition-colors hover:text-white">{t('businessInquiries')}</Link></li>
@@ -174,11 +180,17 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             </div>
           </div>
 
-          <div className="mb-8 rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm sm:p-5">
+          <div className="mb-6 flex flex-wrap gap-2" aria-label={t('payWith')}>
+            {['Cash on Delivery', 'bKash', 'Nagad', 'Cards'].map((label) => (
+              <span key={label} className="bb-pay-chip">{label}</span>
+            ))}
+          </div>
+
+          <div className="mb-8 rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="flex-1">
                 <p className="text-sm font-semibold text-white">Newsletter</p>
-                <p className="mt-1 text-xs text-blue-100/80">Get flash sales, restock alerts, and curated picks first.</p>
+                <p className="mt-1 text-xs text-violet-100/80">Get flash sales, restock alerts, and curated picks first.</p>
               </div>
               <form
                 className="flex w-full flex-col gap-2 xs:flex-row sm:max-w-md"
@@ -196,20 +208,20 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                 }}
               >
                 <div className="flex flex-1 items-center gap-2 rounded-xl border border-white/20 bg-black/20 px-3">
-                  <Mail className="h-4 w-4 text-blue-200/80" />
+                  <Mail className="h-4 w-4 text-fuchsia-200/80" />
                   <input
                     type="email"
                     value={newsletterEmail}
                     onChange={(e) => setNewsletterEmail(e.target.value)}
                     required
                     placeholder="your@email.com"
-                    className="h-11 w-full bg-transparent text-sm text-white placeholder:text-blue-100/60 outline-none"
+                    className="h-11 w-full bg-transparent text-sm text-white placeholder:text-violet-100/60 outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={newsletterState === 'loading'}
-                  className="h-11 rounded-xl bg-cyan-500 px-4 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                  className="h-11 rounded-full bg-white px-5 text-sm font-semibold text-violet-950 transition hover:bg-fuchsia-50 disabled:opacity-50"
                 >
                   {newsletterState === 'loading' ? 'Joining…' : 'Subscribe'}
                 </button>
@@ -224,8 +236,8 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
           </div>
 
           {(siteSettings?.registeredAddress || siteSettings?.tradeLicenseNo || siteSettings?.tinNumber) && (
-            <div className="mb-6 space-y-1 text-center text-xs text-blue-100/70 sm:text-left">
-              {siteSettings?.legalName ? <p className="font-semibold text-blue-50/90">{siteSettings.legalName}</p> : null}
+            <div className="mb-6 space-y-1 text-center text-xs text-violet-100/70 sm:text-left">
+              {siteSettings?.legalName ? <p className="font-semibold text-violet-50/90">{siteSettings.legalName}</p> : null}
               {siteSettings?.registeredAddress ? (
                 <p className="whitespace-pre-line">{siteSettings.registeredAddress}</p>
               ) : null}
@@ -243,8 +255,8 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             className="flex flex-col items-center gap-3 py-5 text-center sm:flex-row sm:justify-between sm:text-left"
             style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
           >
-            <p className="text-xs text-blue-200/70">
-              &copy; {year} Oceanbazar &middot; Made in Bangladesh
+            <p className="text-xs text-violet-200/70">
+              &copy; {year} Blooming Buy &middot; Made in Bangladesh
             </p>
             <LanguageSelect variant="footer" className="justify-end" />
           </div>

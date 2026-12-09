@@ -143,7 +143,7 @@ function ProductCard({ product }: Props) {
   return (
     <div
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-xl border border-border/60 bg-card text-card-foreground',
+        'group relative flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground',
         'shadow-soft transition-all duration-300',
         'hover:border-primary/20 hover:shadow-soft-lg hover:-translate-y-0.5',
       )}
@@ -152,7 +152,7 @@ function ProductCard({ product }: Props) {
       <Link
         href={productHref}
         prefetch={false}
-        className="relative aspect-square overflow-hidden bg-muted"
+        className="relative aspect-square overflow-hidden bg-[#f6f0f8]"
         data-no-nav-loading="true"
         onMouseEnter={() => {
           if (!isIosWebKit()) router.prefetch(productHref);

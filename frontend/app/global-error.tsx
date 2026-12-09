@@ -44,7 +44,7 @@ export default function GlobalError({
       >
         <img
           src="/ob-brand-logo.png?v=7"
-          alt="OceanBazar"
+          alt="Blooming Buy"
           width={200}
           height={94}
           style={{ height: 'auto', width: 'min(200px, 70vw)', objectFit: 'contain', marginBottom: '1.5rem' }}
@@ -66,7 +66,7 @@ export default function GlobalError({
           কিছু ভুল হয়েছে, দয়া করে ফিরে যান!
         </p>
         <p style={{ color: '#94a3b8', maxWidth: '28rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          {error?.message || 'Oceanbazar hit an unexpected error. Please try again.'}
+          {error?.message || 'Blooming Buy hit an unexpected error. Please try again.'}
         </p>
         {error?.digest ? (
           <p style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: '#64748b', marginBottom: '1.5rem' }}>

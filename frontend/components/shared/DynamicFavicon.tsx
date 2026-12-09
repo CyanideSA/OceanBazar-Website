@@ -17,7 +17,7 @@ export default function DynamicFavicon() {
   useEffect(() => {
     if (!mounted) return;
 
-    const href = resolvedTheme === 'dark' ? '/favicon-dark.svg' : '/favicon-light.svg';
+    const href = resolvedTheme === 'dark' ? '/brand/favicon-dark.svg' : '/brand/favicon.svg';
     let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
 
     if (!link) {
