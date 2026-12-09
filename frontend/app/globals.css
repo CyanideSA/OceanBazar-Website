@@ -475,13 +475,13 @@ html, body {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid #d9c4ea;
+  background: #ffffff;
   padding: 0.3rem 0.7rem;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: #faf5ff;
+  color: #3d2a48;
 }
 
 html.ob-recaptcha-badge .grecaptcha-badge {
