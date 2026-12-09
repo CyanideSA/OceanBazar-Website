@@ -299,7 +299,7 @@ function RegisterPageInner() {
           {/* Logo */}
           <div className="text-center mb-8">
             <Link href={`/${locale}`} className="inline-flex items-center justify-center">
-              <Logo width={182} height={76} priority interaction="brand" />
+              <Logo width={260} priority interaction="brand" />
             </Link>
             <p className="text-muted-foreground mt-2">{t('register')}</p>
           </div>

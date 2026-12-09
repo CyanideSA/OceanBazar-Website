@@ -67,7 +67,6 @@ module.exports = {
       fontFamily: {
         sans: ['var(--font-poppins)', 'system-ui', '-apple-system', 'sans-serif'],
         display: ['var(--font-display)', 'Georgia', 'serif'],
-        script: ['var(--font-script)', 'cursive'],
         bengali: ['var(--font-bengali)', 'Hind Siliguri', 'Noto Sans Bengali', 'system-ui', 'sans-serif'],
       },
       fontSize: {

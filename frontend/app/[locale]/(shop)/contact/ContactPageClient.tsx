@@ -8,7 +8,7 @@ import { Mail, Phone, MapPin, Facebook, Instagram, Youtube, Twitter, MessageCirc
 import { storefrontApi } from '@/lib/api';
 import LiveChatLink from '@/components/chat/LiveChatLink';
 import MessageUsLink from '@/components/shared/MessageUsLink';
-import BrandLockup from '@/components/shared/BrandLockup';
+import Logo from '@/components/shared/Logo';
 import { messengerHref } from '@/lib/brand';
 import { ThreadsIcon } from '@/components/shared/ThreadsIcon';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
@@ -190,7 +190,7 @@ export default function ContactPageClient({
         </section>
 
         <div className="flex min-h-[240px] items-center justify-center overflow-hidden rounded-3xl border border-white/80 bg-gradient-to-br from-fuchsia-50 via-white to-violet-100 p-6 shadow-soft">
-          <BrandLockup />
+          <Logo width={380} interaction="none" />
         </div>
       </div>
     </div>

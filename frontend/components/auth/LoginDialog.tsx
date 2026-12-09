@@ -196,7 +196,7 @@ export default function LoginDialog() {
                 transition={{ delay: 0.1 }}
                 className="relative flex flex-col items-center gap-2"
               >
-                <Logo width={156} height={72} interaction="brand" />
+                <Logo width={220} interaction="brand" />
                 <p className="text-xs font-medium text-muted-foreground">{t('login')}</p>
               </motion.div>
             </div>

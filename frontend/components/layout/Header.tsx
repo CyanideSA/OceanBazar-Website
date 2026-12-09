@@ -66,7 +66,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
           {/* Row 1: Logo + Icons */}
           <div className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5">
             <Link href={`/${locale}`} className="header-logo-link shrink-0 overflow-visible">
-              <Logo width={148} height={56} priority interaction="brand" />
+              <Logo width={176} priority interaction="brand" />
             </Link>
 
             <div className="flex-1" />
@@ -129,7 +129,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
           {/* Row 1: Logo | Categories | Search | Right cluster */}
           <div className="flex w-full items-center gap-3 pt-3 pb-1">
             <Link href={`/${locale}`} className="header-logo-link flex shrink-0 items-center overflow-visible">
-              <Logo width={210} height={78} priority interaction="brand" />
+              <Logo width={248} priority interaction="brand" />
             </Link>
 
             <div className="shrink-0">
@@ -262,7 +262,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
         {/* Drawer header */}
         <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
           <Link href={`/${locale}`} onClick={closeAll} className="flex items-center">
-            <Logo width={118} height={56} interaction="brand" />
+            <Logo width={168} interaction="brand" />
           </Link>
           <button
             type="button"

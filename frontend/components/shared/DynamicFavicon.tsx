@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 
 /**
  * Dynamically switches the favicon based on the current theme.
- * Light theme → /favicon-light.svg
- * Dark theme  → /favicon-dark.svg
+ * Light theme → ivory butterfly mark.
+ * Dark theme  → the same crop on a plum tile.
  */
 export default function DynamicFavicon() {
   const { resolvedTheme } = useTheme();
@@ -17,7 +17,7 @@ export default function DynamicFavicon() {
   useEffect(() => {
     if (!mounted) return;
 
-    const href = resolvedTheme === 'dark' ? '/brand/favicon-dark.svg' : '/brand/favicon.svg';
+    const href = resolvedTheme === 'dark' ? '/brand/favicon-dark.png' : '/brand/favicon.png';
     let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
 
     if (!link) {
@@ -26,7 +26,7 @@ export default function DynamicFavicon() {
       document.head.appendChild(link);
     }
 
-    link.type = 'image/svg+xml';
+    link.type = 'image/png';
     link.href = href;
   }, [resolvedTheme, mounted]);
 

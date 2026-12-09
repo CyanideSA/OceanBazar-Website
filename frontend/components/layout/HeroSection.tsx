@@ -13,7 +13,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import { ShoppingBag, Package, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import MessageUsLink from '@/components/shared/MessageUsLink';
-import BrandLockup from '@/components/shared/BrandLockup';
+import Logo from '@/components/shared/Logo';
 import { storefrontApi } from '@/lib/api';
 import { AB_TESTS, useAbVariant, trackAbEvent } from '@/lib/abTest';
 
@@ -528,7 +528,7 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
         </div>
         <div className="relative mx-auto w-full max-w-md">
           <div className="rounded-[2rem] border border-white/80 bg-white/75 p-4 shadow-soft-lg sm:p-6">
-            <BrandLockup />
+            <Logo width={440} priority interaction="none" />
           </div>
         </div>
       </div>

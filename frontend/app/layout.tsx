@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Playfair_Display, Poppins, Hind_Siliguri, Great_Vibes } from 'next/font/google';
+import { Playfair_Display, Poppins, Hind_Siliguri } from 'next/font/google';
 import MetaPixel from '@/components/analytics/MetaPixel';
 import './globals.css';
 
@@ -15,12 +15,6 @@ const playfair = Playfair_Display({
   subsets: ['latin'],
   weight: ['500', '600', '700'],
   variable: '--font-display',
-  display: 'swap',
-});
-const greatVibes = Great_Vibes({
-  subsets: ['latin'],
-  weight: '400',
-  variable: '--font-script',
   display: 'swap',
 });
 const hindSiliguri = Hind_Siliguri({
@@ -41,8 +35,10 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
   icons: {
     icon: [
-      { url: '/brand/favicon.svg', type: 'image/svg+xml' },
+      { url: '/brand/favicon.png', type: 'image/png', sizes: '32x32' },
+      { url: '/favicon.ico', sizes: 'any' },
     ],
+    apple: [{ url: '/brand/apple-touch-icon.png', sizes: '180x180' }],
   },
   openGraph: {
     type: 'website',
@@ -166,7 +162,7 @@ const LITE_DEVICE_HINT = `(function(){
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="bn" suppressHydrationWarning className={`${poppins.variable} ${playfair.variable} ${greatVibes.variable} ${hindSiliguri.variable}`}>
+    <html lang="bn" suppressHydrationWarning className={`${poppins.variable} ${playfair.variable} ${hindSiliguri.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LITE_DEVICE_HINT }} />
         {/* #region agent log */}
