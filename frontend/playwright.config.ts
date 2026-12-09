@@ -47,6 +47,9 @@ export default defineConfig({
       use: {
         ...devices['iPhone 13'],
         baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000',
+        // Playwright's iPhone 13 agent reports iOS 15, which the storefront
+        // treats as an old phone and sends to the lite site. Stay on the full shop.
+        storageState: './tests/e2e/helpers/full-view-storage.json',
       },
     },
     /* Admin panel — different base URL */
