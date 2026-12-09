@@ -16,7 +16,7 @@ export default async function MarketingPage(props: { params: Promise<{ locale: s
 
       {/* ── Hero ──────────────────────────────────────────────────────── */}
       <div className="mb-12 overflow-hidden rounded-2xl bg-gradient-to-br from-primary/90 to-primary px-8 py-14 text-primary-foreground shadow-soft md:px-14">
-        <p className="text-xs font-bold uppercase tracking-widest opacity-75">OceanBazar Platform</p>
+        <p className="text-xs font-bold uppercase tracking-widest opacity-75">Blooming Buy</p>
         <h1 className="mt-3 max-w-2xl text-3xl font-extrabold leading-tight tracking-tight md:text-5xl">
           {t('heroTitle')}
         </h1>
@@ -37,7 +37,7 @@ export default async function MarketingPage(props: { params: Promise<{ locale: s
         </div>
       </div>
 
-      {/* ── Why OceanBazar ────────────────────────────────────────────── */}
+      {/* ── Why Blooming Buy ────────────────────────────────────────────── */}
       <section className="mb-12">
         <div className="mb-6">
           <h2 className="text-2xl font-bold text-foreground">{t('whyTitle')}</h2>

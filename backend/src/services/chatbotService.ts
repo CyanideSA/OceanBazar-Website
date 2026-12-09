@@ -1,5 +1,5 @@
 /**
- * Rule-based e-commerce chatbot for OceanBazar.
+ * Rule-based e-commerce chatbot for Blooming Buy.
  * Delegates to the unified chat engine (no external AI).
  */
 export type { StructuredMessage as BotMessage } from './chat/types';

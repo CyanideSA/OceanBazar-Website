@@ -41,6 +41,8 @@ export interface CouponValidationResult {
 export interface CouponApplicationResult {
   discountAmount: number;
   freeShipping: boolean;
+  freeService: boolean;
+  freeVat: boolean;
 }
 
 // ─── Validation ───────────────────────────────────────────────────────────────
@@ -84,17 +86,17 @@ export function applyCoupon(
     case 'percent': {
       const pct = Math.min(100, Math.max(0, coupon.value));
       const raw = (subtotal * pct) / 100;
-      return { discountAmount: round2(Math.min(raw, subtotal)), freeShipping: false };
+      return { discountAmount: round2(Math.min(raw, subtotal)), freeShipping: false, freeService: false, freeVat: false };
     }
     case 'fixed': {
-      return { discountAmount: round2(Math.min(coupon.value, subtotal)), freeShipping: false };
+      return { discountAmount: round2(Math.min(coupon.value, subtotal)), freeShipping: false, freeService: false, freeVat: false };
     }
     case 'free_shipping': {
-      return { discountAmount: 0, freeShipping: true };
+      return { discountAmount: 0, freeShipping: true, freeService: false, freeVat: false };
     }
     default: {
       const _exhaustive: never = coupon.type;
-      return { discountAmount: 0, freeShipping: false };
+      return { discountAmount: 0, freeShipping: false, freeService: false, freeVat: false };
     }
   }
 }

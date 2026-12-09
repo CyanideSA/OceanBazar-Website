@@ -167,17 +167,17 @@ async function loadEntityContext(entityType: SeoEntityType, entityId: string, lo
 // ─── AI / heuristic generation ────────────────────────────────────────────────
 
 function heuristicSeo(entityType: SeoEntityType, ctx: { name: string; description?: string | null; category?: string | null; canonicalUrl?: string }) {
-  const suffix = ' | OceanBazar Bangladesh';
+  const suffix = ' | Blooming Buy Bangladesh';
   const baseTitle = `${ctx.name}${ctx.category ? ` - ${ctx.category}` : ''}`;
   const metaTitle = (baseTitle.length + suffix.length > 60 ? baseTitle.slice(0, 57 - suffix.length) + '…' : baseTitle) + suffix;
   const baseDesc = ctx.description || `Buy ${ctx.name} online in Bangladesh at the best price.`;
-  const metaDescription = `${baseDesc} Fast delivery, secure payment & OB Points rewards on OceanBazar.`.slice(0, 160);
+  const metaDescription = `${baseDesc} Fast delivery, secure payment & OB Points rewards on Blooming Buy.`.slice(0, 160);
   const keywords = Array.from(new Set([
     ...ctx.name.toLowerCase().split(/\s+/).filter((w) => w.length > 2),
-    'oceanbazar', 'bangladesh', 'online shopping', 'buy online',
+    'Blooming Buy', 'bangladesh', 'online shopping', 'buy online',
   ])).slice(0, 12);
   const faq = [
-    { question: `Is ${ctx.name} available for delivery across Bangladesh?`, answer: `Yes. OceanBazar delivers ${ctx.name} nationwide via trusted couriers.` },
+    { question: `Is ${ctx.name} available for delivery across Bangladesh?`, answer: `Yes. Blooming Buy delivers ${ctx.name} nationwide via trusted couriers.` },
     { question: `What payment methods can I use for ${ctx.name}?`, answer: 'You can pay with bKash, Nagad, SSLCommerz cards or Cash on Delivery.' },
   ];
   const schemaJson = buildSchema(entityType, ctx.name, metaDescription, ctx.canonicalUrl);
@@ -200,7 +200,7 @@ export function buildSchema(entityType: SeoEntityType, name: string, description
       '@type': 'Offer',
       availability: 'https://schema.org/InStock',
       priceCurrency: 'BDT',
-      seller: { '@type': 'Organization', name: 'OceanBazar' },
+      seller: { '@type': 'Organization', name: 'Blooming Buy' },
     };
   }
   return node;

@@ -1,14 +1,25 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Noto_Sans_Bengali } from 'next/font/google';
+import { Playfair_Display, Poppins, Hind_Siliguri } from 'next/font/google';
 import MetaPixel from '@/components/analytics/MetaPixel';
 import './globals.css';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
-const notoSansBengali = Noto_Sans_Bengali({
-  subsets: ['bengali'],
-  weight: ['400', '500', '600', '700', '800'],
+const poppins = Poppins({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-poppins',
+  display: 'swap',
+});
+const playfair = Playfair_Display({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-display',
+  display: 'swap',
+});
+const hindSiliguri = Hind_Siliguri({
+  subsets: ['bengali', 'latin'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-bengali',
   display: 'swap',
 });
@@ -16,32 +27,39 @@ const notoSansBengali = Noto_Sans_Bengali({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Oceanbazar — বাংলাদেশের সেরা অনলাইন শপ',
-    template: '%s | Oceanbazar',
+    default: 'Blooming Buy — Quality & Integrity',
+    template: '%s | Blooming Buy',
   },
   description:
-    'Oceanbazar — বাংলাদেশের অন্যতম সেরা অনলাইন শপিং প্ল্যাটফর্ম। Retail ও Wholesale-এ সেরা দামে ইলেকট্রনিক্স, পোশাক, গৃহসজ্জা ও আরও অনেক কিছু।',
+    'Blooming Buy is a Bangladesh shop for genuine personal and household goods — press-on nails, women’s tops, and Korean sheet masks. Prices in Taka. Quality & Integrity.',
   robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
+  icons: {
+    icon: [
+      { url: '/brand/favicon.png', type: 'image/png', sizes: '32x32' },
+      { url: '/favicon.ico', sizes: 'any' },
+    ],
+    apple: [{ url: '/brand/apple-touch-icon.png', sizes: '180x180' }],
+  },
   openGraph: {
     type: 'website',
     url: SITE_URL,
-    siteName: 'Oceanbazar',
-    title: 'Oceanbazar — বাংলাদেশের সেরা অনলাইন শপ',
-    description: 'Retail & Wholesale ecommerce for Bangladesh. Best prices guaranteed.',
-    images: [{ url: '/images/og-image.jpg', width: 1200, height: 630, alt: 'Oceanbazar' }],
+    siteName: 'Blooming Buy',
+    title: 'Blooming Buy — Quality & Integrity',
+    description: 'Genuine personal and household goods, delivered across Bangladesh. Quality & Integrity.',
+    images: [{ url: '/brand/og-image.png', width: 1200, height: 630, alt: 'Blooming Buy' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Oceanbazar',
-    description: "Bangladesh's best online shop",
-    images: ['/images/og-image.jpg'],
+    title: 'Blooming Buy',
+    description: 'Quality & Integrity. Personal and household goods in Bangladesh.',
+    images: ['/brand/og-image.png'],
   },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0a0a0a' },
+    { media: '(prefers-color-scheme: light)', color: '#fbf7fb' },
+    { media: '(prefers-color-scheme: dark)', color: '#140a1c' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -144,7 +162,7 @@ const LITE_DEVICE_HINT = `(function(){
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="bn" suppressHydrationWarning className={`${inter.variable} ${notoSansBengali.variable}`}>
+    <html lang="bn" suppressHydrationWarning className={`${poppins.variable} ${playfair.variable} ${hindSiliguri.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LITE_DEVICE_HINT }} />
         {/* #region agent log */}

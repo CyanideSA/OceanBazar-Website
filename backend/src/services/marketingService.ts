@@ -92,11 +92,11 @@ function heuristicCopy(input: { kind: string; topic: string; tone?: string; prod
     `Hi {{name}},`,
     '',
     `We thought you'd love this: ${input.topic}.`,
-    input.productName ? `Check out ${input.productName} — now available on OceanBazar.` : 'Discover great deals curated just for you on OceanBazar.',
+    input.productName ? `Check out ${input.productName} — now available on Blooming Buy.` : 'Discover great deals curated just for you on Blooming Buy.',
     '',
     'Shop now and enjoy fast delivery across Bangladesh.',
     '',
-    '— The OceanBazar Team',
+    '— The Blooming Buy Team',
   ].join('\n');
   return { source: 'heuristic', subject, body };
 }

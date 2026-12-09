@@ -12,6 +12,8 @@ import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import { ShoppingBag, Package, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import MessageUsLink from '@/components/shared/MessageUsLink';
+import Logo from '@/components/shared/Logo';
 import { storefrontApi } from '@/lib/api';
 import { AB_TESTS, useAbVariant, trackAbEvent } from '@/lib/abTest';
 
@@ -411,7 +413,7 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
               <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:gap-4">
                 <Link
                   href={`/${locale}/products`}
-                  className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-white px-6 py-3.5 font-bold text-blue-700 sm:w-auto"
+                  className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-white px-6 py-3.5 font-bold text-primary sm:w-auto"
                 >
                   <ShoppingBag className="h-5 w-5" />
                   {t('shopNow')}
@@ -486,33 +488,47 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
     );
   }
 
-  /* ─── Fallback static hero ─── */
+  /* ─── Fallback editorial hero (shown until the admin banner is set) ─── */
   return (
-    <section className="relative overflow-hidden bg-blue-700 text-white" style={{ backgroundColor: '#1d4ed8' }}>
-      <div className="container-tight relative py-10 sm:py-20 md:py-28">
-        <div className="max-w-2xl">
-          <h1 className="font-extrabold leading-[1.15] tracking-tight" style={{ fontSize: '2rem' }}>
+    <section className="relative overflow-hidden">
+      <div className="container-tight relative grid items-center gap-8 py-8 sm:py-14 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12 lg:py-20">
+        <div className="max-w-xl">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.32em] text-primary">{t('eyebrow')}</p>
+          <h1 className="font-display mt-3 text-[2.4rem] leading-[1.05] text-foreground sm:text-6xl">
             {t('title')}
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-blue-100 sm:mt-6 sm:text-lg">
+          <p className="mt-4 text-sm leading-relaxed text-muted-foreground sm:text-lg">
             {t('subtitle')}
           </p>
-          <div className="mt-5 flex flex-col gap-3 sm:mt-10 sm:flex-row sm:gap-4">
+          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row">
             <Link
               href={`/${locale}/products`}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-white px-6 py-3.5 font-bold text-blue-700 sm:w-auto"
+              className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground shadow-glow-primary transition hover:brightness-110 sm:w-auto"
             >
               <ShoppingBag className="h-5 w-5" />
               {t('shopNow')}
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link
-              href={`/${locale}/wholesale`}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border-2 border-white/30 px-6 py-3.5 font-bold text-white sm:w-auto"
+            <MessageUsLink
+              message="Hello Blooming Buy, I would like to place an order."
+              className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full border border-primary/25 bg-white/80 px-6 py-3.5 text-sm font-semibold text-foreground shadow-soft transition hover:border-primary/50 sm:w-auto"
             >
-              <Package className="h-5 w-5" />
+              {t('messageUs')}
+            </MessageUsLink>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span className="rounded-full bg-white/70 px-3 py-1 shadow-soft">Nails</span>
+            <span className="rounded-full bg-white/70 px-3 py-1 shadow-soft">Tops</span>
+            <span className="rounded-full bg-white/70 px-3 py-1 shadow-soft">Masks</span>
+            <Link href={`/${locale}/wholesale`} className="inline-flex items-center gap-1 px-2 py-1 font-semibold text-primary">
+              <Package className="h-3.5 w-3.5" />
               {t('wholesaleHub')}
             </Link>
+          </div>
+        </div>
+        <div className="relative mx-auto w-full max-w-md">
+          <div className="rounded-[2rem] border border-white/80 bg-white/75 p-4 shadow-soft-lg sm:p-6">
+            <Logo width={440} priority interaction="none" />
           </div>
         </div>
       </div>

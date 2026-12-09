@@ -65,8 +65,9 @@ module.exports = {
         sm: 'calc(var(--radius) - 4px)',
       },
       fontFamily: {
-        sans: ['var(--font-inter)', 'system-ui', '-apple-system', 'sans-serif'],
-        bengali: ['var(--font-bengali)', 'Noto Sans Bengali', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-poppins)', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['var(--font-display)', 'Georgia', 'serif'],
+        bengali: ['var(--font-bengali)', 'Hind Siliguri', 'Noto Sans Bengali', 'system-ui', 'sans-serif'],
       },
       fontSize: {
         '2xs': ['0.65rem', { lineHeight: '1rem' }],

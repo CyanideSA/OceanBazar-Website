@@ -21,7 +21,7 @@ interface Props {
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-const SITE_URL = 'https://oceanbazar.com';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
 
 async function getProduct(id: string, locale: string) {
   if (shouldSkipLoopbackBffDuringBuild()) return null;
@@ -40,7 +40,7 @@ async function getProduct(id: string, locale: string) {
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params;
   const product = await getProduct(params.id, params.locale);
-  if (!product) return { title: 'Product | Oceanbazar' };
+  if (!product) return { title: 'Product | Blooming Buy' };
 
   const price = product.pricing?.retail?.price;
   const image = product.primaryImage;
@@ -62,7 +62,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
       description: seo?.ogDescription || stripHtml(product.description).slice(0, 200) || product.title,
       url: seo?.canonicalUrl || `${SITE_URL}/${params.locale}/product/${params.id}`,
       images: (seo?.ogImage || image) ? [{ url: (seo?.ogImage || image) as string, width: 800, height: 800, alt: title }] : [],
-      siteName: 'Oceanbazar',
+      siteName: 'Blooming Buy',
     },
     twitter: {
       card: 'summary_large_image',

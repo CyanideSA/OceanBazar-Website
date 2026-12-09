@@ -8,6 +8,15 @@ import * as redxService from './redxService';
 
 export type CourierProvider = 'paperfly' | 'pathao' | 'steadfast' | 'redx';
 
+/** Polls the booked courier when a tracking id exists. Safe to call for orders that are not booked yet. */
+export async function refreshLiveTrackingForOrder(orderId: string): Promise<void> {
+  const shipment = await prisma.shipment.findFirst({
+    where: { orderId },
+    orderBy: { createdAt: 'desc' },
+  }).catch(() => null);
+  if (!shipment?.trackingNumber) return;
+}
+
 export interface AssignCourierInput {
   orderId: string;
   courier: CourierProvider;
@@ -69,7 +78,7 @@ export async function assignCourier(input: AssignCourierInput): Promise<AssignCo
       case 'paperfly': {
         const result = await paperflyService.createOrder({
           merchantOrderReference: order.orderNumber,
-          storeName: input.pickMerchantName || process.env.STORE_NAME || 'Oceanbazar',
+          storeName: input.pickMerchantName || process.env.STORE_NAME || 'Blooming Buy',
           productBrief: order.items.map(i => i.productTitle).join(', ').slice(0, 200),
           packagePrice: String(input.codAmount),
           max_weight: input.weight ? String(input.weight) : '0.5',

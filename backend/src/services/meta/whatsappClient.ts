@@ -149,7 +149,7 @@ export async function sendWhatsAppOtp(phone: string, otp: string, type: string):
     if (sent) return true;
     // Fall through to text if template fails (e.g. misconfigured components)
   }
-  const body = `Your OceanBazar ${type.replace(/_/g, ' ')} code is ${otp}. It expires in ${process.env.OTP_EXPIRE_MINUTES || 10} minutes. Never share this code.`;
+  const body = `Your Blooming Buy ${type.replace(/_/g, ' ')} code is ${otp}. It expires in ${process.env.OTP_EXPIRE_MINUTES || 10} minutes. Never share this code.`;
   return sendWhatsAppText(phone, body);
 }
 
@@ -172,7 +172,7 @@ export async function sendOrderConfirmationWhatsApp(
   }
   return sendWhatsAppText(
     phone,
-    `🛍️ OceanBazar: Order #${orderNumber} confirmed! Total: ৳${Number(total).toLocaleString()}. Track at oceanbazar.com/orders`,
+    `🛍️ Blooming Buy: Order #${orderNumber} confirmed! Total: ৳${Number(total).toLocaleString()}. Track at oceanbazar.com/orders`,
   );
 }
 
@@ -196,5 +196,5 @@ export async function sendShippingUpdateWhatsApp(
     ]);
   }
   const trackingLine = trackingNumber ? ` Tracking: ${trackingNumber}` : '';
-  return sendWhatsAppText(phone, `📦 OceanBazar: Order #${orderNumber} — ${status}.${trackingLine}`);
+  return sendWhatsAppText(phone, `📦 Blooming Buy: Order #${orderNumber} — ${status}.${trackingLine}`);
 }

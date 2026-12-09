@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-/** Shared full-viewport backdrop for maintenance / error status routes (OceanBazar blue palette). */
+/** Shared full-viewport backdrop for maintenance / error status routes (Blooming Buy blue palette). */
 export default function ObStatusShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#020617] text-slate-100">

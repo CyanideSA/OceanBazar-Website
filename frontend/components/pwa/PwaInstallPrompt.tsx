@@ -81,7 +81,7 @@ export default function PwaInstallPrompt() {
     <div
       className="fixed bottom-4 left-1/2 z-[9999] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl border border-border/60 bg-card/95 shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-4 duration-300"
       role="dialog"
-      aria-label="Install Oceanbazar app"
+      aria-label="Install Blooming Buy app"
     >
       <div className="flex items-start gap-3 p-4">
         {/* App icon */}
@@ -91,7 +91,7 @@ export default function PwaInstallPrompt() {
 
         {/* Text */}
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-foreground">Install Oceanbazar</p>
+          <p className="text-sm font-semibold text-foreground">Install Blooming Buy</p>
           {isIos ? (
             <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
               Tap <Share2 className="inline h-3 w-3 mx-0.5 text-primary" /> then{' '}

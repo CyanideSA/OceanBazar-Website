@@ -47,7 +47,7 @@ export async function syncProductToMerchantCenter(product: {
         channel: 'online',
         availability: product.availability,
         condition: 'new',
-        brand: product.brand || 'OceanBazar',
+        brand: product.brand || 'Blooming Buy',
         price: { value: String(product.price), currency: 'BDT' },
       },
     });

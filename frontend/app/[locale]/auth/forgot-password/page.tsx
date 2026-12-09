@@ -88,7 +88,7 @@ export default function ForgotPasswordPage() {
           {/* Logo */}
           <div className="text-center mb-6">
             <Link href={`/${locale}`} className="inline-flex items-center justify-center">
-              <Logo width={182} height={76} priority interaction="brand" />
+              <Logo width={260} priority interaction="brand" />
             </Link>
             <h2 className="text-xl font-bold text-foreground mt-4">{t('forgotPasswordTitle')}</h2>
           </div>

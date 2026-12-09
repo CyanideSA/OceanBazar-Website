@@ -8,6 +8,7 @@ import FlashDealSection from '@/components/home/FlashDealSection';
 import ProductSection from '@/components/home/ProductSection';
 import CategoryGrid from '@/components/product/CategoryGrid';
 import TrustBadgeStrip from '@/components/shared/TrustBadgeStrip';
+import ShopTheEdit from '@/components/home/ShopTheEdit';
 import type { HomeCatalog } from '@/lib/fetchHomeCatalog';
 
 export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) {
@@ -22,6 +23,7 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
         }}
       />
       <TrustBadgeStrip />
+      <ShopTheEdit />
       <FrequentlySearched />
       <ProductBanners />
       <CategoryGrid initialCategories={catalog?.categories} />

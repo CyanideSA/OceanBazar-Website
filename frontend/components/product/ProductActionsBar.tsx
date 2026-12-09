@@ -1,6 +1,7 @@
 'use client';
 
 import { Heart, GitCompare, Share2 } from 'lucide-react';
+import MessageUsLink from '@/components/shared/MessageUsLink';
 import { useTranslations } from 'next-intl';
 import { useWishlistStore } from '@/stores/wishlistStore';
 import { useCompareStore } from '@/stores/compareStore';
@@ -69,6 +70,12 @@ export default function ProductActionsBar({ productId, title }: Props) {
         <GitCompare className="h-4 w-4" />
         {t('compare')}
       </button>
+      <MessageUsLink
+        message={`Hello Blooming Buy, I would like to order: ${title}`}
+        className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-3 py-1.5 text-sm font-semibold text-white hover:brightness-105"
+      >
+        WhatsApp
+      </MessageUsLink>
       <button
         type="button"
         onClick={share}

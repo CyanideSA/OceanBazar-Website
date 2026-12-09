@@ -11,6 +11,7 @@ import ThemeToggle from '@/components/theme/ThemeToggle';
 import SearchAutocomplete from '@/components/search/SearchAutocomplete';
 import CategoryMegaMenu from '@/components/layout/CategoryMegaMenu';
 import Logo from '@/components/shared/Logo';
+import MessageUsLink from '@/components/shared/MessageUsLink';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useShopRouter } from '@/lib/shopNavigation';
@@ -65,7 +66,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
           {/* Row 1: Logo + Icons */}
           <div className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5">
             <Link href={`/${locale}`} className="header-logo-link shrink-0 overflow-visible">
-              <Logo width={124} height={58} priority interaction="brand" />
+              <Logo width={176} priority interaction="brand" />
             </Link>
 
             <div className="flex-1" />
@@ -128,7 +129,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
           {/* Row 1: Logo | Categories | Search | Right cluster */}
           <div className="flex w-full items-center gap-3 pt-3 pb-1">
             <Link href={`/${locale}`} className="header-logo-link flex shrink-0 items-center overflow-visible">
-              <Logo width={152} height={72} priority interaction="brand" />
+              <Logo width={248} priority interaction="brand" />
             </Link>
 
             <div className="shrink-0">
@@ -198,14 +199,23 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
           {/* Row 2: Nav links */}
           <nav className="flex items-center gap-0.5 pb-2">
             {[
-              { href: `/${locale}`,           label: t('home')         },
-              { href: `/${locale}/products`,  label: t('products')     },
-              { href: `/${locale}/products/best-rated`, label: tp('bestRated') },
-              { href: `/${locale}/wholesale`, label: t('wholesaleHub') },
-              { href: `/${locale}/chat`,      label: t('chat'), liveChat: true },
-              ...(isAuthenticated ? [{ href: `/${locale}/account/orders`, label: t('orders') }] : []),
+              { href: `/${locale}`,           label: t('home'), liveChat: false, whatsapp: false },
+              { href: `/${locale}/products`,  label: t('products'), liveChat: false, whatsapp: false },
+              { href: `/${locale}/products/best-rated`, label: tp('bestRated'), liveChat: false, whatsapp: false },
+              { href: `/${locale}/wholesale`, label: t('wholesaleHub'), liveChat: false, whatsapp: false },
+              { href: `/${locale}/chat`,      label: t('chat'), liveChat: true, whatsapp: false },
+              { href: 'whatsapp', label: t('messageUs'), liveChat: false, whatsapp: true },
+              ...(isAuthenticated ? [{ href: `/${locale}/account/orders`, label: t('orders'), liveChat: false, whatsapp: false }] : []),
             ].map((link) => (
-              link.liveChat ? (
+              link.whatsapp ? (
+                <MessageUsLink
+                  key="whatsapp"
+                  message="Hello Blooming Buy, I would like to place an order."
+                  className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+                >
+                  {link.label}
+                </MessageUsLink>
+              ) : link.liveChat ? (
                 <LiveChatLink
                   key={link.href}
                   href={link.href}
@@ -252,7 +262,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
         {/* Drawer header */}
         <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
           <Link href={`/${locale}`} onClick={closeAll} className="flex items-center">
-            <Logo width={118} height={56} interaction="brand" />
+            <Logo width={168} interaction="brand" />
           </Link>
           <button
             type="button"

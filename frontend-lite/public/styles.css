@@ -1,4 +1,4 @@
-/* OceanBazar Lite — aligned with full storefront brand tokens, CSS-only */
+/* Blooming Buy Lite — aligned with full storefront brand tokens, CSS-only */
 
 /* App download top banner */
 .app-dl-banner {
@@ -551,7 +551,7 @@ h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.25; }
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  /* Solid OceanBazar logo orange — not red */
+  /* Solid Blooming Buy logo orange — not red */
   background: linear-gradient(90deg, #d4550f 0%, #F06414 40%, #ff8a3d 100%);
   color: #fff;
   padding: 10px var(--pad-x);

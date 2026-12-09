@@ -78,7 +78,7 @@ export function getWelcomeMessages(customerName?: string): StructuredMessage[] {
     {
       id: `bot-welcome-${Date.now()}`,
       sender: 'bot',
-      message: `Hi${name}! Welcome to **SUPPORT CHAT** — Powered by OceanBazar System.\n\nI can help with products, orders, cart, returns, and more — 24/7.`,
+      message: `Hi${name}! Welcome to **SUPPORT CHAT** — Powered by Blooming Buy System.\n\nI can help with products, orders, cart, returns, and more — 24/7.`,
       message_type: 'text',
       timestamp: new Date().toISOString(),
       status: 'sent',

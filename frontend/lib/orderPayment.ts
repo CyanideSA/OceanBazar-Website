@@ -18,7 +18,7 @@ export async function startOrderPayment(
   orderId: string,
   method: PaymentMethod | string,
   options?: StartPaymentOptions,
-): Promise<{ redirectUrl?: string; transactionId?: string }> {
+): Promise<{ redirectUrl?: string; transactionId?: string; sessionkey?: string | null }> {
   if (!canRetryOnlinePayment(method)) {
     throw new Error('This payment method cannot be retried online.');
   }
@@ -32,7 +32,7 @@ export async function startOrderPayment(
       : method === 'rocket' ? await paymentsApi.rocketInitiate(orderId, purpose)
       : method === 'upay' ? await paymentsApi.upayInitiate(orderId, purpose)
       : await paymentsApi.sslcommerz(orderId, purpose);
-    const data = response.data as { redirectUrl?: string; transactionId?: string };
+    const data = response.data as { redirectUrl?: string; transactionId?: string; sessionkey?: string | null };
     return data;
   } catch (error: any) {
     const message = error?.response?.data?.error;

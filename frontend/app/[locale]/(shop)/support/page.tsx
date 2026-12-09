@@ -16,7 +16,7 @@ export default async function SupportPage(props: { params: Promise<{ locale: str
 
       {/* ── Hero ──────────────────────────────────────────────────────── */}
       <div className="mb-10 overflow-hidden rounded-2xl bg-gradient-to-br from-primary/90 to-primary px-8 py-10 text-primary-foreground shadow-soft md:px-12">
-        <p className="text-xs font-bold uppercase tracking-widest opacity-75">OceanBazar</p>
+        <p className="text-xs font-bold uppercase tracking-widest opacity-75">Blooming Buy</p>
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight md:text-3xl">{t('title')}</h1>
         <p className="mt-2 max-w-lg text-sm opacity-90">{t('subtitle')}</p>
         <div className="mt-6 flex flex-wrap gap-3">

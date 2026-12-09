@@ -11,10 +11,10 @@
       <% if (!footerCms) { %>
       <picture>
         <source srcset="<%= basePath %>/ob-footer-logo.webp?v=8" type="image/webp" />
-        <img src="<%= footerLogo %>" alt="OceanBazar" width="200" height="56" data-ob-logo-cms="0" />
+        <img src="<%= footerLogo %>" alt="Blooming Buy" width="200" height="56" data-ob-logo-cms="0" />
       </picture>
       <% } else { %>
-      <img src="<%= footerLogo %>" alt="OceanBazar" width="200" height="56" data-ob-logo-cms="1" />
+      <img src="<%= footerLogo %>" alt="Blooming Buy" width="200" height="56" data-ob-logo-cms="1" />
       <% } %>
       <p><%= t('tagline') %></p>
       <p style="margin-top:10px"><%= t('footerNote') %></p>
@@ -124,7 +124,7 @@
   </div>
 
   <div class="footer-bottom">
-    <span>&copy; <%= year %> OceanBazar · <%= t('madeInBd') %></span>
+    <span>&copy; <%= year %> Blooming Buy · <%= t('madeInBd') %></span>
     <a href="<%= basePath %>/prefer?view=full&amp;next=<%= encodeURIComponent('/' + locale) %>"><%= t('fullSite') %></a>
   </div>
 </footer>

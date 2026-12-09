@@ -135,7 +135,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
         throw new Error('Please enter your name, email, and phone.');
       }
       if (!address.line1.trim() || !address.pathaoCityId || !address.pathaoZoneId) {
-        throw new Error('Please complete a verified OceanBazar shipping address.');
+        throw new Error('Please complete a verified Blooming Buy shipping address.');
       }
       if (!policiesAgreed) {
         throw new Error(tExtra('agreePoliciesRequired'));
@@ -507,7 +507,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                 </span>
               </div>
               <p className="pt-1 text-[11px] text-muted-foreground">
-                Guest checkout does not earn or redeem OB Points.
+                Guest checkout does not earn or redeem Bloom Points.
               </p>
             </div>
             <button

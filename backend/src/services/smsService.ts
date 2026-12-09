@@ -100,7 +100,7 @@ export async function sendSms(phone: string, body: string, messageType = 'notifi
 }
 
 export async function sendOtpSms(phone: string, otp: string, type: string): Promise<boolean> {
-  const body = `Your OceanBazar ${type.replace(/_/g, ' ')} code is ${otp}. It expires in ${process.env.OTP_EXPIRE_MINUTES || 10} minutes. Never share this code.`;
+  const body = `Your Blooming Buy ${type.replace(/_/g, ' ')} code is ${otp}. It expires in ${process.env.OTP_EXPIRE_MINUTES || 10} minutes. Never share this code.`;
 
   if (process.env.OTP_TERMINAL_ONLY === 'true') {
     return sendMessage(phone, body, 'otp', 'sms');
@@ -146,14 +146,14 @@ export async function sendOtpSms(phone: string, otp: string, type: string): Prom
 export async function sendPasswordChangedSms(phone: string): Promise<boolean> {
   return sendMessage(
     phone,
-    'Oceanbazar: Your account password was changed. If this was not you, contact support immediately.',
+    'Blooming Buy: Your account password was changed. If this was not you, contact support immediately.',
     'password_changed',
     'sms',
   );
 }
 
 export async function sendOrderConfirmationSms(phone: string, orderNumber: string): Promise<boolean> {
-  return sendMessage(phone, `Oceanbazar: Order #${orderNumber} confirmed! Track at oceanbazar.com/orders`, 'order_confirmation', 'sms');
+  return sendMessage(phone, `Blooming Buy: Order #${orderNumber} confirmed! Track at oceanbazar.com/orders`, 'order_confirmation', 'sms');
 }
 
 export async function sendOrderConfirmationWhatsApp(
@@ -173,7 +173,7 @@ export async function sendOrderConfirmationWhatsApp(
     return sent;
   }
   const itemLines = _items.slice(0, 3).map((i) => `  • ${i.productTitle} × ${i.quantity}`).join('\n');
-  const body = `🛍️ *OceanBazar Order Confirmed!*\n\nOrder #${orderNumber}\n${itemLines}\n\n💰 Total: ৳${Number(total).toLocaleString()}\n\nTrack: oceanbazar.com/orders`;
+  const body = `🛍️ *Blooming Buy Order Confirmed!*\n\nOrder #${orderNumber}\n${itemLines}\n\n💰 Total: ৳${Number(total).toLocaleString()}\n\nTrack: oceanbazar.com/orders`;
   return sendMessage(phone, body, 'order_confirmation_wa', 'whatsapp');
 }
 
@@ -192,7 +192,7 @@ export async function sendShippingUpdateWhatsApp(
     await logSms(phone, 'shipping_update_wa', sent ? 'sent' : 'failed', 'whatsapp');
     return sent;
   }
-  const body = `📦 OceanBazar: Order #${orderNumber} — ${status}.${trackingNumber ? ` Tracking: ${trackingNumber}` : ''}`;
+  const body = `📦 Blooming Buy: Order #${orderNumber} — ${status}.${trackingNumber ? ` Tracking: ${trackingNumber}` : ''}`;
   return sendMessage(phone, body, 'shipping_update_wa', 'whatsapp');
 }
 
@@ -209,6 +209,6 @@ export async function sendShippingUpdateSms(
     out_for_delivery: 'is out for delivery',
     delivered: 'has been delivered',
   };
-  const msg = `Oceanbazar: Order #${orderNumber} ${statusText[status] || `status: ${status}`}.${trackingNumber ? ` Track: ${trackingNumber}` : ''}`;
+  const msg = `Blooming Buy: Order #${orderNumber} ${statusText[status] || `status: ${status}`}.${trackingNumber ? ` Track: ${trackingNumber}` : ''}`;
   return sendMessage(phone, msg, 'shipping_update', 'sms');
 }

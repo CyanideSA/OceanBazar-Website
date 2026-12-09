@@ -65,7 +65,7 @@ export function ChatMessageRenderer({ msg, userInitial = 'U', onQuickReply, onAc
       >
         {!isUser && (
           <p className="mb-0.5 text-[10px] font-semibold text-muted-foreground">
-            {isBot ? 'OceanBazar Assistant' : msg.senderName}
+            {isBot ? 'Blooming Buy Assistant' : msg.senderName}
           </p>
         )}
         {msg.attachments && msg.attachments.length > 0 && (

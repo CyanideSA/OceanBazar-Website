@@ -424,7 +424,7 @@ export default function ChatWidget() {
                   {messages.length === 0 && (
                     <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
                       <MessageCircle className="h-10 w-10 text-muted-foreground/40" />
-                      <p className="text-sm font-medium text-muted-foreground">Connecting OceanBazar Support…</p>
+                      <p className="text-sm font-medium text-muted-foreground">Connecting Blooming Buy Support…</p>
                     </div>
                   )}
 

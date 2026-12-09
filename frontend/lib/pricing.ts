@@ -1,5 +1,5 @@
 /**
- * Oceanbazar Frontend Pricing Engine
+ * Blooming Buy Frontend Pricing Engine
  * Mirrors backend utils/pricing.ts — backend is authoritative.
  */
 

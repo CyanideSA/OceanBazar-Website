@@ -28,6 +28,8 @@ export const CheckoutValidateResponseSchema = z.object({
   totals: CheckoutTotalsSchema.optional(),
   couponDiscount: z.union([z.number(), z.string()]).optional(),
   freeShipping: z.boolean().optional(),
+  freeService: z.boolean().optional(),
+  freeVat: z.boolean().optional(),
   obDiscount: z.union([z.number(), z.string()]).optional(),
   obPointsEarned: z.number().int().optional(),
   codAllowed: z.boolean().optional(),

@@ -4,57 +4,57 @@
 
 @layer base {
   :root {
-    --background: 0 0% 99%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 30 40% 98%;
+    --foreground: 276 32% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 276 32% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 217 91% 50%;
+    --popover-foreground: 276 32% 12%;
+    --primary: 276 68% 40%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 214 32% 96%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 214 32% 96%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 214 32% 93%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
+    --secondary: 330 42% 96%;
+    --secondary-foreground: 276 32% 16%;
+    --muted: 280 28% 96%;
+    --muted-foreground: 272 12% 42%;
+    --accent: 280 45% 95%;
+    --accent-foreground: 276 32% 16%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --success: 142 76% 36%;
+    --success: 152 55% 32%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
+    --warning: 32 90% 48%;
     --warning-foreground: 0 0% 100%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 217 91% 50%;
-    --radius: 0.625rem;
+    --border: 276 22% 88%;
+    --input: 276 22% 88%;
+    --ring: 276 68% 40%;
+    --radius: 0.9rem;
   }
 
   .dark {
-    --background: 224 71% 4%;
-    --foreground: 213 31% 91%;
-    --card: 224 71% 6%;
-    --card-foreground: 213 31% 91%;
-    --popover: 224 71% 6%;
-    --popover-foreground: 213 31% 91%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 224 71% 4%;
-    --secondary: 222 47% 11%;
-    --secondary-foreground: 213 31% 91%;
-    --muted: 223 47% 11%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 216 34% 17%;
-    --accent-foreground: 213 31% 91%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 210 40% 98%;
-    --success: 142 76% 36%;
+    --background: 272 36% 7%;
+    --foreground: 280 30% 96%;
+    --card: 272 30% 11%;
+    --card-foreground: 280 30% 96%;
+    --popover: 272 30% 11%;
+    --popover-foreground: 280 30% 96%;
+    --primary: 274 86% 76%;
+    --primary-foreground: 272 40% 10%;
+    --secondary: 276 24% 16%;
+    --secondary-foreground: 280 30% 96%;
+    --muted: 272 20% 16%;
+    --muted-foreground: 276 16% 72%;
+    --accent: 276 22% 18%;
+    --accent-foreground: 280 30% 96%;
+    --destructive: 0 63% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 42%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
+    --warning: 38 92% 56%;
     --warning-foreground: 0 0% 100%;
-    --border: 216 34% 17%;
-    --input: 216 34% 17%;
-    --ring: 224 76% 48%;
-    --radius: 0.625rem;
+    --border: 272 18% 22%;
+    --input: 272 18% 22%;
+    --ring: 274 86% 76%;
+    --radius: 0.9rem;
   }
 }
 
@@ -66,17 +66,38 @@
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
-    font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+    font-family: var(--font-poppins), system-ui, -apple-system, sans-serif;
   }
 
   html[lang='bn'] {
-    font-family: var(--font-bengali), 'Noto Sans Bengali', system-ui, sans-serif;
+    font-family: var(--font-bengali), 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display), var(--font-poppins), Georgia, serif;
+    letter-spacing: -0.02em;
+  }
+
+  html[lang='bn'] h1,
+  html[lang='bn'] h2,
+  html[lang='bn'] .font-display {
+    font-family: var(--font-bengali), var(--font-poppins), sans-serif;
+    letter-spacing: 0;
   }
 
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     transition: background-color 0.2s ease, color 0.2s ease;
+    background-image:
+      radial-gradient(ellipse 80% 42% at 0% -8%, rgba(216, 180, 254, 0.38), transparent 52%),
+      radial-gradient(ellipse 60% 36% at 100% -6%, rgba(251, 207, 232, 0.42), transparent 48%);
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(ellipse 70% 40% at 0% -10%, rgba(88, 28, 135, 0.45), transparent 55%),
+      radial-gradient(ellipse 50% 36% at 100% 0%, rgba(49, 46, 129, 0.4), transparent 50%);
   }
 
   @supports (padding: env(safe-area-inset-bottom)) {
@@ -291,7 +312,7 @@ html, body {
   animation: bounceOnce 0.5s ease-in-out;
 }
 
-/* ── OceanBazar Logo (interaction via data-logo-interaction on .ob-logo) ── */
+/* ── Blooming Buy Logo (interaction via data-logo-interaction on .ob-logo) ── */
 .ob-logo {
   position: relative;
   display: inline-flex;
@@ -432,6 +453,37 @@ html, body {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+.ob-logo,
+.ob-logo * {
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.bb-footer-bg {
+  background:
+    radial-gradient(ellipse 70% 55% at 0% 0%, rgba(192, 132, 252, 0.35), transparent 55%),
+    radial-gradient(ellipse 50% 45% at 100% 10%, rgba(244, 114, 182, 0.22), transparent 50%),
+    linear-gradient(165deg, #160818 0%, #3b0764 46%, #1e1b4b 100%);
+}
+
+.ob-btn-brand-orange {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+.bb-pay-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid #d9c4ea;
+  background: #ffffff;
+  padding: 0.3rem 0.7rem;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #3d2a48;
+}
+
 html.ob-recaptcha-badge .grecaptcha-badge {
   visibility: visible !important;
   opacity: 1 !important;

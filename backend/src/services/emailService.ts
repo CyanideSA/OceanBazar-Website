@@ -17,7 +17,7 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-const FROM = process.env.EMAIL_FROM || 'Oceanbazar <noreply@oceanbazar.com>';
+const FROM = process.env.EMAIL_FROM || 'Blooming Buy <noreply@oceanbazar.com>';
 
 async function logEmail(
   to: string,
@@ -112,35 +112,35 @@ export async function sendMail(
 // ─── Shared layout helpers ──────────────────────────────────────────────────
 
 const CLIENT = process.env.CLIENT_URL || 'https://oceanbazar.com.bd';
-const PRIMARY = '#0D7377';
-const DARK = '#0a5d61';
+const PRIMARY = '#6d28d9';
+const DARK = '#3b0764';
 
 /** Business contact shown on every outgoing email — keep in sync with invoices/footer. */
 export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'contact@oceanbazar.com.bd';
 export const SUPPORT_PHONE = process.env.SUPPORT_PHONE || '+880 1349 358 825';
 /** Same storefront header logo used on the site and invoices. */
-const EMAIL_LOGO_URL = process.env.EMAIL_LOGO_URL || `${CLIENT}/ob-brand-logo.png?v=10`;
+const EMAIL_LOGO_URL = process.env.EMAIL_LOGO_URL || `${CLIENT}/brand/og-image.png`;
 
 export function emailWrapper(body: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>OceanBazar</title></head>
-<body style="margin:0;padding:0;background:#f4f7f9;font-family:'Segoe UI',Arial,sans-serif;">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7f9;padding:40px 0;">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Blooming Buy</title></head>
+<body style="margin:0;padding:0;background:#faf6fb;font-family:'Segoe UI',Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#faf6fb;padding:40px 0;">
   <tr><td align="center">
     <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.07);">
       <!-- Header -->
       <tr><td style="background:#ffffff;border-bottom:1px solid #e8ecef;padding:24px 32px;text-align:center;">
         <a href="${CLIENT}" style="text-decoration:none;">
-          <img src="${EMAIL_LOGO_URL}" alt="OceanBazar" width="180" style="display:block;margin:0 auto;width:180px;max-width:60%;height:auto;border:0;" />
+          <img src="${EMAIL_LOGO_URL}" alt="Blooming Buy" width="180" style="display:block;margin:0 auto;width:180px;max-width:60%;height:auto;border:0;" />
         </a>
-        <p style="margin:10px 0 0;color:#6b7280;font-size:13px;">Bangladesh's Smart Shopping Platform</p>
+        <p style="margin:10px 0 0;color:#6b7280;font-size:13px;letter-spacing:0.14em;text-transform:uppercase;">Quality &amp; Integrity</p>
       </td></tr>
       <!-- Body -->
       <tr><td style="padding:36px 40px;">${body}</td></tr>
       <!-- Footer -->
       <tr><td style="background:#f8fafb;border-top:1px solid #e8ecef;padding:20px 40px;text-align:center;">
-        <p style="margin:0;color:#6b7280;font-size:12px;">© ${new Date().getFullYear()} OceanBazar. All rights reserved.</p>
+        <p style="margin:0;color:#6b7280;font-size:12px;">© ${new Date().getFullYear()} Blooming Buy. All rights reserved.</p>
         <p style="margin:6px 0 0;color:#6b7280;font-size:12px;">
           <a href="${CLIENT}" style="color:${PRIMARY};text-decoration:none;">oceanbazar.com.bd</a> ·
           <a href="mailto:${SUPPORT_EMAIL}" style="color:${PRIMARY};text-decoration:none;">${SUPPORT_EMAIL}</a> ·
@@ -167,10 +167,10 @@ function stat(value: string, label: string): string {
 // ─── Templates ───────────────────────────────────────────────────────────────
 
 export async function sendOtpEmail(to: string, otp: string, type: string): Promise<boolean> {
-  const subject = `Your OceanBazar OTP: ${otp}`;
+  const subject = `Your Blooming Buy OTP: ${otp}`;
   const body = `
     <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">Verification Code</h2>
-    <p style="color:#6b7280;margin:0 0 24px;">Your ${type} code for OceanBazar:</p>
+    <p style="color:#6b7280;margin:0 0 24px;">Your ${type} code for Blooming Buy:</p>
     <div style="background:linear-gradient(135deg,#f0fafa,#e8f7f7);border:2px dashed ${PRIMARY};border-radius:12px;padding:20px;text-align:center;margin:0 0 24px;">
       <span style="font-size:40px;font-weight:900;letter-spacing:12px;color:${PRIMARY};font-family:monospace;">${otp}</span>
     </div>
@@ -205,7 +205,7 @@ export async function sendOrderConfirmation(
         <p style="margin:2px 0 0;color:#6b7280;font-size:14px;">Order #${order.orderNumber}</p>
       </div>
     </div>
-    <p style="color:#374151;font-size:15px;margin:0 0 20px;">Thank you for shopping with OceanBazar! We've received your order and it's being processed.</p>
+    <p style="color:#374151;font-size:15px;margin:0 0 20px;">Thank you for shopping with Blooming Buy! We've received your order and it's being processed.</p>
     <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;margin:0 0 20px;">
       <thead><tr style="background:${PRIMARY};">
         <th style="padding:10px 14px;text-align:left;color:#fff;font-size:13px;font-weight:600;">Item</th>
@@ -278,7 +278,7 @@ export async function sendPaymentInvoice(
     <div style="text-align:center;">${btn(`${CLIENT}/en/account/orders/${order.id}/invoice`, 'View or print invoice')}</div>
     <p style="margin:10px 0 0;text-align:center;color:#9ca3af;font-size:11px;">This is a system-generated invoice and does not require a signature.</p>`;
 
-  return sendMail(to, `Invoice for OceanBazar order #${order.orderNumber}`, emailWrapper(body), 'payment_invoice');
+  return sendMail(to, `Invoice for Blooming Buy order #${order.orderNumber}`, emailWrapper(body), 'payment_invoice');
 }
 
 export async function sendShippingUpdate(
@@ -365,7 +365,7 @@ export async function sendCartAbandonmentReminder(to: string, userName: string, 
       <p style="margin:0;color:#92400e;font-size:14px;">⚡ Items may sell out — complete your order now before they're gone.</p>
     </div>
     <div style="text-align:center;">${btn(`${CLIENT}/en/cart`, '🛒 Return to My Cart')}</div>`;
-  return sendMail(to, '🛒 Your cart is waiting — OceanBazar', emailWrapper(body), 'cart_abandonment');
+  return sendMail(to, '🛒 Your cart is waiting — Blooming Buy', emailWrapper(body), 'cart_abandonment');
 }
 
 export async function sendSupportReply(
@@ -375,7 +375,7 @@ export async function sendSupportReply(
   replyMessage: string
 ): Promise<boolean> {
   const body = `
-    <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">Reply from OceanBazar Support 💬</h2>
+    <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">Reply from Blooming Buy Support 💬</h2>
     <p style="color:#6b7280;margin:0 0 4px;">Regarding ticket <strong>#${ticketId}</strong></p>
     <p style="color:#6b7280;margin:0 0 20px;font-size:14px;">${ticketSubject}</p>
     <div style="background:#f9fafb;border-left:4px solid ${PRIMARY};border-radius:8px;padding:16px 18px;margin:0 0 24px;color:#374151;font-size:15px;line-height:1.6;">
@@ -395,22 +395,22 @@ export async function sendSupportReply(
 export async function sendPasswordResetEmail(to: string, resetLink: string): Promise<boolean> {
   const body = `
     <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">Reset Your Password 🔒</h2>
-    <p style="color:#6b7280;margin:0 0 20px;">We received a request to reset your OceanBazar password. Click the button below to create a new one.</p>
+    <p style="color:#6b7280;margin:0 0 20px;">We received a request to reset your Blooming Buy password. Click the button below to create a new one.</p>
     <div style="text-align:center;">${btn(resetLink, '🔒 Reset My Password')}</div>
     <p style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:12px 16px;color:#92400e;font-size:13px;margin:20px 0 0;">
       ⏱️ This link expires in <strong>30 minutes</strong>. If you didn't request this, you can safely ignore this email.
     </p>`;
-  return sendMail(to, '🔒 Reset Your OceanBazar Password', emailWrapper(body), 'password_reset');
+  return sendMail(to, '🔒 Reset Your Blooming Buy Password', emailWrapper(body), 'password_reset');
 }
 
 export async function sendPasswordChangedEmail(to: string): Promise<boolean> {
   const body = `
     <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">Password Updated 🔒</h2>
-    <p style="color:#6b7280;margin:0 0 20px;">Your OceanBazar account password was changed successfully.</p>
+    <p style="color:#6b7280;margin:0 0 20px;">Your Blooming Buy account password was changed successfully.</p>
     <p style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px 16px;color:#991b1b;font-size:13px;margin:0;">
       If you did not make this change, contact <a href="mailto:${SUPPORT_EMAIL}" style="color:${PRIMARY};">${SUPPORT_EMAIL}</a> immediately.
     </p>`;
-  return sendMail(to, '🔒 Your OceanBazar password was changed', emailWrapper(body), 'password_changed');
+  return sendMail(to, '🔒 Your Blooming Buy password was changed', emailWrapper(body), 'password_changed');
 }
 
 /** Render a DB email template with {{var}} substitution. */

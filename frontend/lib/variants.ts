@@ -1,6 +1,6 @@
 import type { ProductImage, ProductVariant } from '@/types';
 
-/** OceanBazar logo blue / orange for non-color option chips */
+/** Blooming Buy logo blue / orange for non-color option chips */
 export const OB_OPTION_BLUE = '#0B6BF5';
 export const OB_OPTION_ORANGE = '#F97316';
 

@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -8,14 +7,15 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Mail, Phone, MapPin, Facebook, Instagram, Youtube, Twitter, MessageCircle, Briefcase } from 'lucide-react';
 import { storefrontApi } from '@/lib/api';
 import LiveChatLink from '@/components/chat/LiveChatLink';
+import MessageUsLink from '@/components/shared/MessageUsLink';
+import Logo from '@/components/shared/Logo';
+import { messengerHref } from '@/lib/brand';
 import { ThreadsIcon } from '@/components/shared/ThreadsIcon';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
 import {
   STOREFRONT_SETTINGS_QUERY_KEY,
   coalesceStorefrontSettings,
 } from '@/lib/storefrontSettings';
-
-const BUILDING_SRC = '/oceanbazar-building.jpg?v=1';
 
 export default function ContactPageClient({
   initialSettings,
@@ -60,7 +60,7 @@ export default function ContactPageClient({
     <div className="container-tight py-8 sm:py-10">
       <div className="mb-6 sm:mb-8">
         <p className="text-xs font-bold uppercase tracking-widest text-primary">{t('eyebrow')}</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground md:text-4xl">{t('title')}</h1>
+        <h1 className="font-display mt-2 text-3xl tracking-tight text-foreground md:text-5xl">{t('title')}</h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground md:text-base">{t('intro')}</p>
       </div>
 
@@ -143,7 +143,23 @@ export default function ContactPageClient({
         )}
       </section>
 
-      <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        <MessageUsLink
+          message="Hello Blooming Buy, I would like to place an order."
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-soft transition hover:brightness-105"
+        >
+          WhatsApp
+        </MessageUsLink>
+        {messengerHref(settings?.facebookUrl) ? (
+          <a
+            href={messengerHref(settings?.facebookUrl) || '#'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0084FF] px-5 py-3 text-sm font-bold text-white shadow-soft"
+          >
+            Messenger
+          </a>
+        ) : null}
         <LiveChatLink
           href={`/${locale}/chat`}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-soft transition hover:brightness-105"
@@ -173,16 +189,8 @@ export default function ContactPageClient({
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t('aboutBody2')}</p>
         </section>
 
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
-          <Image
-            src={BUILDING_SRC}
-            alt={t('buildingAlt')}
-            width={1200}
-            height={800}
-            className="h-auto w-full object-cover"
-            unoptimized
-            priority
-          />
+        <div className="flex min-h-[240px] items-center justify-center overflow-hidden rounded-3xl border border-white/80 bg-gradient-to-br from-fuchsia-50 via-white to-violet-100 p-6 shadow-soft">
+          <Logo width={380} interaction="none" />
         </div>
       </div>
     </div>

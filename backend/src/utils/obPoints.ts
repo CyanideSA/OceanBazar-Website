@@ -25,6 +25,15 @@
 
 export type OBTier = 'Bronze' | 'Silver' | 'Gold';
 
+/** Optional rules bag. Callers may pass it; the built-in rates stay the default. */
+export type ObPointsRules = {
+  pointsPerBdt?: number;
+};
+
+export const DEFAULT_OB_POINTS_RULES: ObPointsRules = {
+  pointsPerBdt: 1,
+};
+
 export interface RedemptionOption {
   points: number;
   bdtValue: number;
@@ -101,6 +110,7 @@ export function getTierInfo(lifetimeSpend: number): TierInfo {
 export function wouldUpgradeTier(
   currentLifetimeSpend: number,
   additionalSpend: number,
+  _rules?: ObPointsRules,
 ): { upgrades: boolean; from: OBTier; to: OBTier } {
   const from = getTier(currentLifetimeSpend);
   const to = getTier(currentLifetimeSpend + additionalSpend);
@@ -109,7 +119,7 @@ export function wouldUpgradeTier(
 
 // ─── Earning ──────────────────────────────────────────────────────────────────
 
-export function calculatePointsEarned(orderTotal: number): number {
+export function calculatePointsEarned(orderTotal: number, _rules?: ObPointsRules): number {
   if (orderTotal <= 0) return 0;
   return Math.floor(orderTotal * POINTS_PER_BDT);
 }
@@ -186,6 +196,7 @@ export function validateRedemption(
   _tier: OBTier,
   balance: number,
   pointsToRedeem: number,
+  _rules?: ObPointsRules,
 ): RedemptionResult {
   if (pointsToRedeem < MIN_REDEEMABLE_POINTS) {
     return {

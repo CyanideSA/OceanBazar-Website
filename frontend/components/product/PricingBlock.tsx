@@ -330,7 +330,7 @@ export default function PricingBlock({
 
       {audienceVariant === 'B' && product.pricing.wholesale && !isWholesaleUser && (
         <p className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-sm text-foreground">
-          Buying for your business? Wholesale pricing is available for approved OceanBazar accounts.
+          Buying for your business? Wholesale pricing is available for approved Blooming Buy accounts.
         </p>
       )}
 

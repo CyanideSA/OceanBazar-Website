@@ -135,7 +135,7 @@ export default function AccountOrderInvoicePageClient() {
   }
 
   const logo = biz.logoLightUrl || biz.logoDarkUrl || '/ob-brand-logo.png';
-  const legalName = biz.legalName || 'Ocean Bazar';
+  const legalName = biz.legalName || 'Blooming Buy';
   const address = biz.registeredAddress || biz.contactAddress || '';
   const email = biz.supportEmail || 'contact@oceanbazar.com.bd';
   const phone = biz.supportPhone || '+880 1349 358 825';
