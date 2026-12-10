@@ -10,7 +10,7 @@ Non-destructive readiness for live hosts. **Do not** run `fresh-postgres-docker.
 | Admin CRM | https://admin.bloomingbuy.shop |
 | API (BFF) | https://api.bloomingbuy.shop |
 
-Server A record (api): `5.223.64.13`
+Server A record (api): `<server-ip>`
 
 ## Courier last-mile (do not regress)
 

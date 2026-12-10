@@ -3,12 +3,13 @@ import crypto from 'crypto';
 const TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const CLIENT = (process.env.CLIENT_URL || 'https://bloomingbuy.shop').replace(/\/$/, '');
 
+const JWT_SIGNING_SECRET = process.env.JWT_SECRET_KEY;
+if (!JWT_SIGNING_SECRET) {
+  throw new Error('JWT_SECRET_KEY environment variable must be set for guestOrderAccess');
+}
+
 function secret(): string {
-  return (
-    process.env.JWT_SECRET_KEY ||
-    process.env.JWT_ACCESS_SECRET ||
-    'oceanbazar-secret-key-change-in-production'
-  );
+  return JWT_SIGNING_SECRET!;
 }
 
 function b64url(input: string | Buffer): string {

@@ -72,6 +72,8 @@ import { startFlashSaleLifecycleCron } from './jobs/flashSaleLifecycle';
 import { startAdsCatalogBackfillCron } from './jobs/adsCatalogBackfill';
 import { startPaymentReconcileCron } from './jobs/paymentReconcile';
 import { startDlqWorker } from './events/dlqWorker';
+import { pingDatabase, warmDatabaseConnection, startDatabaseWatchdog, redisHealth } from './lib/dbHealth';
+import { verifyUnsubToken, recordUnsubscribe, brandedUnsubHtml } from './services/emailUnsubscribe';
 import { Sentry } from './tracing';
 import { env } from './config/env';
 
@@ -214,9 +216,32 @@ app.use(
 
 // ─── Health ───────────────────────────────────────────────────────────────────
 
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'oceanbazar-api', ts: new Date().toISOString() });
+app.get('/api/health', async (_req, res) => {
+  const db = await pingDatabase();
+  const redis = redisHealth();
+  res.status(db.ok ? 200 : 503).json({
+    status: db.ok ? 'ok' : 'degraded',
+    service: 'bloomingbuy-api',
+    db,
+    redis,
+    ts: new Date().toISOString(),
+  });
 });
+
+// ─── One-click email unsubscribe (/api/unsubscribe) ───────────────────────────
+
+async function handleApiUnsubscribe(req: express.Request, res: express.Response) {
+  const token = String(req.query.token || (req.body as { token?: string } | undefined)?.token || '').trim();
+  const email = verifyUnsubToken(token);
+  if (!email) {
+    res.status(400).type('html').send(brandedUnsubHtml(false));
+    return;
+  }
+  await recordUnsubscribe(email, req.method === 'POST' ? 'one-click' : 'link');
+  res.type('html').send(brandedUnsubHtml(true));
+}
+app.get('/api/unsubscribe', handleApiUnsubscribe);
+app.post('/api/unsubscribe', handleApiUnsubscribe);
 
 /** When BFF is hit directly on :4001, point browsers to the Admin CRM on :4000 */
 app.get('/', (_req, res) => {
@@ -441,6 +466,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   ensureAdminGovernanceSchema().catch((err) =>
     console.warn('[admin-governance] schema ensure failed:', (err as Error)?.message),
   );
+  void warmDatabaseConnection().then(() => startDatabaseWatchdog());
   void startRedisEventBridge(io);
   if (process.env.BFF_BACKGROUND_JOBS !== 'false') {
     if (process.env.ANALYTICS_CRON !== 'false') startAnalyticsCron();

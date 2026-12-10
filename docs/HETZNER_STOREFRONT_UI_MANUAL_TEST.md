@@ -4,8 +4,8 @@
 
 ```bash
 # From your PC (adjust key/host if needed):
-# scp storefront-ui-hetzner.tar.gz root@5.223.64.13:/tmp/
-# scp scripts/ops/hetzner-deploy-storefront-ui.sh root@5.223.64.13:/root/bloomingbuy/scripts/ops/
+# scp storefront-ui-hetzner.tar.gz root@<server-ip>:/tmp/
+# scp scripts/ops/hetzner-deploy-storefront-ui.sh root@<server-ip>:/root/bloomingbuy/scripts/ops/
 
 cd /root/bloomingbuy
 tar -xzf /tmp/storefront-ui-hetzner.tar.gz

@@ -26,6 +26,11 @@ import {
   normalizePhone,
   sendGuestBenefitsEmail,
 } from '../services/guestCustomerService';
+import {
+  signGuestOrderToken,
+  verifyGuestOrderToken,
+  guestOrderPageUrl,
+} from '../services/guestOrderAccess';
 import * as ssl from '../services/sslcommerzService';
 
 /** Orders may be cancelled for free within this window; after that (if paid) a return request is required. */
@@ -42,6 +47,59 @@ function isPoliciesAgreed(value: unknown): boolean {
 }
 
 const router = Router();
+
+function readGuestToken(req: Request): string {
+  const q = typeof req.query.token === 'string' ? req.query.token : '';
+  const header = String(req.headers['x-guest-order-token'] || '');
+  const bodyToken =
+    req.body && typeof req.body === 'object' && typeof (req.body as { token?: unknown }).token === 'string'
+      ? String((req.body as { token: string }).token)
+      : '';
+  return (q || header || bodyToken).trim();
+}
+
+async function resolveGuestOrderAccess(req: Request, res: Response) {
+  const id = routeParam(req.params.id);
+  const parsed = verifyGuestOrderToken(readGuestToken(req));
+  if (!parsed || parsed.orderId !== id) {
+    res.status(401).json({ error: 'Invalid or expired guest order link', code: 'GUEST_TOKEN_INVALID' });
+    return null;
+  }
+  return parsed;
+}
+
+async function serializeGuestOrder(orderId: string, userId: string) {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, userId },
+    include: {
+      items: true,
+      timeline: { orderBy: { createdAt: 'asc' } },
+      shipments: true,
+      shippingAddress: true,
+      user: { select: { id: true, name: true, email: true, phone: true, userType: true } },
+    },
+  });
+  if (!order) return null;
+  const variantIds = order.items.map((i) => i.variantId).filter(Boolean) as string[];
+  const variants = variantIds.length
+    ? await prisma.productVariant.findMany({ where: { id: { in: variantIds } } })
+    : [];
+  const variantById = new Map(variants.map((v) => [v.id, v]));
+  return {
+    ...order,
+    subtotal: Number(order.subtotal),
+    shippingFee: Number(order.shippingFee),
+    discount: Number(order.discount),
+    total: Number(order.total),
+    guestCheckout: order.user?.userType === 'guest',
+    items: order.items.map((it) => ({
+      ...it,
+      unitPrice: Number(it.unitPrice),
+      lineTotal: Number(it.lineTotal),
+      variant: it.variantId ? variantById.get(it.variantId) ?? null : null,
+    })),
+  };
+}
 
 // POST /api/orders/place-guest — public guest checkout (no JWT)
 router.post('/place-guest', async (req: Request, res: Response) => {
@@ -467,6 +525,9 @@ router.post('/place-guest', async (req: Request, res: Response) => {
     }
   }
 
+  const guestAccessToken = signGuestOrderToken(order.id, guestUser.id);
+  const guestOrderUrl = guestOrderPageUrl(order.id, guestAccessToken);
+
   res.status(201).json({
     order,
     requiresPayment: needsOnlinePayment,
@@ -479,7 +540,75 @@ router.post('/place-guest', async (req: Request, res: Response) => {
     sessionkey,
     transactionId,
     guestEmail: guestUser.email,
+    guestAccessToken,
+    guestOrderUrl,
   });
+});
+
+// GET /api/orders/guest/:id — token-gated guest order detail
+router.get('/guest/:id', async (req: Request, res: Response) => {
+  const access = await resolveGuestOrderAccess(req, res);
+  if (!access) return;
+  const order = await serializeGuestOrder(access.orderId, access.userId);
+  if (!order) {
+    res.status(404).json({ error: 'Order not found', code: 'ORDER_NOT_FOUND' });
+    return;
+  }
+  res.json({ order });
+});
+
+// GET /api/orders/guest/:id/tracking — token-gated guest order tracking
+router.get('/guest/:id/tracking', async (req: Request, res: Response) => {
+  const access = await resolveGuestOrderAccess(req, res);
+  if (!access) return;
+  const order = await prisma.order.findFirst({
+    where: { id: access.orderId, userId: access.userId },
+    include: { timeline: { orderBy: { createdAt: 'asc' } }, shipments: true },
+  });
+  if (!order) { res.status(404).json({ error: 'Order not found' }); return; }
+  try {
+    const { refreshLiveTrackingForOrder } = await import('../services/courierService');
+    await refreshLiveTrackingForOrder(order.id);
+  } catch { /* non-fatal */ }
+  const refreshed = await prisma.order.findFirst({
+    where: { id: order.id, userId: access.userId },
+    include: { timeline: { orderBy: { createdAt: 'asc' } }, shipments: true },
+  });
+  res.json({
+    orderId: refreshed!.id,
+    orderNumber: refreshed!.orderNumber,
+    status: refreshed!.status,
+    trackingNumber: refreshed!.trackingNumber,
+    timeline: refreshed!.timeline,
+    shipments: refreshed!.shipments,
+  });
+});
+
+// GET /api/orders/guest/:id/survey — token-gated guest survey state
+router.get('/guest/:id/survey', async (req: Request, res: Response) => {
+  const access = await resolveGuestOrderAccess(req, res);
+  if (!access) return;
+  try {
+    const { getOrderSurveyState } = await import('../services/orderSurveyService');
+    const state = await getOrderSurveyState(access.orderId, access.userId);
+    if (!state) { res.status(404).json({ error: 'Order not found' }); return; }
+    res.json(state);
+  } catch (err: any) {
+    res.status(err.status || 500).json({ error: err.message || 'Failed to load survey' });
+  }
+});
+
+// POST /api/orders/guest/:id/survey — token-gated guest survey submission
+router.post('/guest/:id/survey', async (req: Request, res: Response) => {
+  const access = await resolveGuestOrderAccess(req, res);
+  if (!access) return;
+  try {
+    const { submitOrderSurvey } = await import('../services/orderSurveyService');
+    const state = await submitOrderSurvey(access.orderId, access.userId, req.body);
+    res.status(201).json(state);
+  } catch (err: any) {
+    res.status(err.status || 500).json({ error: err.message || 'Failed to submit survey' });
+  }
 });
 
 // POST /api/orders/track-public — no auth required

@@ -7,21 +7,22 @@ import { Home, MessageCircle, User, LayoutGrid } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/lib/utils';
 import LiveChatLink from '@/components/chat/LiveChatLink';
+import UserAvatar from '@/components/shared/UserAvatar';
 import { LIVE_CHAT_ENABLED } from '@/lib/features';
 
 export default function MobileBottomNav() {
   const locale = useLocale();
   const pathname = usePathname();
   const t = useTranslations('nav');
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
   const chatHref = `/${locale}/chat`;
   const chatActive = Boolean(pathname?.includes('/chat'));
 
   const tabs = [
-    { href: `/${locale}`, label: t('home'), icon: Home },
-    { href: `/${locale}/products`, label: t('products'), icon: LayoutGrid },
-    { href: '__live_chat__', label: t('chat'), icon: MessageCircle },
-    { href: isAuthenticated ? `/${locale}/account` : `/${locale}/auth/login`, label: t('account'), icon: User },
+    { id: 'home', href: `/${locale}`, label: t('home'), icon: Home },
+    { id: 'products', href: `/${locale}/products`, label: t('products'), icon: LayoutGrid },
+    { id: 'chat', href: '__live_chat__', label: t('chat'), icon: MessageCircle },
+    { id: 'account', href: isAuthenticated ? `/${locale}/account` : `/${locale}/auth/login`, label: t('account'), icon: User },
   ];
 
   return (
@@ -66,7 +67,11 @@ export default function MobileBottomNav() {
                 isActive ? 'text-primary' : 'text-muted-foreground',
               )}
             >
-              <tab.icon className="h-5 w-5" />
+              {tab.id === 'account' && isAuthenticated ? (
+                <UserAvatar src={user?.profileImage} className="h-5 w-5" iconClassName="h-5 w-5" />
+              ) : (
+                <tab.icon className="h-5 w-5" />
+              )}
               <span className={cn('text-[10px] font-medium', isActive && 'font-semibold')}>{tab.label}</span>
               {isActive && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />}
             </Link>

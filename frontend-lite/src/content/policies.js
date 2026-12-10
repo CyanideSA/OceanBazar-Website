@@ -3,7 +3,7 @@ const EN_POLICIES = {
     title: 'Privacy Policy',
     lastUpdated: 'April 2025',
     intro:
-      'BloomingBuy collects only the minimum information needed to process orders, improve service, and keep your account secure. We do not sell or rent your personal data.',
+      'Blooming Buy collects only the minimum information needed to process orders, improve service, and keep your account secure. We do not sell or rent your personal data.',
     sections: [
       {
         icon: 'list',
@@ -157,7 +157,7 @@ const EN_POLICIES = {
           'Standard refund timeline — 7 to 10 working days after approval',
           'bKash / Nagad / Rocket / Upay — usually within 3–7 working days',
           'SSLCommerz (card/internet banking) — 7–10 working days depending on issuing bank',
-          'OB Points (if used) — restored within 24 hours',
+          'Bloom Points (if used) — restored within 24 hours',
           'Cash on Delivery — refund via mobile wallet within 3–7 working days',
         ],
         highlight: 'Approved refunds are completed within 7 to 10 working days from the date our team marks the refund as approved.',
@@ -190,7 +190,7 @@ const EN_POLICIES = {
         bullets: [
           'Service fees on successfully processed orders',
           'Shipping fees on orders where delivery was completed',
-          'OB Points bonus redemptions (reversed, not cash-refunded)',
+          'Bloom Points bonus redemptions (reversed, not cash-refunded)',
         ],
       },
     ],
@@ -200,7 +200,7 @@ const EN_POLICIES = {
     title: 'Shipping Policy',
     lastUpdated: 'April 2025',
     intro:
-      'BloomingBuy delivers across all 64 districts of Bangladesh. Delivery time and cost depend on your location, product type, and courier availability.',
+      'Blooming Buy delivers across all 64 districts of Bangladesh. Delivery time and cost depend on your location, product type, and courier availability.',
     sections: [
       {
         icon: 'truck',
@@ -257,7 +257,7 @@ const EN_POLICIES = {
     title: 'Terms & Conditions',
     lastUpdated: 'April 2025',
     intro:
-      'By accessing or using BloomingBuy, you agree to abide by these terms. Please read them carefully. These terms govern all transactions, account use, and platform interactions.',
+      'By accessing or using Blooming Buy, you agree to abide by these terms. Please read them carefully. These terms govern all transactions, account use, and platform interactions.',
     sections: [
       {
         icon: 'user',
@@ -316,14 +316,14 @@ const EN_POLICIES = {
         tag: 'conditions',
         heading: 'Dispute resolution',
         body:
-          'All disputes should be raised through the official support ticket system. BloomingBuy will mediate in good faith. Unresolved disputes are subject to Bangladeshi law and jurisdiction of Dhaka courts.',
+          'All disputes should be raised through the official support ticket system. Blooming Buy will mediate in good faith. Unresolved disputes are subject to Bangladeshi law and jurisdiction of Dhaka courts.',
       },
       {
         icon: 'info',
         tag: 'conditions',
         heading: 'Limitation of liability',
         body:
-          'BloomingBuy is not liable for indirect, incidental, or consequential damages arising from use of the platform, to the maximum extent permitted by applicable law. Our total liability for any claim is limited to the value of the affected order.',
+          'Blooming Buy is not liable for indirect, incidental, or consequential damages arising from use of the platform, to the maximum extent permitted by applicable law. Our total liability for any claim is limited to the value of the affected order.',
       },
       {
         icon: 'refresh',
@@ -345,11 +345,11 @@ const EN_POLICIES = {
         icon: 'star',
         tag: 'eligibility',
         heading: 'Types of warranty',
-        body: 'Products on BloomingBuy may carry one or more of the following warranty types:',
+        body: 'Products on Blooming Buy may carry one or more of the following warranty types:',
         bullets: [
           'Brand / manufacturer warranty — serviced at brand service centers',
           'Seller warranty — replacement or repair handled by the seller',
-          'BloomingBuy platform warranty — for selected product categories',
+          'Blooming Buy platform warranty — for selected product categories',
         ],
         highlight: 'Warranty type and duration are listed on the product page. Check before purchasing.',
       },
@@ -386,7 +386,7 @@ const EN_POLICIES = {
         heading: 'Warranty service timelines',
         body: 'Timelines vary by claim type:',
         bullets: [
-          'Claim review by BloomingBuy team: 1–2 business days',
+          'Claim review by Blooming Buy team: 1–2 business days',
           'Brand service center repair: 7–21 business days (varies by brand)',
           'Seller-handled replacement: 3–7 business days',
           'Parts not available: up to 30 days — you will be notified',
@@ -401,7 +401,7 @@ const BN_POLICIES = {
     title: 'প্রাইভেসি পলিসি',
     lastUpdated: 'এপ্রিল ২০২৫',
     intro:
-      'BloomingBuy অর্ডার প্রসেস, সেবা উন্নয়ন এবং আপনার অ্যাকাউন্ট নিরাপদ রাখতে শুধুমাত্র প্রয়োজনীয় তথ্য সংগ্রহ করে। আমরা আপনার ব্যক্তিগত তথ্য বিক্রি বা ভাড়া দিই না।',
+      'Blooming Buy অর্ডার প্রসেস, সেবা উন্নয়ন এবং আপনার অ্যাকাউন্ট নিরাপদ রাখতে শুধুমাত্র প্রয়োজনীয় তথ্য সংগ্রহ করে। আমরা আপনার ব্যক্তিগত তথ্য বিক্রি বা ভাড়া দিই না।',
     sections: [
       {
         icon: 'list',
@@ -555,7 +555,7 @@ const BN_POLICIES = {
           'স্ট্যান্ডার্ড রিফান্ড সময়সীমা — অনুমোদনের পর ৭ থেকে ১০ কর্মদিবস',
           'বিকাশ / নগদ / রকেট / উপায় — সাধারণত ৩–৭ কর্মদিবসের মধ্যে',
           'SSLCommerz (কার্ড/ইন্টারনেট ব্যাংকিং) — ইস্যুকারী ব্যাংকের উপর নির্ভর করে ৭–১০ কর্মদিবস',
-          'OB পয়েন্ট (যদি ব্যবহৃত হয়) — ২৪ ঘণ্টার মধ্যে পুনরুদ্ধার',
+          'ব্লুম পয়েন্ট (যদি ব্যবহৃত হয়) — ২৪ ঘণ্টার মধ্যে পুনরুদ্ধার',
           'ক্যাশ অন ডেলিভারি — ৩–৭ কর্মদিবসের মধ্যে মোবাইল ওয়ালেটে রিফান্ড',
         ],
         highlight: 'অনুমোদিত রিফান্ড আমাদের টিম অনুমোদন করার তারিখ থেকে ৭ থেকে ১০ কর্মদিবসের মধ্যে সম্পন্ন হয়।',
@@ -588,7 +588,7 @@ const BN_POLICIES = {
         bullets: [
           'সফলভাবে প্রসেসকৃত অর্ডারের সার্ভিস ফি',
           'ডেলিভারি সম্পন্ন হওয়া অর্ডারের শিপিং ফি',
-          'OB পয়েন্ট বোনাস রিডেম্পশন (বিপরীত করা হয়, নগদ রিফান্ড নয়)',
+          'ব্লুম পয়েন্ট বোনাস রিডেম্পশন (বিপরীত করা হয়, নগদ রিফান্ড নয়)',
         ],
       },
     ],
@@ -598,7 +598,7 @@ const BN_POLICIES = {
     title: 'শিপিং পলিসি',
     lastUpdated: 'এপ্রিল ২০২৫',
     intro:
-      'BloomingBuy বাংলাদেশের সকল ৬৪ জেলায় ডেলিভারি দেয়। ডেলিভারির সময় ও খরচ আপনার অবস্থান, পণ্যের ধরন ও কুরিয়ারের প্রাপ্যতার উপর নির্ভর করে।',
+      'Blooming Buy বাংলাদেশের সকল ৬৪ জেলায় ডেলিভারি দেয়। ডেলিভারির সময় ও খরচ আপনার অবস্থান, পণ্যের ধরন ও কুরিয়ারের প্রাপ্যতার উপর নির্ভর করে।',
     sections: [
       {
         icon: 'truck',
@@ -655,7 +655,7 @@ const BN_POLICIES = {
     title: 'শর্তাবলি',
     lastUpdated: 'এপ্রিল ২০২৫',
     intro:
-      'BloomingBuy অ্যাক্সেস বা ব্যবহার করার মাধ্যমে আপনি এই শর্তাবলি মেনে চলতে সম্মত হচ্ছেন। এই শর্তাবলি সকল লেনদেন, অ্যাকাউন্ট ব্যবহার এবং প্ল্যাটফর্ম ইন্টারঅ্যাকশন নিয়ন্ত্রণ করে।',
+      'Blooming Buy অ্যাক্সেস বা ব্যবহার করার মাধ্যমে আপনি এই শর্তাবলি মেনে চলতে সম্মত হচ্ছেন। এই শর্তাবলি সকল লেনদেন, অ্যাকাউন্ট ব্যবহার এবং প্ল্যাটফর্ম ইন্টারঅ্যাকশন নিয়ন্ত্রণ করে।',
     sections: [
       {
         icon: 'user',
@@ -714,14 +714,14 @@ const BN_POLICIES = {
         tag: 'conditions',
         heading: 'বিরোধ নিষ্পত্তি',
         body:
-          'সকল বিরোধ অফিসিয়াল সাপোর্ট টিকেট সিস্টেমের মাধ্যমে উত্থাপন করতে হবে। BloomingBuy সদ্বিশ্বাসে মধ্যস্থতা করবে। অমীমাংসিত বিরোধ বাংলাদেশের আইন ও ঢাকা আদালতের এখতিয়ারের অধীন।',
+          'সকল বিরোধ অফিসিয়াল সাপোর্ট টিকেট সিস্টেমের মাধ্যমে উত্থাপন করতে হবে। Blooming Buy সদ্বিশ্বাসে মধ্যস্থতা করবে। অমীমাংসিত বিরোধ বাংলাদেশের আইন ও ঢাকা আদালতের এখতিয়ারের অধীন।',
       },
       {
         icon: 'info',
         tag: 'conditions',
         heading: 'দায় সীমাবদ্ধতা',
         body:
-          'প্রযোজ্য আইনে অনুমোদিত সর্বোচ্চ পরিমাণে, প্ল্যাটফর্ম ব্যবহার থেকে উদ্ভূত পরোক্ষ, আকস্মিক বা পরিণতিমূলক ক্ষতির জন্য BloomingBuy দায়ী নয়।',
+          'প্রযোজ্য আইনে অনুমোদিত সর্বোচ্চ পরিমাণে, প্ল্যাটফর্ম ব্যবহার থেকে উদ্ভূত পরোক্ষ, আকস্মিক বা পরিণতিমূলক ক্ষতির জন্য Blooming Buy দায়ী নয়।',
       },
       {
         icon: 'refresh',
@@ -743,11 +743,11 @@ const BN_POLICIES = {
         icon: 'star',
         tag: 'eligibility',
         heading: 'ওয়ারেন্টির ধরন',
-        body: 'BloomingBuy-এর পণ্যে নিম্নলিখিত এক বা একাধিক ধরনের ওয়ারেন্টি থাকতে পারে:',
+        body: 'Blooming Buy-এর পণ্যে নিম্নলিখিত এক বা একাধিক ধরনের ওয়ারেন্টি থাকতে পারে:',
         bullets: [
           'ব্র্যান্ড / নির্মাতা ওয়ারেন্টি — ব্র্যান্ড সার্ভিস সেন্টারে সেবা',
           'সেলার ওয়ারেন্টি — বিক্রেতা কর্তৃক প্রতিস্থাপন বা মেরামত',
-          'BloomingBuy প্ল্যাটফর্ম ওয়ারেন্টি — নির্বাচিত পণ্য ক্যাটাগরির জন্য',
+          'Blooming Buy প্ল্যাটফর্ম ওয়ারেন্টি — নির্বাচিত পণ্য ক্যাটাগরির জন্য',
         ],
         highlight: 'ওয়ারেন্টির ধরন ও সময়কাল পণ্যের পেজে তালিকাভুক্ত। ক্রয়ের আগে দেখে নিন।',
       },
@@ -784,7 +784,7 @@ const BN_POLICIES = {
         heading: 'ওয়ারেন্টি সার্ভিসের সময়',
         body: 'ক্লেইম ধরন অনুযায়ী সময়সীমা ভিন্ন:',
         bullets: [
-          'BloomingBuy টিমের ক্লেইম পর্যালোচনা: ১–২ কর্মদিবস',
+          'Blooming Buy টিমের ক্লেইম পর্যালোচনা: ১–২ কর্মদিবস',
           'ব্র্যান্ড সার্ভিস সেন্টার মেরামত: ৭–২১ কর্মদিবস (ব্র্যান্ড অনুযায়ী ভিন্ন)',
           'সেলার-পরিচালিত প্রতিস্থাপন: ৩–৭ কর্মদিবস',
           'যন্ত্রাংশ পাওয়া না গেলে: ৩০ দিন পর্যন্ত — আপনাকে জানানো হবে',

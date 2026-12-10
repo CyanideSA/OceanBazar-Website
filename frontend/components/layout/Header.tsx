@@ -11,6 +11,8 @@ import ThemeToggle from '@/components/theme/ThemeToggle';
 import SearchAutocomplete from '@/components/search/SearchAutocomplete';
 import CategoryMegaMenu from '@/components/layout/CategoryMegaMenu';
 import Logo from '@/components/shared/Logo';
+import UserAvatar from '@/components/shared/UserAvatar';
+import { performSharedLogout } from '@/lib/sharedSession';
 import MessageUsLink from '@/components/shared/MessageUsLink';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -175,7 +177,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                   )}
                 >
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <User className="h-3.5 w-3.5" />
+                    <UserAvatar src={user?.profileImage} className="h-6 w-6" iconClassName="h-3.5 w-3.5" />
                   </div>
                   <span className="hidden max-w-[7rem] truncate text-sm font-medium lg:inline">
                     {user?.name?.split(' ')[0]}
@@ -372,13 +374,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 <button
                   type="button"
                   onClick={async () => {
-                    try {
-                      const { firebaseSignOut } = await import('@/lib/firebase');
-                      await firebaseSignOut().catch(() => {});
-                    } catch {
-                      /* firebase optional on old clients */
-                    }
-                    logout();
+                    await performSharedLogout();
                     closeAll();
                     router.push(`/${locale}`);
                   }}

@@ -8,25 +8,3 @@ export function moveItem(list, fromIdx, toIdx) {
   next.splice(toIdx, 0, item);
   return next;
 }
-
-export function logMediaReorder(data) {
-  // #region agent log
-  fetch("http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "e0b0c1" },
-    body: JSON.stringify({
-      sessionId: "e0b0c1",
-      runId: "post-fix",
-      hypothesisId: "A",
-      location: "mediaReorder.js",
-      message: "media reorder action",
-      data: {
-        ...data,
-        pointerCoarse: typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches,
-        maxTouchPoints: typeof navigator !== "undefined" ? navigator.maxTouchPoints : 0,
-      },
-      timestamp: Date.now(),
-    }),
-  }).catch(() => {});
-  // #endregion
-}

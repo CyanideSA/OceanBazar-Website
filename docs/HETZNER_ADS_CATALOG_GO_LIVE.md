@@ -1,6 +1,6 @@
 # Hetzner ads + catalog go-live (Meta + Google)
 
-Non-destructive runbook for production host **5.223.64.13** (`api.bloomingbuy.shop`).  
+Non-destructive runbook for production host **<server-ip>** (`api.bloomingbuy.shop`).  
 Do **not** run `fresh-postgres-docker.mjs --yes` or wipe Neon.
 
 ## Live targets
@@ -28,7 +28,7 @@ Flash SKUs advertise **flash `sale_price`**; all other SKUs advertise regular re
 
 On `/root/bloomingbuy/.env`:
 
-**Meta:** `META_APP_ID`, `META_APP_SECRET`, `META_PAGE_ACCESS_TOKEN`, `META_PAGE_ID`, `META_IG_ID`, `META_CATALOG_ID`, `META_AD_ACCOUNT_ID`, `META_PIXEL_ID`, `NEXT_PUBLIC_META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `META_CAPI_FALLBACK_IP=5.223.64.13`, `META_OAUTH_REDIRECT_URI=https://api.bloomingbuy.shop/api/admin/meta/oauth/callback`, `META_OAUTH_ALLOWED_HOSTS=api.bloomingbuy.shop,api.bloomingbuy.shop`, `META_SCHEDULER=true`
+**Meta:** `META_APP_ID`, `META_APP_SECRET`, `META_PAGE_ACCESS_TOKEN`, `META_PAGE_ID`, `META_IG_ID`, `META_CATALOG_ID`, `META_AD_ACCOUNT_ID`, `META_PIXEL_ID`, `NEXT_PUBLIC_META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `META_CAPI_FALLBACK_IP=<server-ip>`, `META_OAUTH_REDIRECT_URI=https://api.bloomingbuy.shop/api/admin/meta/oauth/callback`, `META_OAUTH_ALLOWED_HOSTS=api.bloomingbuy.shop,api.bloomingbuy.shop`, `META_SCHEDULER=true`
 
 **Google:** `GOOGLE_SERVICE_ACCOUNT_JSON`, `GMC_MERCHANT_ID`, `GA4_PROPERTY_ID`, `GSC_SITE_URL`, `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `ADS_CATALOG_SYNC_CRON=true`
 
@@ -116,7 +116,7 @@ Code is live on Hetzner. Campaigns stay **paused** until you enable them. GTM do
 2. **Create Account** (or use the existing BloomingBuy account) → **Create Container**.
 3. Container name: `BloomingBuy Web`. Target platform: **Web**. Create.
 4. Copy the container ID (`GTM-XXXXXXX`) from Admin → **Container Settings**.
-5. SSH to the server: `ssh root@5.223.64.13`
+5. SSH to the server: `ssh root@<server-ip>`
 6. `nano /root/bloomingbuy/.env` → add or set `NEXT_PUBLIC_GTM_ID=GTM-XXXXXXX` → save.
 7. Rebuild storefronts so the ID is baked in:
    ```bash

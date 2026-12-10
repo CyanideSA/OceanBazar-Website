@@ -1,5 +1,5 @@
 /**
- * OB Points System — pure logic, no DB.
+ * Bloom Points System — pure logic, no DB.
  *
  * Default earning:  1 OB Point per 1 BDT of order value (floor)
  *
@@ -237,14 +237,14 @@ export function validateRedemption(
     return {
       valid: false,
       bdtValue: 0,
-      error: `Minimum ${rules.minRedeemablePoints} OB Points required for redemption.`,
+      error: `Minimum ${rules.minRedeemablePoints} Bloom Points required for redemption.`,
     };
   }
   if (balance < pointsToRedeem) {
     return {
       valid: false,
       bdtValue: 0,
-      error: `Insufficient OB Points. Have ${balance}, need ${pointsToRedeem}.`,
+      error: `Insufficient Bloom Points. Have ${balance}, need ${pointsToRedeem}.`,
     };
   }
   const bdtValue = calculateSlabRedemptionValue(pointsToRedeem, rules);

@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma';
 
 import { recordAdminAudit } from '../lib/adminAudit';
 import type { Request } from 'express';
+import { reversePointsForOrder } from './obPointsService';
 
 
 export async function refundTransaction(
@@ -41,6 +42,26 @@ export async function refundTransaction(
       targetId: paymentTx.id,
       details: { amount: refundAmount, note },
     });
+    return { updated, orderId: paymentTx.orderId, refundAmount };
+  }).then(async ({ updated, orderId, refundAmount }) => {
+    let obReverse: Awaited<ReturnType<typeof reversePointsForOrder>> | null = null;
+    try {
+      obReverse = await reversePointsForOrder(orderId, {
+        refundAmount,
+        reason: 'payment_refund',
+      });
+    } catch (err) {
+      console.error('[ob-points] reverse on payment refund failed:', (err as Error).message);
+    }
+    try {
+      const { trackEvent } = await import('../middleware/analytics');
+      const { sendGa4MeasurementEvent } = await import('../lib/ga4Measurement');
+      void trackEvent('refund', { orderId, amount: refundAmount });
+      void sendGa4MeasurementEvent({
+        name: 'refund',
+        params: { transaction_id: orderId, value: refundAmount, currency: 'BDT' },
+      });
+    } catch { /* non-fatal */ }
     return updated;
   });
 }

@@ -13,6 +13,7 @@ import { requireAdminReauth } from '../../middleware/adminReauth';
 import { notifyCustomer } from '../../services/customerNotify';
 import * as courierService from '../../services/courierService';
 import type { AssignCourierInput } from '../../services/courierService';
+import { reversePointsForOrder } from '../../services/obPointsService';
 
 const router = Router();
 
@@ -412,6 +413,27 @@ router.post('/:id/refund-confirm', requireAdminReauth(), async (req: Request, re
   await prisma.order.update({ where: { id: rr.order_id }, data: { paymentStatus: 'refunded' } });
 
   try {
+    const { trackEvent } = await import('../../middleware/analytics');
+    const { sendGa4MeasurementEvent } = await import('../../lib/ga4Measurement');
+    void trackEvent('refund', { orderId: rr.order_id, amount: refundAmount });
+    void sendGa4MeasurementEvent({
+      name: 'refund',
+      params: { transaction_id: rr.order_id, value: refundAmount, currency: 'BDT' },
+    });
+  } catch { /* non-fatal */ }
+
+  let obReverse: Awaited<ReturnType<typeof reversePointsForOrder>> | null = null;
+  try {
+    obReverse = await reversePointsForOrder(rr.order_id, {
+      refundAmount,
+      reason: 'return_refund_confirm',
+    });
+  } catch (err) {
+    console.error('[ob-points] reverse on refund-confirm failed:', (err as Error).message);
+  }
+
+
+  try {
     await notifyCustomer({
       userId: order.userId,
       event: 'refund_completed',
@@ -420,10 +442,10 @@ router.post('/:id/refund-confirm', requireAdminReauth(), async (req: Request, re
   } catch { /* non-fatal */ }
 
   await prisma.auditLog.create({
-    data: { adminId: req.admin!.adminId, action: 'CONFIRM_RETURN_REFUND', targetType: 'return_request', targetId: rr.id, details: { amount: refundAmount, method, reference } },
+    data: { adminId: req.admin!.adminId, action: 'CONFIRM_RETURN_REFUND', targetType: 'return_request', targetId: rr.id, details: { amount: refundAmount, method, reference, obReverse } },
   });
 
-  res.json({ returnRequest: updated });
+  res.json({ returnRequest: updated, obPoints: obReverse });
 });
 
 // POST /api/admin/returns/:id/close
@@ -479,6 +501,16 @@ router.post('/:id/refund', requireAdminReauth(), async (req: Request, res: Respo
   });
 
   const order = await prisma.order.findUnique({ where: { id: rr.order_id } });
+  let obReverse: Awaited<ReturnType<typeof reversePointsForOrder>> | null = null;
+  try {
+    obReverse = await reversePointsForOrder(rr.order_id, {
+      refundAmount: amount,
+      reason: 'return_legacy_refund',
+    });
+  } catch (err) {
+    console.error('[ob-points] reverse on legacy refund failed:', (err as Error).message);
+  }
+
   if (order) {
     try {
       await notifyCustomer({
@@ -489,7 +521,7 @@ router.post('/:id/refund', requireAdminReauth(), async (req: Request, res: Respo
     } catch { /* non-fatal */ }
   }
 
-  res.json({ returnRequest: updated, message: 'Refund processed' });
+  res.json({ returnRequest: updated, message: 'Refund processed', obPoints: obReverse });
 });
 
 export default router;

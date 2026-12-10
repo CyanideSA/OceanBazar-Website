@@ -117,12 +117,12 @@ export async function convertGuestToRetail(
 
 function benefitsListHtml(): string {
   const items = [
-    { title: 'OB Points', desc: 'Earn rewards on every eligible purchase and redeem for discounts.' },
+    { title: 'Bloom Points', desc: 'Earn rewards on every eligible purchase and redeem for discounts.' },
     { title: 'Flash sales', desc: 'Get early access to limited-time deals before they sell out.' },
     { title: 'Saved addresses', desc: 'Checkout faster with Pathao-verified delivery addresses.' },
     { title: 'Order history', desc: 'Track, reorder, and manage every purchase in one place.' },
     { title: 'Wishlist', desc: 'Save products you love and buy when the price is right.' },
-    { title: 'Support chat', desc: 'Message BloomingBuy support directly from your account.' },
+    { title: 'Support chat', desc: 'Message Blooming Buy support directly from your account.' },
   ];
   return items
     .map(
@@ -147,20 +147,20 @@ export async function sendGuestBenefitsEmail(user: {
   const body = `
     <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">You're shopping as a guest</h2>
     <p style="color:#374151;font-size:15px;margin:0 0 20px;">
-      Hi ${firstName}, thanks for ordering with BloomingBuy. Create a free account to unlock the full experience:
+      Hi ${firstName}, thanks for ordering with Blooming Buy. Create a free account to unlock the full experience:
     </p>
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
       ${benefitsListHtml()}
     </table>
     <div style="text-align:center;margin:8px 0 16px;">
       <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
-        Create your BloomingBuy account
+        Create your Blooming Buy account
       </a>
     </div>
     <p style="color:#9ca3af;font-size:12px;text-align:center;margin:0;">
       Use the same email or phone from your guest order to keep your history.
     </p>`;
-  return sendMail(user.email, 'Unlock OB Points & more — create your BloomingBuy account', emailWrapper(body), 'guest_benefits');
+  return sendMail(user.email, 'Unlock Bloom Points & more — create your Blooming Buy account', emailWrapper(body), 'guest_benefits');
 }
 
 export async function sendGuestPromoEmail(
@@ -177,14 +177,14 @@ export async function sendGuestPromoEmail(
     const body = `
       <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">A little something for you, ${firstName}</h2>
       <p style="color:#374151;font-size:15px;margin:0 0 20px;">
-        Register on BloomingBuy to earn OB Points on future orders, get flash-sale alerts, and save your favourite products.
+        Register on Blooming Buy to earn Bloom Points on future orders, get flash-sale alerts, and save your favourite products.
       </p>
       <div style="text-align:center;">
         <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
           Register &amp; start earning
         </a>
       </div>`;
-    return sendMail(user.email, 'BloomingBuy — register and start earning OB Points', emailWrapper(body), 'guest_promo');
+    return sendMail(user.email, 'Blooming Buy — register and start earning Bloom Points', emailWrapper(body), 'guest_promo');
   }
 
   const body = `
@@ -197,5 +197,5 @@ export async function sendGuestPromoEmail(
         Finish registration
       </a>
     </div>`;
-  return sendMail(user.email, 'Reminder: create your BloomingBuy account', emailWrapper(body), 'guest_register_reminder');
+  return sendMail(user.email, 'Reminder: create your Blooming Buy account', emailWrapper(body), 'guest_register_reminder');
 }

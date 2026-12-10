@@ -107,7 +107,7 @@ function renderCatalogHtml(products: CatalogProduct[], opts?: { headline?: strin
               <tr>
                 <td width="132" valign="top">${img}</td>
                 <td valign="top" style="padding-left:14px;">
-                  <a href="${href}" style="color:#0c2f4a;text-decoration:none;font-weight:700;font-size:15px;line-height:1.35;">${p.titleEn}</a>
+                  <a href="${href}" style="color:#4c1d95;text-decoration:none;font-weight:700;font-size:15px;line-height:1.35;">${p.titleEn}</a>
                   <div style="color:#64748b;font-size:12px;margin-top:4px;">${[p.brand, p.category].filter(Boolean).join(' · ')}</div>
                   <div style="color:#1e7eb8;font-weight:800;font-size:15px;margin-top:8px;">${money(p.price)}</div>
                 </td>
@@ -119,7 +119,7 @@ function renderCatalogHtml(products: CatalogProduct[], opts?: { headline?: strin
     .join('');
 
   return `
-    <h2 style="margin:0 0 8px;color:#0c2f4a;font-size:22px;">${opts?.headline || 'BloomingBuy Catalog'}</h2>
+    <h2 style="margin:0 0 8px;color:#4c1d95;font-size:22px;">${opts?.headline || 'Blooming Buy Catalog'}</h2>
     <p style="margin:0 0 18px;color:#475569;font-size:14px;line-height:1.6;">
       ${opts?.intro || 'Authentic international brands for retail & wholesale across Bangladesh — curated for you.'}
     </p>
@@ -136,7 +136,7 @@ export async function rebuildCatalogEdition(): Promise<{ version: number; produc
   await ensureSubscriberTables();
   const products = await loadCatalogProducts(24);
   const html = renderCatalogHtml(products, {
-    headline: 'BloomingBuy Product Catalog',
+    headline: 'Blooming Buy Product Catalog',
     intro: 'Your professional ecommerce catalogue of authentic products, categories, and featured arrivals.',
   });
   const rows = await prisma.$queryRaw<Array<{ version: number }>>`
@@ -199,10 +199,10 @@ export async function enrollAccountForCatalogNewsletter(opts: {
   if (!isNew) return { enrolled: true, emailed: false };
 
   const edition = await getCatalogEditionHtml();
-  const greeting = opts.name ? `Hi ${opts.name},` : 'Welcome to BloomingBuy,';
+  const greeting = opts.name ? `Hi ${opts.name},` : 'Welcome to Blooming Buy,';
   const body = `
     <p style="color:#334155;font-size:15px;line-height:1.6;margin:0 0 16px;">
-      ${greeting} your account is open — here is the latest BloomingBuy catalogue (edition v${edition.version}).
+      ${greeting} your account is open — here is the latest Blooming Buy catalogue (edition v${edition.version}).
       You’ll also get a short alert whenever we add a new authentic product.
     </p>
     ${edition.html}
@@ -249,7 +249,7 @@ export async function onActiveProductPublished(product: {
   const href = `${STORE_URL}/en/product/${encodeURIComponent(product.id)}`;
   const title = product.titleEn || product.titleBn || 'New arrival';
   const card = `
-    <h2 style="margin:0 0 8px;color:#0c2f4a;">New on BloomingBuy</h2>
+    <h2 style="margin:0 0 8px;color:#4c1d95;">New on Blooming Buy</h2>
     <p style="margin:0 0 14px;color:#475569;font-size:14px;line-height:1.6;">
       A new authentic product just joined the catalogue. Your welcome catalog edition is now <strong>v${edition.version}</strong>.
     </p>
@@ -263,7 +263,7 @@ export async function onActiveProductPublished(product: {
           }
         </td>
         <td valign="top" style="padding-left:14px;">
-          <a href="${href}" style="color:#0c2f4a;font-weight:700;text-decoration:none;font-size:16px;">${title}</a>
+          <a href="${href}" style="color:#4c1d95;font-weight:700;text-decoration:none;font-size:16px;">${title}</a>
           <div style="color:#64748b;font-size:12px;margin-top:4px;">${product.brand || ''}</div>
           <div style="color:#1e7eb8;font-weight:800;margin-top:8px;">${money(price)}</div>
         </td>

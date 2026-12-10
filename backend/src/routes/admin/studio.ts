@@ -669,27 +669,54 @@ router.put('/products/:id/tags', requireRole('super_admin', 'admin'), async (req
 // ─── Product Variants ────────────────────────────────────────────────────────
 
 router.get('/products/:id/variants', async (req: Request, res: Response) => {
-  const variants = await prismaAny.productVariantsLegacy.findMany({ where: { product_id: routeParam(req.params.id) } });
+  const variants = await prisma.productVariant.findMany({
+    where: { productId: routeParam(req.params.id) },
+    orderBy: { sortOrder: 'asc' },
+  });
   res.json({ variants });
 });
 
 router.post('/products/:id/variants', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const variant = await prismaAny.productVariantsLegacy.create({
-    data: { id: generateEntityId(), product_id: routeParam(req.params.id), ...req.body },
+  const b = req.body as Record<string, unknown>;
+  const variant = await prisma.productVariant.create({
+    data: {
+      id: generateEntityId(),
+      productId: routeParam(req.params.id),
+      sku: (b.sku as string | null) ?? null,
+      nameEn: String(b.nameEn ?? b.name_en ?? ''),
+      nameBn: String(b.nameBn ?? b.name_bn ?? b.nameEn ?? b.name_en ?? ''),
+      attributes: (b.attributes ?? {}) as object,
+      priceOverride: (b.priceOverride ?? b.price_override ?? null) as number | null,
+      stock: Number(b.stock ?? 0),
+      weight: (b.weight ?? null) as number | null,
+      isActive: b.isActive !== undefined ? Boolean(b.isActive) : (b.is_active !== undefined ? Boolean(b.is_active) : true),
+      sortOrder: Number(b.sortOrder ?? b.sort_order ?? 0),
+    },
   });
   res.status(201).json({ variant });
 });
 
 router.put('/products/:id/variants/:variantId', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const variant = await prismaAny.productVariantsLegacy.update({
+  const b = req.body as Record<string, unknown>;
+  const data: Record<string, unknown> = {};
+  if (b.sku !== undefined) data.sku = b.sku;
+  if (b.nameEn !== undefined || b.name_en !== undefined) data.nameEn = String(b.nameEn ?? b.name_en ?? '');
+  if (b.nameBn !== undefined || b.name_bn !== undefined) data.nameBn = String(b.nameBn ?? b.name_bn ?? '');
+  if (b.attributes !== undefined) data.attributes = b.attributes;
+  if (b.priceOverride !== undefined || b.price_override !== undefined) data.priceOverride = b.priceOverride ?? b.price_override ?? null;
+  if (b.stock !== undefined) data.stock = Number(b.stock);
+  if (b.weight !== undefined) data.weight = b.weight;
+  if (b.isActive !== undefined || b.is_active !== undefined) data.isActive = Boolean(b.isActive ?? b.is_active);
+  if (b.sortOrder !== undefined || b.sort_order !== undefined) data.sortOrder = Number(b.sortOrder ?? b.sort_order);
+  const variant = await prisma.productVariant.update({
     where: { id: routeParam(req.params.variantId) },
-    data: req.body,
+    data,
   });
   res.json({ variant });
 });
 
 router.delete('/products/:id/variants/:variantId', requireRole('super_admin'), async (req: Request, res: Response) => {
-  await prismaAny.productVariantsLegacy.delete({ where: { id: routeParam(req.params.variantId) } });
+  await prisma.productVariant.delete({ where: { id: routeParam(req.params.variantId) } });
   res.json({ ok: true });
 });
 

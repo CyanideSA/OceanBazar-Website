@@ -2,9 +2,12 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi } from '@/lib/api';
+import { performSharedLogout } from '@/lib/sharedSession';
+import { useAuthHydrated } from '@/hooks/useAuthHydrated';
 import type { User } from '@/types';
 import AccountSidebar from './AccountSidebar';
 
@@ -27,7 +30,10 @@ export default function AccountLayoutClient({ children }: { children: React.Reac
   const locale = useLocale();
   const tc = useTranslations('common');
   const tAuth = useTranslations('auth');
-  const { isAuthenticated, updateUser, logout } = useAuthStore();
+  const hydrated = useAuthHydrated();
+  const { isAuthenticated, updateUser } = useAuthStore();
+  const searchParams = useSearchParams();
+  const guestBypass = searchParams.get('guest') === '1' && Boolean(searchParams.get('token'));
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -39,18 +45,34 @@ export default function AccountLayoutClient({ children }: { children: React.Reac
       })
       .catch((err) => {
         const status = (err as { response?: { status?: number } })?.response?.status;
-        if (status === 401) logout();
+        if (status === 401) void performSharedLogout();
       });
-  }, [isAuthenticated, updateUser, logout]);
+  }, [isAuthenticated, updateUser]);
 
-  if (!isAuthenticated) {
+  if (!hydrated) {
+    return (
+      <div className="container-tight py-16 text-center text-sm text-muted-foreground">
+        {tc('loading')}
+      </div>
+    );
+  }
+
+  if (!isAuthenticated && guestBypass) {
+    // #region agent log
+    // #endregion
+    return <div className="container-tight pb-8 pt-4 sm:pt-6 lg:pb-8 lg:pt-8">{children}</div>;
+  }
+
+  if (!isAuthenticated && !guestBypass) {
+    // #region agent log
+    // #endregion
     // Show a stable, accessible sign-in prompt rather than an aria-hidden
     // skeleton + immediate redirect (which raced across browsers and left the
     // page with no meaningful content).
     return (
       <div className="container-tight py-16">
         <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-8 text-center">
-          <p className="text-lg font-semibold text-foreground">{tc('error')}</p>
+          <p className="text-lg font-semibold text-foreground">{tAuth('login')}</p>
           <p className="mt-2 text-sm text-muted-foreground">{tc('loading')}</p>
           <Link
             href={`/${locale}/auth/login`}

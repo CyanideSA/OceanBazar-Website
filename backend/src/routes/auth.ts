@@ -23,8 +23,29 @@ import {
   revokeRefreshSessionByToken,
   getLoginVerificationDecision,
 } from '../services/userSessionService';
+import { buildGoogleHandoffHtml, googleHandoffContentSecurityPolicy } from '../lib/googleHandoff';
 
 const router = Router();
+
+/** Native / Expo clients send X-Client-Platform: mobile (or body.clientPlatform). */
+function isMobileClient(req: Request): boolean {
+  const header = String(req.headers['x-client-platform'] || '').toLowerCase();
+  if (header === 'mobile') return true;
+  const bodyPlatform = String((req.body as { clientPlatform?: string } | undefined)?.clientPlatform || '').toLowerCase();
+  return bodyPlatform === 'mobile';
+}
+
+function authTokenPayload(
+  req: Request,
+  access: string,
+  refresh: string,
+  extra: Record<string, unknown> = {},
+) {
+  if (isMobileClient(req)) {
+    return { access, refreshToken: refresh, refresh, ...extra };
+  }
+  return { access, ...extra };
+}
 
 /** HttpOnly refresh cookie — must survive laptop sleep / browser reopen. */
 function refreshCookieOptions() {
@@ -41,6 +62,26 @@ function refreshCookieOptions() {
     maxAge: 7 * 86400_000,
     ...(domain ? { domain } : {}),
   };
+}
+
+function liteAccessCookieOptions() {
+  return { ...refreshCookieOptions(), maxAge: 55 * 60_000 };
+}
+
+/** Shared apex cookies so live + lite stay in sync for login/logout. */
+function setSharedSessionCookies(res: Response, access: string, refresh: string) {
+  res
+    .cookie('refreshToken', refresh, refreshCookieOptions())
+    .cookie('ob_lite_access', access, liteAccessCookieOptions())
+    .cookie('ob_lite_refresh', refresh, refreshCookieOptions());
+}
+
+function clearSharedSessionCookies(res: Response) {
+  const clearOpts = refreshCookieOptions();
+  res
+    .clearCookie('refreshToken', clearOpts)
+    .clearCookie('ob_lite_access', clearOpts)
+    .clearCookie('ob_lite_refresh', clearOpts);
 }
 
 // ─── Setup Passport strategies (only if real OAuth creds are configured) ─────
@@ -141,11 +182,18 @@ router.post(
       const user = await registerUser(req.body);
       console.log(`[AUTH] Register successful for user: ${user.id}, email: ${user.email}, phone: ${user.phone}`);
       try { emitAdminEvent('admin:user:new', { userId: user.id, userType: user.userType }); } catch { /* non-fatal */ }
+      try {
+        const { enrollAccountForCatalogNewsletter } = await import('../services/catalogNewsletter');
+        void enrollAccountForCatalogNewsletter({
+          email: user.email,
+          userId: user.id,
+          name: user.name,
+        });
+      } catch { /* non-fatal */ }
       const access = issueAccessToken(user.id, user.userType);
       const refresh = await issueRefreshSession(user.id, req);
-      res
-        .cookie('refreshToken', refresh, refreshCookieOptions())
-        .json({ access, user: sanitizeUser(user) });
+      setSharedSessionCookies(res, access, refresh);
+      res.json(authTokenPayload(req, access, refresh, { user: sanitizeUser(user) }));
     } catch (e: unknown) {
       const err = e as Error & { status?: number };
       console.error(`[AUTH] Register failed for email: ${req.body.email}, phone: ${req.body.phone}, error: ${err.message}`);
@@ -194,9 +242,8 @@ router.post('/verify-otp', authLimiter, async (req: Request, res: Response) => {
 
   const access = issueAccessToken(user.id, user.userType);
   const refresh = await issueRefreshSession(user.id, req, { verified: true });
-  res
-    .cookie('refreshToken', refresh, refreshCookieOptions())
-    .json({ access, user: sanitizeUser(user) });
+  setSharedSessionCookies(res, access, refresh);
+  res.json(authTokenPayload(req, access, refresh, { user: sanitizeUser(user) }));
 });
 
 // ─── POST /api/auth/login (password) ─────────────────────────────────────────
@@ -230,9 +277,8 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
     }
     const access = issueAccessToken(user.id, user.userType);
     const refresh = await issueRefreshSession(user.id, req);
-    res
-      .cookie('refreshToken', refresh, refreshCookieOptions())
-      .json({ access, user: sanitizeUser(user) });
+    setSharedSessionCookies(res, access, refresh);
+    res.json(authTokenPayload(req, access, refresh, { user: sanitizeUser(user) }));
   } catch (e: unknown) {
     const err = e as Error & { status?: number };
     console.error(`[AUTH] Login failed for identifier: ${identifier}, error: ${err.message}`);
@@ -243,7 +289,10 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
 // ─── POST /api/auth/refresh ───────────────────────────────────────────────────
 
 router.post('/refresh', async (req: Request, res: Response) => {
-  const token = req.cookies?.refreshToken;
+  const token =
+    req.cookies?.refreshToken ||
+    req.cookies?.ob_lite_refresh ||
+    (typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined);
   if (!token) { res.status(401).json({ error: 'No refresh token' }); return; }
   try {
     const payload = await rotateRefreshSession(token, req);
@@ -252,9 +301,8 @@ router.post('/refresh', async (req: Request, res: Response) => {
     if (!user) { res.status(401).json({ error: 'User not found' }); return; }
     const access = issueAccessToken(user.id, user.userType);
     const refresh = await issueRefreshSession(user.id, req);
-    res
-      .cookie('refreshToken', refresh, refreshCookieOptions())
-      .json({ access });
+    setSharedSessionCookies(res, access, refresh);
+    res.json(authTokenPayload(req, access, refresh));
   } catch {
     res.status(401).json({ error: 'Invalid refresh token' });
   }
@@ -271,9 +319,13 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
 // ─── POST /api/auth/logout ────────────────────────────────────────────────────
 
 router.post('/logout', async (req: Request, res: Response) => {
-  const token = req.cookies?.refreshToken;
+  const token =
+    req.cookies?.refreshToken ||
+    req.cookies?.ob_lite_refresh ||
+    (typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined);
   if (token) await revokeRefreshSessionByToken(token);
-  res.clearCookie('refreshToken', refreshCookieOptions()).json({ message: 'Logged out' });
+  clearSharedSessionCookies(res);
+  res.json({ message: 'Logged out' });
 });
 
 // ─── POST /api/auth/forgot-password ──────────────────────────────────────────
@@ -329,6 +381,28 @@ router.put('/change-password', requireAuth, async (req: Request, res: Response) 
   }
 });
 
+// ─── GET /api/auth/google-handoff — zero-React Firebase redirect for lite handoff ─
+
+router.get('/google-handoff', (req: Request, res: Response) => {
+  const html = buildGoogleHandoffHtml(req);
+  if (!html) {
+    const hasFirebase =
+      (process.env.NEXT_PUBLIC_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY || '').trim() &&
+      (process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || process.env.FIREBASE_AUTH_DOMAIN || '').trim() &&
+      (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || '').trim() &&
+      (process.env.NEXT_PUBLIC_FIREBASE_APP_ID || process.env.FIREBASE_APP_ID || '').trim();
+    const msg = hasFirebase
+      ? 'Invalid or missing handoff parameters. Use from=lite&next=<lite-url>.'
+      : 'Google handoff is not configured (missing Firebase client env on API).';
+    res.status(400).send(msg);
+    return;
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Security-Policy', googleHandoffContentSecurityPolicy());
+  res.send(html);
+});
+
 // ─── POST /api/auth/firebase — verify Firebase ID token and issue JWT ────────
 
 router.post('/firebase', async (req: Request, res: Response) => {
@@ -365,9 +439,8 @@ router.post('/firebase', async (req: Request, res: Response) => {
 
     console.log(`[AUTH] Firebase login for uid: ${fbUser.uid}, provider: ${provider}, user: ${user.id}`);
 
-    res
-      .cookie('refreshToken', refresh, refreshCookieOptions())
-      .json({ access, user: sanitizeUser(user) });
+    setSharedSessionCookies(res, access, refresh);
+    res.json(authTokenPayload(req, access, refresh, { user: sanitizeUser(user) }));
   } catch (e: unknown) {
     const err = e as Error;
     console.error('[AUTH] Firebase auth error:', err.message);
@@ -415,9 +488,8 @@ async function socialCallback(req: Request, res: Response) {
   if (!user) { res.redirect(`${process.env.CLIENT_URL}/auth/login?error=social`); return; }
   const access = issueAccessToken(user.id, user.userType);
   const refresh = await issueRefreshSession(user.id, req);
-  res
-    .cookie('refreshToken', refresh, refreshCookieOptions())
-    .redirect(`${process.env.CLIENT_URL}/auth/callback?token=${access}`);
+  setSharedSessionCookies(res, access, refresh);
+  res.redirect(`${process.env.CLIENT_URL}/auth/callback?token=${access}`);
 }
 
 // ─── Helper ───────────────────────────────────────────────────────────────────

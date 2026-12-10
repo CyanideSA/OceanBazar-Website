@@ -5,8 +5,11 @@ import { requireAuth } from '../middleware/auth';
 import { proxyCartToCore, validateCheckoutWithCore, toNumber } from '../clients/commerce-client';
 import { getBalance } from '../services/obPointsService';
 import { getTier, validateRedemption } from '../utils/obPoints';
+import { getActiveObPointsRules } from '../services/obPointsRulesStore';
 import { routeParam } from '../utils/params';
 import { appLog } from '../lib/appLog';
+import { validateFlashQuantity } from '../lib/flashSalesService';
+import { trackEvent } from '../middleware/analytics';
 
 const router = Router();
 
@@ -34,8 +37,18 @@ router.get('/', async (req: Request, res: Response) => {
 
 // POST /api/cart/add
 router.post('/add', async (req: Request, res: Response) => {
+  const productId = String((req.body as { productId?: string })?.productId || '');
+  const quantity = Number((req.body as { quantity?: number })?.quantity || 1) || 1;
+  if (productId) {
+    const flash = await validateFlashQuantity(productId, quantity);
+    if (!flash.valid) {
+      res.status(400).json({ error: flash.reason || 'Flash sale limit reached', flash });
+      return;
+    }
+  }
   try {
     const data = await proxyCartToCore(req, 'POST', '/add', req.body);
+    void trackEvent('add_to_cart', { productId, quantity }, req.user?.userId);
     res.json(data);
   } catch (e) {
     handleCoreProxyError(e, res, req);
@@ -103,13 +116,20 @@ router.post('/apply-coupon', async (req: Request, res: Response) => {
       return;
     }
     const coupon = await prisma.coupon.findUnique({ where: { code: code.trim().toUpperCase() } });
+    const totals = validation.totals;
     res.json({
       coupon: coupon
         ? { id: coupon.id, code: coupon.code, type: coupon.type, value: Number(coupon.value) }
         : { code: code.trim().toUpperCase() },
       discountAmount: toNumber(validation.couponDiscount ?? 0),
       freeShipping: Boolean(validation.freeShipping),
-      subtotal: validation.totals ? toNumber(validation.totals.subtotal) : 0,
+      freeService: Boolean(validation.freeService),
+      freeVat: Boolean(validation.freeVat),
+      subtotal: totals ? toNumber(totals.subtotal) : 0,
+      gst: totals ? toNumber(totals.gst) : undefined,
+      shippingFee: totals ? toNumber(totals.shippingFee) : undefined,
+      serviceFee: totals ? toNumber(totals.serviceFee) : undefined,
+      total: totals ? toNumber(totals.total) : undefined,
     });
   } catch (e) {
     handleCoreProxyError(e, res);
@@ -130,9 +150,12 @@ router.post('/apply-ob-points', async (req: Request, res: Response) => {
     return;
   }
 
-  const balance = await getBalance(req.user!.userId);
-  const tier = getTier(Number(user.lifetimeSpend));
-  const result = validateRedemption(tier, balance, points);
+  const [balance, rules] = await Promise.all([
+    getBalance(req.user!.userId),
+    getActiveObPointsRules(),
+  ]);
+  const tier = getTier(Number(user.lifetimeSpend), rules);
+  const result = validateRedemption(tier, balance, points, rules);
   if (!result.valid) {
     res.status(400).json({ error: result.error });
     return;

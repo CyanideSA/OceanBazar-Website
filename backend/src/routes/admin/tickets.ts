@@ -8,6 +8,7 @@ import { routeParam } from '../../utils/params';
 import { uploadImage } from '../../services/cloudinaryService';
 import { sendSupportReply } from '../../services/emailService';
 import { logCommunication } from '../../services/communicationLogService';
+import { decorateTicket, decorateTickets, adminAvatarMap } from '../../lib/profileAvatars';
 
 const memUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
@@ -26,9 +27,9 @@ router.get('/', async (req: Request, res: Response) => {
     prisma.ticket.findMany({
       where,
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, email: true, profileImage: true } },
         messages: { take: 5, orderBy: { createdAt: 'desc' }, select: { id: true, senderType: true, senderId: true, message: true, seenAt: true, createdAt: true, attachments: true, ticketId: true } },
-        admin: { select: { id: true, name: true } },
+        admin: { select: { id: true, name: true, profileImage: true } },
       },
       orderBy: { updatedAt: 'desc' },
       skip: (parseInt(page) - 1) * limit,
@@ -37,7 +38,7 @@ router.get('/', async (req: Request, res: Response) => {
     prisma.ticket.count({ where }),
   ]);
 
-  res.json({ tickets, total, page: parseInt(page), limit });
+  res.json({ tickets: await decorateTickets(tickets), total, page: parseInt(page), limit });
 });
 
 // GET /api/admin/tickets/stats — must be before /:id
@@ -94,11 +95,11 @@ router.get('/:id', async (req: Request, res: Response) => {
       product: { select: { id: true, titleEn: true } },
       paymentTx: { select: { id: true, amount: true, status: true } },
       messages: { orderBy: { createdAt: 'asc' } },
-      admin: { select: { id: true, name: true } },
+      admin: { select: { id: true, name: true, profileImage: true } },
     },
   });
   if (!ticket) { res.status(404).json({ error: 'Ticket not found' }); return; }
-  res.json({ ticket });
+  res.json({ ticket: await decorateTicket(ticket) });
 });
 
 // PUT /api/admin/tickets/:id — update status / assignment
@@ -148,8 +149,12 @@ router.post('/:id/reply', async (req: Request, res: Response) => {
     },
   });
 
-  emitToUser(ticket.userId, 'ticket:message', { ticketId: ticket.id, message: msg, fromAdmin: true });
-  emitToRoom('admin:chat', 'ticket:message', { ticketId: ticket.id, message: msg, fromAdmin: true });
+  const admins = await adminAvatarMap([req.admin!.adminId]);
+  const meta = admins[String(req.admin!.adminId)];
+  const payload = { ...msg, senderAvatar: meta?.profileImage || null, senderName: meta?.name || 'Support' };
+
+  emitToUser(ticket.userId, 'ticket:message', { ticketId: ticket.id, message: payload, fromAdmin: true });
+  emitToRoom('admin:chat', 'ticket:message', { ticketId: ticket.id, message: payload, fromAdmin: true });
 
   // Notify the customer by email (Graph/SMTP) and record on the CRM timeline.
   if (req.body.notifyEmail !== false) {
@@ -176,7 +181,7 @@ router.post('/:id/reply', async (req: Request, res: Response) => {
     });
   }
 
-  res.status(201).json({ message: msg });
+  res.status(201).json({ message: payload });
 });
 
 // POST /api/admin/tickets/:id/seen — admin marks customer messages as seen
@@ -198,7 +203,7 @@ router.post('/:id/seen', async (req: Request, res: Response) => {
 // POST /api/admin/tickets/upload — upload file attachment for a ticket
 router.post('/upload', memUpload.single('file'), async (req: Request, res: Response) => {
   if (!req.file) { res.status(400).json({ error: 'No file' }); return; }
-  const result = await uploadImage(req.file.buffer, 'oceanbazar/tickets');
+  const result = await uploadImage(req.file.buffer, 'bloomingbuy/tickets');
   res.json(result);
 });
 
