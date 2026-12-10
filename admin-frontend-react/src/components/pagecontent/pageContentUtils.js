@@ -3,7 +3,7 @@ import policyDefaults from "./policyDefaults.json";
 
 export const PAGE_KEYS = [
   { key: "support", label: "Support Center", type: "messages" },
-  { key: "obPoints", label: "OB Points", type: "messages" },
+  { key: "obPoints", label: "Bloom Points", type: "messages" },
   { key: "marketing", label: "Why BloomingBuy", type: "messages" },
   { key: "wholesale", label: "Wholesale Hub", type: "messages" },
   { key: "businessInquiries", label: "Business Inquiries", type: "messages" },

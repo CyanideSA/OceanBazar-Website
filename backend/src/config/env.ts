@@ -8,7 +8,7 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(24, 'JWT_REFRESH_SECRET must be at least 24 chars'),
   JWT_ACCESS_EXPIRES: z.string().default('15m'),
   JWT_REFRESH_EXPIRES: z.string().default('7d'),
-  JWT_SECRET_KEY: z.string().default('oceanbazar-secret-key-change-in-production'),
+  JWT_SECRET_KEY: z.string().min(1, 'JWT_SECRET_KEY is required'),
   CLIENT_URL: z.string().default('http://localhost:3000'),
   ADMIN_URL: z.string().default('http://localhost:4000'),
   CORS_ALLOWED_ORIGINS: z.string().optional(),

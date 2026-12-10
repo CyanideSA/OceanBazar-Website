@@ -73,7 +73,7 @@ services:
       REDIS_PORT: 6379
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-oceanbazar-secret-key-change-in-production}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-oceanbazar_dev_access_secret_change_in_production_32chars}
       SPRING_APPLICATION_JSON: '{"jwt":{"access-secret":"${JWT_ACCESS_SECRET:-oceanbazar_dev_access_secret_change_in_production_32chars}"}}'
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4000,http://127.0.0.1:4000,http://127.0.0.1:5123,http://localhost:5123}
@@ -136,7 +136,7 @@ services:
       JAVA_API_URL: http://java_api:8000
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-oceanbazar_dev_access_secret_change_in_production_32chars}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-oceanbazar_dev_refresh_secret_change_in_production_32chars}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-oceanbazar-secret-key-change-in-production}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
       JWT_ACCESS_EXPIRES: ${JWT_ACCESS_EXPIRES:-15m}
       JWT_REFRESH_EXPIRES: ${JWT_REFRESH_EXPIRES:-7d}
       OTP_TERMINAL_ONLY: ${OTP_TERMINAL_ONLY:-false}

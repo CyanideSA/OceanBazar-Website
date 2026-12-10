@@ -39,12 +39,12 @@ async function relay(req: NextRequest, kind: string): Promise<NextResponse> {
   } catch (err) {
     console.error('[ssl-return] bff unreachable', err);
     const dest = fallbackDest(kind);
-    return htmlBreakout(dest, 'Returning to BloomingBuy');
+    return htmlBreakout(dest, 'Returning to Blooming Buy');
   }
 
   const location = upstream.headers.get('location');
   if (location) {
-    return htmlBreakout(location, 'Returning to BloomingBuy');
+    return htmlBreakout(location, 'Returning to Blooming Buy');
   }
 
   const html = await upstream.text();
@@ -60,7 +60,7 @@ async function relay(req: NextRequest, kind: string): Promise<NextResponse> {
     });
   }
 
-  return htmlBreakout(fallbackDest(kind), 'Returning to BloomingBuy');
+  return htmlBreakout(fallbackDest(kind), 'Returning to Blooming Buy');
 }
 
 function htmlBreakout(dest: string, heading: string): NextResponse {
@@ -72,7 +72,7 @@ function htmlBreakout(dest: string, heading: string): NextResponse {
 <title>${heading}</title>
 </head>
 <body style="font-family:system-ui,sans-serif;text-align:center;padding:48px">
-<p><a href="${dest.replace(/"/g, '&quot;')}">Continue to BloomingBuy</a></p>
+<p><a href="${dest.replace(/"/g, '&quot;')}">Continue to Blooming Buy</a></p>
 <script>
 (function(){
   var u=${JSON.stringify(dest)};

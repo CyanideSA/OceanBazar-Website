@@ -16,8 +16,6 @@ const router = Router();
 async function handleUnsubscribe(req: Request, res: Response) {
   const token = String(req.query.token || (req.body && (req.body as { token?: string }).token) || '');
   const email = verifyUnsubToken(token);
-  // #region agent log
-  // #endregion
   if (!email) {
     if (req.method === 'POST') {
       res.status(400).type('text').send('invalid');

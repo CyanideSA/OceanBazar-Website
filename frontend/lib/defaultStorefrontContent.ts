@@ -3,7 +3,7 @@ export const DEFAULT_STOREFRONT_TESTIMONIALS = [
   {
     name: 'Nusrat Rahman',
     title: 'Dhaka',
-    quote: 'Every serum arrived sealed and authentic — exactly what BloomingBuy promises.',
+    quote: 'Every serum arrived sealed and authentic — exactly what Blooming Buy promises.',
     rating: 5,
     verified: true,
     avatarUrl: '',

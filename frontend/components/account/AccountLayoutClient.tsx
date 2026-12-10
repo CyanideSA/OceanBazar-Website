@@ -58,21 +58,17 @@ export default function AccountLayoutClient({ children }: { children: React.Reac
   }
 
   if (!isAuthenticated && guestBypass) {
-    // #region agent log
-    // #endregion
     return <div className="container-tight pb-8 pt-4 sm:pt-6 lg:pb-8 lg:pt-8">{children}</div>;
   }
 
   if (!isAuthenticated && !guestBypass) {
-    // #region agent log
-    // #endregion
     // Show a stable, accessible sign-in prompt rather than an aria-hidden
     // skeleton + immediate redirect (which raced across browsers and left the
     // page with no meaningful content).
     return (
       <div className="container-tight py-16">
         <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-8 text-center">
-          <p className="text-lg font-semibold text-foreground">{tAuth('login')}</p>
+          <p className="text-lg font-semibold text-foreground">{tc('error')}</p>
           <p className="mt-2 text-sm text-muted-foreground">{tc('loading')}</p>
           <Link
             href={`/${locale}/auth/login`}

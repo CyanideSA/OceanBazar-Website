@@ -5,9 +5,8 @@ import Link from 'next/link';
 import { useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useSearchParams } from 'next/navigation';
-import { ordersApi } from '@/lib/api';
 import { useCartStore } from '@/stores/cartStore';
-import { guestTrackHref, readGuestOrderToken, rememberGuestOrderAccess } from '@/lib/guestOrder';
+import { guestOrderHref, guestTrackHref, readGuestOrderToken, rememberGuestOrderAccess } from '@/lib/guestOrder';
 
 export default function PaymentCompleteClient() {
   const locale = useLocale();
@@ -30,15 +29,15 @@ export default function PaymentCompleteClient() {
       : 'Payment not completed';
   const body = ok
     ? (risk
-      ? 'Thank you. SSLCommerz marked this payment for review. Your order is saved — opening tracking…'
-      : 'Thank you. Your BloomingBuy order is confirmed. Opening tracking…')
+      ? 'Thank you. SSLCommerz marked this payment for review. Your order is saved — opening order details…'
+      : 'Thank you. Your Blooming Buy order is confirmed. Opening your order…')
     : cancelled
       ? 'No charge was made. You can pay from checkout whenever you are ready.'
       : 'You can retry Secure Checkout from your order. If money was deducted, it will be reconciled automatically.';
 
   const fallbackHref = orderId
     ? guestToken
-      ? guestTrackHref(locale, queryOrderNumber, queryPhone)
+      ? guestOrderHref(locale, orderId, guestToken, ok ? { payment: 'success' } : undefined)
       : `/${locale}/account/orders/${orderId}${ok ? '?payment=success' : ''}`
     : '';
   const ordersHref = `/${locale}/account/orders`;
@@ -59,40 +58,21 @@ export default function PaymentCompleteClient() {
     let cancelledRun = false;
     async function resolveDest() {
       if (!ok) return;
+      if (orderId && guestToken) {
+        const href = guestOrderHref(locale, orderId, guestToken, { payment: 'success' });
+        if (!cancelledRun) {
+          setNextHref(href);
+          router.replace(href);
+        }
+        return;
+      }
       if (queryOrderNumber && queryPhone) {
         const href = guestTrackHref(locale, queryOrderNumber, queryPhone);
         if (!cancelledRun) {
           setNextHref(href);
           router.replace(href);
         }
-        // #region agent log
-        fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b53282'},body:JSON.stringify({sessionId:'b53282',runId:'post-fix',hypothesisId:'H3',location:'PaymentCompleteClient.tsx:query',message:'payment complete guest track from query',data:{path: href.split('?')[0], hasOrderNumber: true},timestamp:Date.now()})}).catch(()=>{});
-        // #endregion
         return;
-      }
-      if (orderId && guestToken) {
-        try {
-          const r = await ordersApi.getGuest(orderId, guestToken);
-          const o = (r.data as { order?: { orderNumber?: string; customer?: { phone?: string } } })?.order || r.data;
-          const num = String((o as { orderNumber?: string })?.orderNumber || '');
-          const ph = String((o as { customer?: { phone?: string } })?.customer?.phone || '');
-          const href = guestTrackHref(locale, num, ph);
-          if (!cancelledRun) {
-            setNextHref(href);
-            router.replace(href);
-          }
-          // #region agent log
-          fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b53282'},body:JSON.stringify({sessionId:'b53282',runId:'post-fix',hypothesisId:'H3',location:'PaymentCompleteClient.tsx:guest-fetch',message:'payment complete guest track from order',data:{path: href.split('?')[0], hasOrderNumber: Boolean(num), hasPhone: Boolean(ph)},timestamp:Date.now()})}).catch(()=>{});
-          // #endregion
-          return;
-        } catch {
-          const href = `/${locale}/order-tracking`;
-          if (!cancelledRun) {
-            setNextHref(href);
-            router.replace(href);
-          }
-          return;
-        }
       }
       if (fallbackHref) router.replace(fallbackHref);
     }
@@ -107,7 +87,7 @@ export default function PaymentCompleteClient() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 py-16 text-center">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">BloomingBuy</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">Blooming Buy</p>
       <h1 className="mt-4 text-2xl font-semibold text-foreground">{title}</h1>
       <p className="mt-3 text-sm leading-6 text-muted-foreground">{body}</p>
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">

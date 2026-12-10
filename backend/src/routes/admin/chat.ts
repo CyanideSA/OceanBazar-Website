@@ -94,7 +94,7 @@ router.post('/sessions/:id/claim', requireAdmin, async (req: Request, res: Respo
   const admin = await prisma.adminUser.findUnique({ where: { id: agentId } });
   const agentName = admin?.name || `Agent #${agentId}`;
   const agentAvatar = admin?.profileImage || null;
-  const greeting = admin?.chatGreeting || `Hello! I'm ${agentName} from BloomingBuy support. How can I help you today? 😊`;
+  const greeting = admin?.chatGreeting || `Hello! I'm ${agentName} from Blooming Buy support. How can I help you today? 😊`;
 
   const greetingMsg = { id: `a-${Date.now()}`, sender: 'agent', senderId: String(agentId), senderName: agentName, senderAvatar: agentAvatar, message: greeting, timestamp: new Date().toISOString(), status: 'sent', readAt: null };
   const systemMsg = { id: `sys-${Date.now()}`, sender: 'system', message: `${agentName} has joined the conversation.`, timestamp: new Date().toISOString(), status: 'sent' };
@@ -134,7 +134,7 @@ router.post('/sessions/:id/finish', requireAdmin, async (req: Request, res: Resp
   const agentId = req.admin!.adminId;
   const session = await prismaAny.chat_sessions.findUnique({ where: { id: sessionId } });
   if (!session) { res.status(404).json({ error: 'Session not found' }); return; }
-  const sysMsg = { id: `sys-${Date.now()}`, sender: 'system', message: 'This conversation has been resolved. Thank you for contacting BloomingBuy! 😊', timestamp: new Date().toISOString(), status: 'sent' };
+  const sysMsg = { id: `sys-${Date.now()}`, sender: 'system', message: 'This conversation has been resolved. Thank you for contacting Blooming Buy! 😊', timestamp: new Date().toISOString(), status: 'sent' };
   const existing = Array.isArray(session.messages) ? session.messages : [];
   const updated = await prismaAny.chat_sessions.update({
     where: { id: sessionId },
