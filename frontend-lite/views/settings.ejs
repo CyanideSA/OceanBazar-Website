@@ -1,0 +1,43 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+
+<section class="section">
+  <div class="section-head">
+    <h1><%= t('settings') || 'Settings' %></h1>
+    <a href="<%= basePath %>/<%= locale %>/account"><%= t('account') %></a>
+  </div>
+
+  <% if (typeof queryError !== 'undefined' && queryError) { %>
+  <div class="banner err" role="alert"><%= queryError %></div>
+  <% } %>
+  <% if (typeof queryFlash !== 'undefined' && queryFlash) { %>
+  <div class="banner ok" role="status"><%= queryFlash %></div>
+  <% } %>
+
+  <form method="post" action="<%= basePath %>/<%= locale %>/account/settings" class="stack" style="max-width:420px">
+    <label class="field">
+      <span><%= t('name') || 'Name' %></span>
+      <input name="name" value="<%= (user && user.name) || '' %>" autocomplete="name" />
+    </label>
+    <label class="field">
+      <span><%= t('language') || 'Language' %></span>
+      <select name="preferredLang">
+        <option value="en" <%= locale === 'en' ? 'selected' : '' %>>English</option>
+        <option value="bn" <%= locale === 'bn' ? 'selected' : '' %>>বাংলা</option>
+      </select>
+    </label>
+    <hr />
+    <p class="muted"><%= t('changePassword') || 'Change password' %></p>
+    <label class="field">
+      <span><%= t('currentPassword') || 'Current password' %></span>
+      <input type="password" name="currentPassword" autocomplete="current-password" />
+    </label>
+    <label class="field">
+      <span><%= t('newPassword') || 'New password' %></span>
+      <input type="password" name="newPassword" autocomplete="new-password" minlength="8" />
+    </label>
+    <button type="submit" class="btn btn-primary"><%= t('save') || 'Save' %></button>
+  </form>
+</section>
+
+<%- include('partials/footer') %>

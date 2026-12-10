@@ -1,0 +1,13 @@
+<%#
+  Single discount price-tag: "22%" inside one sale-colored tag.
+  Locals: savePct (number), variant ('card' | 'pdp')
+%>
+<% var discVariant = (typeof variant !== 'undefined' && variant) ? variant : 'card'; %>
+<span
+  class="<%= discVariant === 'pdp' ? 'pdp-discount discount-tag' : 'card-discount discount-tag' %>"
+  aria-label="<%= savePct %>% off"
+  data-ob-discount-badge="<%= savePct %>"
+  data-ob-discount-style="tag"
+>
+  <span class="discount-tag-text"><%= savePct %>%</span>
+</span>

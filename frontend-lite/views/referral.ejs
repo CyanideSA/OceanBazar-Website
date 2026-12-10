@@ -1,0 +1,38 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+
+<%
+  var refCode = (code && (code.code || code.referralCode || code.myCode)) || '';
+  var refUrl = refCode
+    ? (typeof absoluteUrl === 'function'
+        ? absoluteUrl('/' + locale + '/auth/register?ref=' + encodeURIComponent(refCode))
+        : (basePath + '/' + locale + '/auth/register?ref=' + encodeURIComponent(refCode)))
+    : '';
+  var st = stats || {};
+%>
+
+<section class="section">
+  <div class="section-head">
+    <h1><%= t('referral') || 'Referral' %></h1>
+    <a href="<%= basePath %>/<%= locale %>/account"><%= t('account') %></a>
+  </div>
+
+  <% if (!refCode) { %>
+  <p class="empty"><%= t('referralUnavailable') || 'Referral code is unavailable right now.' %></p>
+  <% } else { %>
+  <div class="card" style="padding:16px;max-width:480px">
+    <p class="muted"><%= t('yourReferralCode') || 'Your referral code' %></p>
+    <p style="font-size:1.4rem;font-weight:700;letter-spacing:0.04em"><%= refCode %></p>
+    <% if (refUrl) { %>
+    <p class="muted" style="word-break:break-all"><%= refUrl %></p>
+    <% } %>
+    <dl class="totals" style="margin-top:12px">
+      <div><dt><%= t('referralClicks') || 'Clicks' %></dt><dd><%= st.clicks != null ? st.clicks : (st.clickCount || 0) %></dd></div>
+      <div><dt><%= t('referralSignups') || 'Signups' %></dt><dd><%= st.signups != null ? st.signups : (st.signupCount || 0) %></dd></div>
+      <div><dt><%= t('referralPoints') || 'Points earned' %></dt><dd><%= st.pointsEarned != null ? st.pointsEarned : (st.points || 0) %></dd></div>
+    </dl>
+  </div>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

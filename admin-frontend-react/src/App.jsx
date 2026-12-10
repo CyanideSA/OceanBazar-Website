@@ -49,6 +49,11 @@ const SeoCenterPage = lazy(() => import("./pages/SeoCenterPage"));
 const CrmIntelligencePage = lazy(() => import("./pages/CrmIntelligencePage"));
 const AnalyticsAiPage = lazy(() => import("./pages/AnalyticsAiPage"));
 const AiMarketingPage = lazy(() => import("./pages/AiMarketingPage"));
+const WarehousesPage = lazy(() => import("./pages/WarehousesPage"));
+const AdvertisingPage = lazy(() => import("./pages/AdvertisingPage"));
+const QaPage = lazy(() => import("./pages/QaPage"));
+const TagsPage = lazy(() => import("./pages/TagsPage"));
+const FinanceVatPage = lazy(() => import("./pages/FinanceVatPage"));
 
 function canAccess(role, moduleKey) {
   return hasPermission(role, moduleKey, "view");
@@ -446,6 +451,11 @@ export default function App() {
     crmIntelligence: <CrmIntelligencePage />,
     analyticsAi: <AnalyticsAiPage />,
     aiMarketing: <AiMarketingPage />,
+    warehouses: <WarehousesPage />,
+    advertising: <AdvertisingPage />,
+    qa: <QaPage />,
+    tags: <TagsPage />,
+    financeVat: <FinanceVatPage />,
   };
 
   const renderContent = () => {

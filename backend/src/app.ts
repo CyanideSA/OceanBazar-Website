@@ -46,6 +46,8 @@ import pwaAnalyticsRouter from './routes/pwa-analytics';
 import clientErrorsRouter from './routes/client-errors';
 import contentIdRouter from './routes/contentId';
 import seoPublicRouter from './routes/seo';
+import trustBadgesPublicRouter from './routes/trustBadgesPublic';
+import trackingRouter from './routes/tracking';
 
 import { startCartAbandonmentCron } from './services/cartAbandonmentService';
 import { ensureAdminGovernanceSchema } from './lib/adminGovernance';
@@ -67,6 +69,8 @@ import { startMlRecomputeCron } from './jobs/mlRecompute';
 import { startCampaignJourneyCron } from './jobs/campaignJourney';
 import { startMetaScheduler } from './jobs/metaScheduler';
 import { startFlashSaleLifecycleCron } from './jobs/flashSaleLifecycle';
+import { startAdsCatalogBackfillCron } from './jobs/adsCatalogBackfill';
+import { startPaymentReconcileCron } from './jobs/paymentReconcile';
 import { startDlqWorker } from './events/dlqWorker';
 import { Sentry } from './tracing';
 import { env } from './config/env';
@@ -267,6 +271,8 @@ app.use('/api/qa', qaRouter);
 app.use('/api/analytics', pwaAnalyticsRouter);
 app.use('/api/client-errors', clientErrorsRouter);
 app.use('/api/content-id', contentIdRouter);
+app.use('/api/trust-badges', trustBadgesPublicRouter);
+app.use('/api/tracking', trackingRouter);
 
 
 // ─── BFF-native admin routes (must come BEFORE coreApiProxy) ────────────────
@@ -441,6 +447,8 @@ httpServer.listen(PORT, '0.0.0.0', () => {
     startMlRecomputeCron();
     startCampaignJourneyCron();
     startFlashSaleLifecycleCron();
+    startPaymentReconcileCron();
+    if (process.env.ADS_CATALOG_SYNC_CRON !== 'false') startAdsCatalogBackfillCron();
     startDlqWorker();
     if (process.env.META_SCHEDULER !== 'false') startMetaScheduler();
   }

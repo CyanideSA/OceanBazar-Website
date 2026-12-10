@@ -331,6 +331,8 @@ model ProductVariant {
   isActive      Boolean  @default(true) @map("is_active")
   sortOrder     Int      @default(0) @map("sort_order")
   product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
 
   @@map("product_variants")
 }
@@ -355,7 +357,7 @@ model CartItem {
   customerType CustomerType             @map("customer_type")
   cart         Cart                     @relation(fields: [cartId], references: [id], onDelete: Cascade)
   product      Product                  @relation(fields: [productId], references: [id])
-  variant      product_variants_legacy? @relation(fields: [variantId], references: [id])
+  variant      ProductVariant?          @relation(fields: [variantId], references: [id])
 
   @@map("cart_items")
 }
@@ -399,6 +401,12 @@ model Order {
   shippingAddressId      Int?                 @map("shipping_address_id")
   trackingNumber         String?              @map("tracking_number") @db.Char(16)
   notes                  String?
+  /// Ops flags (additive WMS) — do not replace customer-facing status
+  onHold                 Boolean              @default(false) @map("on_hold")
+  isBackorder            Boolean              @default(false) @map("is_backorder")
+  fulfillmentStatus      String               @default("unreleased") @map("fulfillment_status") @db.VarChar(30)
+  shipByDate             DateTime?            @map("ship_by_date") @db.Timestamptz(6)
+  assignedWarehouseId    String?              @map("assigned_warehouse_id") @db.VarChar(255)
   createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   obPointsLedger    ObPointsLedger[]
@@ -412,6 +420,9 @@ model Order {
   shipments         Shipment[]
   tickets           Ticket[]
 
+  @@index([onHold], map: "idx_orders_on_hold")
+  @@index([fulfillmentStatus], map: "idx_orders_fulfillment_status")
+  @@index([shipByDate], map: "idx_orders_ship_by_date")
   @@map("orders")
 }
 
@@ -428,7 +439,7 @@ model OrderItem {
   discountPct  Decimal                  @default(0) @map("discount_pct") @db.Decimal(5, 2)
   order        Order                    @relation(fields: [orderId], references: [id])
   product      Product                  @relation(fields: [productId], references: [id])
-  variant      product_variants_legacy? @relation(fields: [variantId], references: [id])
+  variant      ProductVariant?          @relation(fields: [variantId], references: [id])
 
   @@map("order_items")
 }
@@ -857,22 +868,6 @@ model ProductTag {
   @@map("product_tags")
 }
 
-model product_variants_legacy {
-  id             String      @id(map: "product_variants_pkey") @db.Char(8)
-  product_id     String      @db.Char(8)
-  sku            String?     @db.VarChar(100)
-  name_en        String      @db.VarChar(255)
-  name_bn        String      @db.VarChar(255)
-  attributes     Json
-  price_override Decimal?    @db.Decimal(12, 2)
-  stock          Int         @default(0)
-  weight         Decimal?    @db.Decimal(8, 3)
-  is_active      Boolean     @default(true)
-  sort_order     Int         @default(0)
-  cartItems      CartItem[]
-  orderItems     OrderItem[]
-}
-
 model return_requests {
   id                   String   @id @db.VarChar(255)
   order_id             String   @db.VarChar(255)
@@ -969,6 +964,7 @@ model site_settings {
   new_arrivals_product_ids   Json?
   testimonials               Json?
   trust_badges               Json?
+  trust_badge_catalog        Json?
   default_banner_rotation_ms Int?     @default(6000)
   testimonial_carousel_ms    Int?
   sslcommerz_store_id        String?  @db.VarChar(255)
@@ -986,6 +982,22 @@ model site_settings {
   steadfast_secret_key       String?  @db.VarChar(255)
   pathao_store_id            String?  @db.VarChar(255)
   default_courier            String?  @db.VarChar(50)
+  threads_url                String?  @db.VarChar(500)
+  contact_address            String?
+  business_inquiry_email     String?  @db.VarChar(255)
+  legal_name                 String?  @db.VarChar(255)
+  trade_license_no           String?  @db.VarChar(100)
+  tin_number                 String?  @db.VarChar(100)
+  registered_address         String?
+  management_details         String?
+  company_vision             String?  @db.Text
+  leadership_intro           String?  @db.Text
+  leadership_team            Json?
+  page_content               Json?
+  storefront_popups          Json?
+  app_download               Json?
+  default_hero_animation     String?  @db.VarChar(50)
+  ob_points_rules            Json?
   updated_at                 DateTime @default(now()) @db.Timestamptz(6)
 }
 
@@ -1190,6 +1202,9 @@ enum CouponType {
   percent
   fixed
   free_shipping
+  free_service
+  free_vat
+  free_fees
 }
 
 enum ReviewStatus {
@@ -1232,6 +1247,9 @@ model courier_shipments {
   note              String?
   courier_response  Json?
   webhook_events    Json?
+  pickup_slot_start DateTime? @db.Timestamptz(6)
+  pickup_slot_end   DateTime? @db.Timestamptz(6)
+  pickup_notes      String?
   created_at        DateTime @default(now()) @db.Timestamptz(6)
   updated_at        DateTime @default(now()) @db.Timestamptz(6)
 
@@ -1487,7 +1505,7 @@ model AbTest {
   @@map("ab_tests")
 }
 
-// ─── OceanBazar OS v1.0 — Enterprise Intelligence Layer ───────────────────────
+// ─── BloomingBuy OS v1.0 — Enterprise Intelligence Layer ───────────────────────
 // Tables below are owned by the Node BFF (Prisma is the source of truth).
 // They are mirrored idempotently in Flyway V8 for Java-only deploy paths.
 
@@ -1720,4 +1738,71 @@ model ClientErrorReport {
   @@index([createdAt(sort: Desc)])
   @@index([userId], map: "idx_client_error_reports_user")
   @@map("client_error_reports")
+}
+
+// ─── WMS / ops foundation (Phases 1–4) ───────────────────────────────────────
+
+model inventory_lots {
+  id                String    @id @db.VarChar(255)
+  inventory_item_id String    @db.VarChar(255)
+  product_id        String    @db.VarChar(255)
+  variant_id        String?   @db.VarChar(255)
+  lot_code          String    @db.VarChar(100)
+  quantity_on_hand  Int       @default(0)
+  manufactured_at   DateTime? @db.Timestamptz(6)
+  expires_at        DateTime? @db.Timestamptz(6)
+  mlor_days         Int?
+  warehouse_id      String?   @db.VarChar(255)
+  status            String    @default("active") @db.VarChar(30)
+  note              String?
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([product_id], map: "idx_inventory_lots_product")
+  @@index([expires_at], map: "idx_inventory_lots_expires")
+  @@index([inventory_item_id], map: "idx_inventory_lots_item")
+}
+
+model pallets {
+  id           String   @id @db.VarChar(255)
+  code         String   @unique @db.VarChar(100)
+  warehouse_id String?  @db.VarChar(255)
+  status       String   @default("available") @db.VarChar(30)
+  owner        String?  @db.VarChar(100)
+  last_event   String?  @db.VarChar(50)
+  note         String?
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([warehouse_id], map: "idx_pallets_warehouse")
+  @@index([status], map: "idx_pallets_status")
+}
+
+model pallet_events {
+  id           String   @id @db.VarChar(255)
+  pallet_id    String   @db.VarChar(255)
+  event_type   String   @db.VarChar(50)
+  quantity     Int?
+  counterparty String?  @db.VarChar(255)
+  note         String?
+  actor_id     String?  @db.VarChar(100)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([pallet_id], map: "idx_pallet_events_pallet")
+}
+
+model edi_documents {
+  id           String   @id @db.VarChar(255)
+  doc_type     String   @db.VarChar(30)
+  external_ref String?  @db.VarChar(255)
+  partner      String?  @db.VarChar(255)
+  status       String   @default("received") @db.VarChar(30)
+  payload      Json?
+  ack_payload  Json?
+  note         String?
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status], map: "idx_edi_documents_status")
+  @@index([doc_type], map: "idx_edi_documents_type")
 }

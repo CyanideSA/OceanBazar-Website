@@ -50,7 +50,7 @@ export function priceCartItem(
 ) {
   const retail = item.product.pricing.find((p) => p.customerType === 'retail');
   const wholesale = item.product.pricing.find((p) => p.customerType === 'wholesale');
-  const ov = item.variant?.price_override;
+  const ov = item.variant?.priceOverride;
   const retailRow = applyVariantOverride(toPricingRow(retail ?? undefined), ov);
   const wholesaleRow = applyVariantOverride(toPricingRow(wholesale ?? undefined), ov);
   return calculatePrice(

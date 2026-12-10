@@ -128,7 +128,7 @@ router.post('/place-guest', async (req: Request, res: Response) => {
 
   const variantIds = rawItems.map((i) => i.variantId).filter(Boolean) as string[];
   const variants = variantIds.length
-    ? await prisma.product_variants_legacy.findMany({ where: { id: { in: variantIds } } })
+    ? await prisma.productVariant.findMany({ where: { id: { in: variantIds } } })
     : [];
   const variantById = new Map(variants.map((v) => [v.id, v]));
 
@@ -143,7 +143,7 @@ router.post('/place-guest', async (req: Request, res: Response) => {
     const variant = line.variantId ? variantById.get(line.variantId) : null;
     const retailRow = product.pricing.find((p) => p.customerType === 'retail');
     const wholesaleRow = product.pricing.find((p) => p.customerType === 'wholesale');
-    const ov = variant?.price_override;
+    const ov = variant?.priceOverride;
     const retail = applyVariantOverride(toPricingRow(retailRow ?? undefined), ov);
     const wholesale = applyVariantOverride(toPricingRow(wholesaleRow ?? undefined), ov);
     if (!retail) {

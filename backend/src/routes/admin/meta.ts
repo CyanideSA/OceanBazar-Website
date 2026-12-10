@@ -59,6 +59,7 @@ router.post('/catalog/sync', async (_req: Request, res: Response) => {
 
   let synced = 0;
   const errors: string[] = [];
+  const baseUrl = (process.env.CLIENT_URL || 'https://bloomingbuy.shop').replace(/\/$/, '');
   for (const p of products) {
     const r = await syncProductToCatalog({
       catalogId,
@@ -66,6 +67,7 @@ router.post('/catalog/sync', async (_req: Request, res: Response) => {
       name: p.titleEn,
       price: Number(p.pricing[0]?.price || 0),
       imageUrl: p.productAssets[0]?.url,
+      productUrl: `${baseUrl}/en/product/${p.id}`,
       pageToken: account?.page_access_token,
     });
     if (r.ok) synced++;

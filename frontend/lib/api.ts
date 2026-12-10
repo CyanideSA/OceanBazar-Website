@@ -192,6 +192,8 @@ export const cartApi = {
 export const ordersApi = {
   place: (data: object) => api.post('/orders/place', data),
   placeGuest: (data: object) => api.post('/orders/place-guest', data),
+  getGuest: (id: string, token: string) =>
+    api.get(`/orders/guest/${encodeURIComponent(id)}`, { params: { token } }),
   list: (page?: number) => api.get('/orders', { params: { page } }),
   get: (id: string) => api.get(`/orders/${id}`),
   tracking: (id: string) => api.get(`/orders/${id}/tracking`),

@@ -41,6 +41,9 @@ import metaAdminRouter from './meta';
 import communicationsRouter from './communications';
 import integrationsRouter from './integrations';
 import clientErrorsAdminRouter from './client-errors';
+import financeRouter from './finance';
+import adsAdminRouter from './ads';
+import warehousesRouter from './warehouses';
 import { refreshProductReviewStats } from '../../services/reviewService';
 import { routeParam } from '../../utils/params';
 import { emitAdminEvent, emitToRoom, emitToUser, emitBroadcast } from '../../lib/adminEvents';
@@ -1156,6 +1159,9 @@ router.use('/meta', requireAdmin, metaAdminRouter);
 router.use('/communications', requireAdmin, communicationsRouter);
 router.use('/integrations', requireAdmin, integrationsRouter);
 router.use('/client-errors', requireAdmin, clientErrorsAdminRouter);
+router.use('/finance', financeRouter);
+router.use('/ads', requireAdmin, adsAdminRouter);
+router.use('/warehouses', requireAdmin, warehousesRouter);
 
 // ─── Live routes — registered BEFORE studioRouter so the query-param SSE endpoint
 //     is not blocked by studioRouter's router.use(requireAdmin). EventSource cannot

@@ -1,38 +1,35 @@
 /**
  * OB Points System — pure logic, no DB.
  *
- * Earning:  1 OB Point per 1 BDT of order value (floor)
+ * Default earning:  1 OB Point per 1 BDT of order value (floor)
  *
  * Tiers (by users.lifetime_spend):
  *   Bronze  <  10,000 BDT
  *   Silver  >= 10,000 BDT
  *   Gold    >= 50,000 BDT
  *
- * Cumulative slab redemption formula (replaces old fixed-package model):
- *   Every 10,000 OB points forms one slab.
- *   Slab 1 (first 10k)  = 500 BDT
- *   Slab 2 (next 10k)   = 750 BDT (+250 more than previous)
- *   Slab 3 (next 10k)   = 1000 BDT (+250 more)
- *   Slab N               = 500 + (N-1)*250  BDT
- *   Total for N slabs   = sum(500 + (i-1)*250, i=1..N) = N*500 + 250*N*(N-1)/2
+ * Cumulative slab redemption formula (the model stays; numeric inputs are admin-editable):
+ *   Every `slabSize` OB points forms one slab.
+ *   Slab 1 = slabBaseValue BDT
+ *   Slab N = slabBaseValue + (N-1)*slabIncrement BDT
+ *   Partial slab (remainder < slabSize) earns proportional value.
  *
- *   Partial slab (remainder < 10k) earns proportional value.
- *
- * Points expire 365 days after earning if unused.
+ * Points expire `pointsExpiryDays` after earning if unused.
  */
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export type OBTier = 'Bronze' | 'Silver' | 'Gold';
 
-/** Optional rules bag. Callers may pass it; the built-in rates stay the default. */
-export type ObPointsRules = {
-  pointsPerBdt?: number;
-};
-
-export const DEFAULT_OB_POINTS_RULES: ObPointsRules = {
-  pointsPerBdt: 1,
-};
+export interface ObPointsRules {
+  pointsPerBdt: number;
+  slabSize: number;
+  slabBaseValue: number;
+  slabIncrement: number;
+  minRedeemablePoints: number;
+  pointsExpiryDays: number;
+  returnWindowDays: number;
+  silverSpend: number;
+  goldSpend: number;
+}
 
 export interface RedemptionOption {
   points: number;
@@ -54,48 +51,91 @@ export interface TierInfo {
   perks: string[];
 }
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-export const TIER_THRESHOLDS: Record<OBTier, number> = {
-  Bronze: 0,
-  Silver: 10_000,
-  Gold: 50_000,
-} as const;
-
-export const SLAB_SIZE = 10_000;
-export const SLAB_BASE_VALUE = 500;
-export const SLAB_INCREMENT = 250;
-
-export const POINTS_PER_BDT = 1;
-export const POINTS_EXPIRY_DAYS = 365;
-export const MIN_REDEEMABLE_POINTS = 1000;
-
-const TIER_PERKS: Record<OBTier, string[]> = {
-  Bronze: ['Earn 1 OB per 1 BDT', 'Cumulative slab redemption'],
-  Silver: ['Earn 1 OB per 1 BDT', 'Cumulative slab redemption', 'Priority support'],
-  Gold:   ['Earn 1 OB per 1 BDT', 'Cumulative slab redemption', 'Priority support', 'Early access to deals', 'Free shipping + no service charge on 5000+ BDT'],
+export const DEFAULT_OB_POINTS_RULES: ObPointsRules = {
+  pointsPerBdt: 1,
+  slabSize: 10_000,
+  slabBaseValue: 500,
+  slabIncrement: 250,
+  minRedeemablePoints: 1000,
+  pointsExpiryDays: 365,
+  returnWindowDays: 7,
+  silverSpend: 10_000,
+  goldSpend: 50_000,
 };
 
-// ─── Tier resolution ──────────────────────────────────────────────────────────
+/** @deprecated Use DEFAULT_OB_POINTS_RULES / getActiveObPointsRules() */
+export const TIER_THRESHOLDS: Record<OBTier, number> = {
+  Bronze: 0,
+  Silver: DEFAULT_OB_POINTS_RULES.silverSpend,
+  Gold: DEFAULT_OB_POINTS_RULES.goldSpend,
+} as const;
 
-export function getTier(lifetimeSpend: number): OBTier {
-  if (lifetimeSpend >= TIER_THRESHOLDS.Gold) return 'Gold';
-  if (lifetimeSpend >= TIER_THRESHOLDS.Silver) return 'Silver';
+export const SLAB_SIZE = DEFAULT_OB_POINTS_RULES.slabSize;
+export const SLAB_BASE_VALUE = DEFAULT_OB_POINTS_RULES.slabBaseValue;
+export const SLAB_INCREMENT = DEFAULT_OB_POINTS_RULES.slabIncrement;
+export const POINTS_PER_BDT = DEFAULT_OB_POINTS_RULES.pointsPerBdt;
+export const POINTS_EXPIRY_DAYS = DEFAULT_OB_POINTS_RULES.pointsExpiryDays;
+export const RETURN_WINDOW_DAYS = DEFAULT_OB_POINTS_RULES.returnWindowDays;
+export const MIN_REDEEMABLE_POINTS = DEFAULT_OB_POINTS_RULES.minRedeemablePoints;
+
+function num(v: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function mergeObPointsRules(partial?: Partial<ObPointsRules> | null): ObPointsRules {
+  const d = DEFAULT_OB_POINTS_RULES;
+  const src = partial && typeof partial === 'object' ? partial : {};
+  const silverSpend = num(src.silverSpend, d.silverSpend, 1, 10_000_000);
+  let goldSpend = num(src.goldSpend, d.goldSpend, 1, 50_000_000);
+  if (goldSpend <= silverSpend) goldSpend = silverSpend + 1;
+  return {
+    pointsPerBdt: num(src.pointsPerBdt, d.pointsPerBdt, 0.01, 10),
+    slabSize: Math.round(num(src.slabSize, d.slabSize, 100, 1_000_000)),
+    slabBaseValue: Math.round(num(src.slabBaseValue, d.slabBaseValue, 0, 1_000_000)),
+    slabIncrement: Math.round(num(src.slabIncrement, d.slabIncrement, 0, 1_000_000)),
+    minRedeemablePoints: Math.round(num(src.minRedeemablePoints, d.minRedeemablePoints, 1, 1_000_000)),
+    pointsExpiryDays: Math.round(num(src.pointsExpiryDays, d.pointsExpiryDays, 1, 3650)),
+    returnWindowDays: Math.round(num(src.returnWindowDays, d.returnWindowDays, 0, 90)),
+    silverSpend: Math.round(silverSpend),
+    goldSpend: Math.round(goldSpend),
+  };
+}
+
+function earnPerk(rules: ObPointsRules): string {
+  const rate = rules.pointsPerBdt === 1
+    ? '1 OB per 1 BDT'
+    : `${rules.pointsPerBdt} OB per 1 BDT`;
+  return `Earn ${rate}`;
+}
+
+function tierPerks(rules: ObPointsRules): Record<OBTier, string[]> {
+  const earn = earnPerk(rules);
+  return {
+    Bronze: [earn, 'Cumulative slab redemption'],
+    Silver: [earn, 'Cumulative slab redemption', 'Priority support'],
+    Gold: [earn, 'Cumulative slab redemption', 'Priority support', 'Early access to deals', 'Free shipping + no service charge on 5000+ BDT'],
+  };
+}
+
+export function getTier(lifetimeSpend: number, rules: ObPointsRules = DEFAULT_OB_POINTS_RULES): OBTier {
+  if (lifetimeSpend >= rules.goldSpend) return 'Gold';
+  if (lifetimeSpend >= rules.silverSpend) return 'Silver';
   return 'Bronze';
 }
 
-export function getTierInfo(lifetimeSpend: number): TierInfo {
-  const tier = getTier(lifetimeSpend);
-
+export function getTierInfo(lifetimeSpend: number, rules: ObPointsRules = DEFAULT_OB_POINTS_RULES): TierInfo {
+  const tier = getTier(lifetimeSpend, rules);
   let nextTier: OBTier | null = null;
   let spendToNextTier = 0;
 
   if (tier === 'Bronze') {
     nextTier = 'Silver';
-    spendToNextTier = Math.max(0, TIER_THRESHOLDS.Silver - lifetimeSpend);
+    spendToNextTier = Math.max(0, rules.silverSpend - lifetimeSpend);
   } else if (tier === 'Silver') {
     nextTier = 'Gold';
-    spendToNextTier = Math.max(0, TIER_THRESHOLDS.Gold - lifetimeSpend);
+    spendToNextTier = Math.max(0, rules.goldSpend - lifetimeSpend);
   }
 
   return {
@@ -103,87 +143,82 @@ export function getTierInfo(lifetimeSpend: number): TierInfo {
     lifetimeSpend,
     nextTier,
     spendToNextTier,
-    perks: TIER_PERKS[tier],
+    perks: tierPerks(rules)[tier],
   };
 }
 
 export function wouldUpgradeTier(
   currentLifetimeSpend: number,
   additionalSpend: number,
-  _rules?: ObPointsRules,
+  rules: ObPointsRules = DEFAULT_OB_POINTS_RULES,
 ): { upgrades: boolean; from: OBTier; to: OBTier } {
-  const from = getTier(currentLifetimeSpend);
-  const to = getTier(currentLifetimeSpend + additionalSpend);
+  const from = getTier(currentLifetimeSpend, rules);
+  const to = getTier(currentLifetimeSpend + additionalSpend, rules);
   return { upgrades: from !== to, from, to };
 }
 
-// ─── Earning ──────────────────────────────────────────────────────────────────
-
-export function calculatePointsEarned(orderTotal: number, _rules?: ObPointsRules): number {
+export function calculatePointsEarned(orderTotal: number, rules: ObPointsRules = DEFAULT_OB_POINTS_RULES): number {
   if (orderTotal <= 0) return 0;
-  return Math.floor(orderTotal * POINTS_PER_BDT);
+  return Math.floor(orderTotal * rules.pointsPerBdt);
 }
 
-// ─── Cumulative Slab Redemption ───────────────────────────────────────────────
-
-/**
- * Calculate BDT value for a single slab (1-indexed).
- * Slab 1 = 500, Slab 2 = 750, Slab 3 = 1000, ...
- */
-export function slabValue(slabIndex: number): number {
-  return SLAB_BASE_VALUE + (slabIndex - 1) * SLAB_INCREMENT;
+export function slabValue(slabIndex: number, rules: ObPointsRules = DEFAULT_OB_POINTS_RULES): number {
+  return rules.slabBaseValue + (slabIndex - 1) * rules.slabIncrement;
 }
 
-/**
- * Calculate total BDT discount for a given number of OB points.
- * Full slabs get full value; partial slab gets proportional value.
- *
- * 10,000 → 500
- * 20,000 → 500 + 750 = 1,250
- * 30,000 → 500 + 750 + 1,000 = 2,250
- * 15,000 → 500 + (5000/10000)*750 = 500 + 375 = 875
- */
-export function calculateSlabRedemptionValue(points: number): number {
+export function calculateSlabRedemptionValue(points: number, rules: ObPointsRules = DEFAULT_OB_POINTS_RULES): number {
   if (points <= 0) return 0;
-  const fullSlabs = Math.floor(points / SLAB_SIZE);
-  const remainder = points % SLAB_SIZE;
+  const fullSlabs = Math.floor(points / rules.slabSize);
+  const remainder = points % rules.slabSize;
 
   let total = 0;
   for (let i = 1; i <= fullSlabs; i++) {
-    total += slabValue(i);
+    total += slabValue(i, rules);
   }
 
   if (remainder > 0) {
-    const nextSlabFull = slabValue(fullSlabs + 1);
-    total += Math.round((remainder / SLAB_SIZE) * nextSlabFull);
+    const nextSlabFull = slabValue(fullSlabs + 1, rules);
+    total += Math.round((remainder / rules.slabSize) * nextSlabFull);
   }
 
   return total;
 }
 
-/**
- * Build preview options showing BDT value at key point amounts.
- */
+export function redemptionPreviewExamples(rules: ObPointsRules = DEFAULT_OB_POINTS_RULES) {
+  const amounts = [rules.slabSize, rules.slabSize * 2, rules.slabSize * 3];
+  return amounts.map((points) => ({
+    points,
+    bdt: calculateSlabRedemptionValue(points, rules),
+  }));
+}
+
 export function getRedemptionOptions(
   _tier: OBTier,
   balance: number,
+  rules: ObPointsRules = DEFAULT_OB_POINTS_RULES,
 ): RedemptionOption[] {
-  const amounts = [10_000, 20_000, 30_000, 50_000, 100_000];
+  const amounts = [
+    rules.slabSize,
+    rules.slabSize * 2,
+    rules.slabSize * 3,
+    rules.slabSize * 5,
+    rules.slabSize * 10,
+  ];
   const options: RedemptionOption[] = [];
 
   for (const pts of amounts) {
     if (pts > balance * 2) break;
     options.push({
       points: pts,
-      bdtValue: calculateSlabRedemptionValue(pts),
+      bdtValue: calculateSlabRedemptionValue(pts, rules),
       canRedeem: balance >= pts,
     });
   }
 
-  if (balance >= MIN_REDEEMABLE_POINTS && !options.some((o) => o.points === balance)) {
+  if (balance >= rules.minRedeemablePoints && !options.some((o) => o.points === balance)) {
     options.push({
       points: balance,
-      bdtValue: calculateSlabRedemptionValue(balance),
+      bdtValue: calculateSlabRedemptionValue(balance, rules),
       canRedeem: true,
     });
     options.sort((a, b) => a.points - b.points);
@@ -196,13 +231,13 @@ export function validateRedemption(
   _tier: OBTier,
   balance: number,
   pointsToRedeem: number,
-  _rules?: ObPointsRules,
+  rules: ObPointsRules = DEFAULT_OB_POINTS_RULES,
 ): RedemptionResult {
-  if (pointsToRedeem < MIN_REDEEMABLE_POINTS) {
+  if (pointsToRedeem < rules.minRedeemablePoints) {
     return {
       valid: false,
       bdtValue: 0,
-      error: `Minimum ${MIN_REDEEMABLE_POINTS} OB Points required for redemption.`,
+      error: `Minimum ${rules.minRedeemablePoints} OB Points required for redemption.`,
     };
   }
   if (balance < pointsToRedeem) {
@@ -212,7 +247,7 @@ export function validateRedemption(
       error: `Insufficient OB Points. Have ${balance}, need ${pointsToRedeem}.`,
     };
   }
-  const bdtValue = calculateSlabRedemptionValue(pointsToRedeem);
+  const bdtValue = calculateSlabRedemptionValue(pointsToRedeem, rules);
   return { valid: true, bdtValue };
 }
 
@@ -220,22 +255,22 @@ export function bestRedemptionForOrder(
   tier: OBTier,
   balance: number,
   maxBdtDiscount: number,
+  rules: ObPointsRules = DEFAULT_OB_POINTS_RULES,
 ): { points: number; bdtValue: number } | null {
-  if (balance < MIN_REDEEMABLE_POINTS) return null;
+  if (balance < rules.minRedeemablePoints) return null;
 
   let best: { points: number; bdtValue: number } | null = null;
-  const step = SLAB_SIZE;
+  const step = rules.slabSize;
   for (let pts = step; pts <= balance; pts += step) {
-    const val = calculateSlabRedemptionValue(pts);
+    const val = calculateSlabRedemptionValue(pts, rules);
     if (val <= maxBdtDiscount) {
       best = { points: pts, bdtValue: val };
     } else {
       break;
     }
   }
-  // also check using full balance
-  if (balance >= MIN_REDEEMABLE_POINTS) {
-    const fullVal = calculateSlabRedemptionValue(balance);
+  if (balance >= rules.minRedeemablePoints) {
+    const fullVal = calculateSlabRedemptionValue(balance, rules);
     if (fullVal <= maxBdtDiscount) {
       if (!best || fullVal > best.bdtValue) {
         best = { points: balance, bdtValue: fullVal };
@@ -245,21 +280,39 @@ export function bestRedemptionForOrder(
   return best;
 }
 
-// ─── Legacy compatibility aliases ─────────────────────────────────────────────
 /** @deprecated Use calculateSlabRedemptionValue instead */
-export function getRedemptionValue(_tier: OBTier, points: number): number | null {
-  if (points < MIN_REDEEMABLE_POINTS) return null;
-  return calculateSlabRedemptionValue(points);
+export function getRedemptionValue(_tier: OBTier, points: number, rules: ObPointsRules = DEFAULT_OB_POINTS_RULES): number | null {
+  if (points < rules.minRedeemablePoints) return null;
+  return calculateSlabRedemptionValue(points, rules);
 }
 
-// ─── Expiry helper ────────────────────────────────────────────────────────────
-
-export function pointsExpiryDate(earnedAt: Date): Date {
+export function pointsExpiryDate(earnedAt: Date, rules: ObPointsRules = DEFAULT_OB_POINTS_RULES): Date {
   const d = new Date(earnedAt);
-  d.setDate(d.getDate() + POINTS_EXPIRY_DAYS);
+  d.setDate(d.getDate() + rules.pointsExpiryDays);
   return d;
 }
 
-export function isPointsExpired(earnedAt: Date, now: Date = new Date()): boolean {
-  return now > pointsExpiryDate(earnedAt);
+export function isPointsExpired(earnedAt: Date, now: Date = new Date(), rules: ObPointsRules = DEFAULT_OB_POINTS_RULES): boolean {
+  return now > pointsExpiryDate(earnedAt, rules);
+}
+
+export function publicObPointsConfig(rules: ObPointsRules = DEFAULT_OB_POINTS_RULES) {
+  return {
+    rules,
+    tiers: [
+      { name: 'Bronze' as const, minSpend: 0, maxSpend: rules.silverSpend - 1 },
+      { name: 'Silver' as const, minSpend: rules.silverSpend, maxSpend: rules.goldSpend - 1 },
+      { name: 'Gold' as const, minSpend: rules.goldSpend, maxSpend: null as number | null },
+    ],
+    redemptionFormula: {
+      slabSize: rules.slabSize,
+      baseValue: rules.slabBaseValue,
+      increment: rules.slabIncrement,
+      minRedeemable: rules.minRedeemablePoints,
+      pointsPerBdt: rules.pointsPerBdt,
+      examples: redemptionPreviewExamples(rules),
+    },
+    expiryDays: rules.pointsExpiryDays,
+    returnWindowDays: rules.returnWindowDays,
+  };
 }

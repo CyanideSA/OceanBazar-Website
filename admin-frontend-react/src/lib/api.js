@@ -24,7 +24,7 @@ function isLocalBffUrl(url) {
 /** Remove CRM/static URLs mistakenly saved as API base (they return HTML, not JSON). */
 export function sanitizeAdminApiStorage() {
   if (typeof localStorage === "undefined") return;
-  for (const key of ["oceanbazar_admin_api", "oceanbazar_admin_api_url"]) {
+  for (const key of ["bloomingbuy_admin_api", "bloomingbuy_admin_api_url"]) {
     const v = localStorage.getItem(key);
     if (!v) continue;
     try {
@@ -59,7 +59,7 @@ export function resolveAdminApiBase() {
   }
 
   const fromEnv = (import.meta.env.VITE_ADMIN_API_URL || "").replace(/\/$/, "");
-  const fromLs = localStorage.getItem("oceanbazar_admin_api");
+  const fromLs = localStorage.getItem("bloomingbuy_admin_api");
   const lsIsLocal = fromLs && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/.test(fromLs);
 
   const isLocalPage = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?$/i.test(window.location.origin);
@@ -111,6 +111,14 @@ api.interceptors.request.use((config) => {
   if (token && !isPublicAdminAuthRequest(config.url)) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+    if (config.headers && typeof config.headers.delete === "function") {
+      config.headers.delete("Content-Type");
+    } else if (config.headers) {
+      delete config.headers["Content-Type"];
+      delete config.headers["content-type"];
+    }
+  }
   const rid =
     (typeof crypto !== "undefined" && crypto.randomUUID?.()) ||
     `adm-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
@@ -160,21 +168,23 @@ api.interceptors.response.use(
     const status = err?.response?.status || 0;
     const body = err?.response?.data;
     const errText = String(body?.detail || body?.error || body?.message || err?.message || '').slice(0, 200);
+    const isSilent =
+      url.includes('/auth/login') ||
+      url.includes('/auth/login-2fa') ||
+      url.includes('/auth/onboarding/') ||
+      url.includes('/auth/realtime-token') ||
+      url.includes('/auth/forgot-password') ||
+      url.includes('/auth/me') ||
+      url.includes('/live/stream');
+    const withinLoginGrace = Date.now() - lastLoginSuccessAt < 8000;
+    const isJavaGhost401 = status === 401 && String(body?.detail || '') === 'Invalid admin token' && !body?.error;
+    const willLogout = status === 401 && !authErrorHandled && !isSilent && !withinLoginGrace && !isJavaGhost401;
     // After the first logout, suppress duplicate 401 noise from in-flight parallel requests.
     if (status === 401 && authErrorHandled) {
       return Promise.reject(err);
     }
     if (status === 401) {
-      const isSilent =
-        url.includes('/auth/login') ||
-        url.includes('/auth/login-2fa') ||
-        url.includes('/auth/onboarding/') ||
-        url.includes('/auth/realtime-token') ||
-        url.includes('/auth/forgot-password') ||
-        url.includes('/auth/me') ||
-        url.includes('/live/stream');
-      const withinLoginGrace = Date.now() - lastLoginSuccessAt < 8000;
-      if (!isSilent && !withinLoginGrace) {
+      if (willLogout) {
         handleAuthError();
       }
     }
@@ -214,7 +224,7 @@ export const adminApi = {
   me: () => api.get("/api/admin/auth/me").then((r) => r.data),
   realtimeToken: () => api.get("/api/admin/auth/realtime-token").then((r) => r.data),
   twoFaStatus: () => api.get("/api/admin/auth/2fa/status").then((r) => r.data),
-  twoFaSetup: () => api.post("/api/admin/auth/2fa/setup").then((r) => r.data),
+  twoFaSetup: (payload) => api.post("/api/admin/auth/2fa/setup", payload || {}).then((r) => r.data),
   twoFaEnable: (payload) => api.post("/api/admin/auth/2fa/enable", payload).then((r) => r.data),
   twoFaDisable: (payload) => api.post("/api/admin/auth/2fa/disable", payload).then((r) => r.data),
   ssoStatus: () => api.get("/api/admin/auth/sso/status").then((r) => r.data),
@@ -241,8 +251,9 @@ export const adminApi = {
     formData.append("file", file);
     if (folder) formData.append("folder", folder);
     return api
-      .post("/api/admin/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" }
+      .post("/api/admin/media/upload", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
       })
       .then((r) => r.data);
   },
@@ -330,6 +341,15 @@ export const adminApi = {
   setProductTags: (productId, tagIds) =>
     api.put(`/api/admin/products/${productId}/tags`, { tagIds }).then((r) => r.data),
 
+  trustBadges: () => api.get("/api/admin/trust-badges").then((r) => r.data),
+  createTrustBadge: (payload) => api.post("/api/admin/trust-badges", payload).then((r) => r.data),
+  updateTrustBadge: (id, payload) => api.put(`/api/admin/trust-badges/${id}`, payload).then((r) => r.data),
+  deleteTrustBadge: (id) => api.delete(`/api/admin/trust-badges/${id}`).then((r) => r.data),
+  productTrustBadges: (productId) =>
+    api.get(`/api/admin/products/${productId}/trust-badges`).then((r) => r.data),
+  setProductTrustBadges: (productId, badgeIds) =>
+    api.put(`/api/admin/products/${productId}/trust-badges`, { badgeIds }).then((r) => r.data),
+
   catalogSearch: (q) => api.get("/api/admin/search", { params: { q } }).then((r) => r.data),
 
   brands: () => api.get("/api/admin/brands").then((r) => r.data),
@@ -365,6 +385,8 @@ export const adminApi = {
   patchCustomerAccountStatus: (id, payload) =>
     api.patch(`/api/admin/customers/${id}/account-status`, payload).then((r) => r.data),
   updateCustomer: (id, payload) => api.put(`/api/admin/customers/${id}`, payload).then((r) => r.data),
+  sendGuestPromo: (id, template) =>
+    api.post(`/api/admin/customers/${id}/send-guest-promo`, { template }).then((r) => r.data),
   deleteCustomer: (id, reauthToken) =>
     api.delete(`/api/admin/customers/${id}`, withReauthHeader(reauthToken)).then((r) => r.data),
   approveWholesale: (id) => api.post(`/api/admin/wholesale/${id}/approve`).then((r) => r.data),
@@ -376,6 +398,12 @@ export const adminApi = {
     const body = typeof statusOrPayload === "string" ? { status: statusOrPayload } : statusOrPayload;
     return api.patch(`/api/admin/orders/${id}/status`, body).then((r) => r.data);
   },
+  warehouses: () => api.get("/api/admin/warehouses").then((r) => r.data),
+  warehousesAll: () => api.get("/api/admin/warehouses/all").then((r) => r.data),
+  createWarehouse: (payload) => api.post("/api/admin/warehouses", payload).then((r) => r.data),
+  updateWarehouse: (id, payload) => api.put(`/api/admin/warehouses/${id}`, payload).then((r) => r.data),
+  deactivateWarehouse: (id) => api.delete(`/api/admin/warehouses/${id}`).then((r) => r.data),
+
   updateOrderTracking: (id, payload) =>
     api.patch(`/api/admin/orders/${id}/tracking`, payload).then((r) => r.data),
   updatePaymentStatus: (id, paymentOrPayload, reauthToken) => {
@@ -396,6 +424,8 @@ export const adminApi = {
   updateMember: (id, payload) => api.put(`/api/admin/team/members/${id}`, payload).then((r) => r.data),
   resetMemberPassword: (id, payload, reauthToken) =>
     api.put(`/api/admin/team/members/${id}/password`, payload, withReauthHeader(reauthToken)).then((r) => r.data),
+  requestMember2faReset: (id, reauthToken) =>
+    api.post(`/api/admin/team/members/${id}/request-2fa-reset`, {}, withReauthHeader(reauthToken)).then((r) => r.data),
   deleteMember: (id, reauthToken) =>
     api.delete(`/api/admin/team/members/${id}`, withReauthHeader(reauthToken)).then((r) => r.data),
 
@@ -429,6 +459,8 @@ export const adminApi = {
   chatMarkRead: (id) => api.post(`/api/admin/chat/sessions/${id}/read`).then((r) => r.data),
   chatGetGreeting: () => api.get("/api/admin/chat/greeting").then((r) => r.data),
   chatSetGreeting: (greeting) => api.put("/api/admin/chat/greeting", { greeting }).then((r) => r.data),
+  chatGetQuickReplies: () => api.get("/api/admin/chat/quick-replies").then((r) => r.data),
+  chatSetQuickReplies: (replies) => api.put("/api/admin/chat/quick-replies", { replies }).then((r) => r.data),
 
   wholesaleApplications: () => api.get("/api/admin/applications/wholesale").then((r) => r.data),
   businessInquiries: () => api.get("/api/admin/applications/business-inquiries").then((r) => r.data),
@@ -439,9 +471,11 @@ export const adminApi = {
 
   globalSettings: () => api.get("/api/admin/global-settings").then((r) => r.data),
   updateGlobalSettings: (payload) => api.put("/api/admin/global-settings", payload).then((r) => r.data),
+  testSslcommerz: () => api.post("/api/admin/global-settings/sslcommerz/test").then((r) => r.data),
 
   // ─── Microsoft 365 email ───────────────────────────────────────────────
   emailStatus: () => api.get("/api/admin/email/status").then((r) => r.data),
+  emailSyncThemePhotos: () => api.post("/api/admin/email/sync-theme-photos").then((r) => r.data),
   emailLogs: (params) => api.get("/api/admin/email/logs", { params: params || {} }).then((r) => r.data),
   emailInbox: (params) => api.get("/api/admin/email/inbox", { params: params || {} }).then((r) => r.data),
   emailMessage: (id, params) => api.get(`/api/admin/email/message/${id}`, { params: params || {} }).then((r) => r.data),
@@ -468,6 +502,20 @@ export const adminApi = {
   metaCreateCampaign: (payload) => api.post("/api/admin/meta/campaigns", payload).then((r) => r.data),
   metaOAuthUrl: () => api.get("/api/admin/meta/oauth/url").then((r) => r.data),
   metaOAuthCallback: (payload) => api.post("/api/admin/meta/oauth/callback", payload).then((r) => r.data),
+
+  adsOverview: () => api.get("/api/admin/ads/overview").then((r) => r.data),
+  adsCampaigns: (params) => api.get("/api/admin/ads/campaigns", { params: params || {} }).then((r) => r.data),
+  adsCreateCampaign: (payload) => api.post("/api/admin/ads/campaigns", payload).then((r) => r.data),
+  adsPatchCampaign: (id, payload) => api.patch(`/api/admin/ads/campaigns/${id}`, payload).then((r) => r.data),
+  adsDeleteCampaign: (id) => api.delete(`/api/admin/ads/campaigns/${id}`).then((r) => r.data),
+  adsCampaignAds: (id) => api.get(`/api/admin/ads/campaigns/${id}/ads`).then((r) => r.data),
+  adsCampaignReport: (id, params) => api.get(`/api/admin/ads/campaigns/${id}/report`, { params: params || {} }).then((r) => r.data),
+  adsPatchAd: (id, payload) => api.patch(`/api/admin/ads/ads/${id}`, payload).then((r) => r.data),
+  adsDeleteAd: (id) => api.delete(`/api/admin/ads/ads/${id}`).then((r) => r.data),
+  adsAdReport: (id, params) => api.get(`/api/admin/ads/ads/${id}/report`, { params: params || {} }).then((r) => r.data),
+  adsCatalog: () => api.get("/api/admin/ads/catalog").then((r) => r.data),
+  adsCatalogSync: () => api.post("/api/admin/ads/catalog/sync").then((r) => r.data),
+  adsTracking: () => api.get("/api/admin/ads/tracking").then((r) => r.data),
 
   communicationsTimeline: (customerId) => api.get(`/api/admin/communications/timeline/${customerId}`).then((r) => r.data),
   communicationsSearch: (params) => api.get("/api/admin/communications/timeline/search", { params: params || {} }).then((r) => r.data),
@@ -580,11 +628,13 @@ export const adminApi = {
   pathaoAreas: (zoneId) => api.get(`/api/admin/delivery/pathao/areas/${zoneId}`).then((r) => r.data),
   pathaoStores: () => api.get("/api/admin/delivery/pathao/stores").then((r) => r.data),
   steadfastBalance: () => api.get("/api/admin/delivery/steadfast/balance").then((r) => r.data),
+  redxAreas: (params) => api.get("/api/admin/delivery/redx/areas", { params: params || {} }).then((r) => r.data),
+  redxPickupStores: () => api.get("/api/admin/delivery/redx/pickup-stores").then((r) => r.data),
 
   // Payments extras
   markPaymentPaid: (id) => api.post(`/api/admin/payments/${id}/mark-paid`).then((r) => r.data),
   requestPaymentAgain: (id, payload) =>
-    api.post(`/api/admin/payments/${id}/request-again`, payload || {}).then((r) => r.data),
+    api.post(`/api/admin/payments/${id}/request-repay`, payload || {}).then((r) => r.data),
   refundPayment: (id, payload, reauthToken) =>
     api.post(`/api/admin/payments/${id}/refund`, payload, {
       ...withReauthHeader(reauthToken),
@@ -597,6 +647,7 @@ export const adminApi = {
   escalateDispute: (id) => api.post(`/api/admin/disputes/${id}/escalate`).then((r) => r.data),
 
   // Engagement / subscriptions / Q&A moderation
+  qaList: (status) => api.get("/api/admin/qa", { params: { status } }).then((r) => r.data),
   qaPending: () => api.get("/api/admin/qa/pending").then((r) => r.data),
   moderateQa: (id, payload) => api.patch(`/api/admin/qa/${id}`, payload).then((r) => r.data),
   newsletterSubscribers: () => api.get("/api/admin/newsletter/subscribers").then((r) => r.data),
@@ -622,14 +673,25 @@ export const adminApi = {
     return api.post("/api/admin/media/upload-multiple", fd, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data);
   },
   mediaList: (params) => api.get("/api/admin/media/list", { params: params || {} }).then((r) => r.data),
-  mediaDelete: (publicId, resourceType) => api.delete("/api/admin/media/delete", { params: { publicId, resourceType } }).then((r) => r.data),
+  mediaDelete: (publicId, resourceType, url) => {
+    const params = {};
+    if (publicId) params.publicId = publicId;
+    if (resourceType) params.resourceType = resourceType;
+    if (url) params.url = url;
+    return api.delete("/api/admin/media/delete", { params }).then((r) => r.data);
+  },
   mediaTransformUrl: (payload) => api.post("/api/admin/media/transform-url", payload).then((r) => r.data),
   mediaRename: (fromPublicId, toPublicId) => api.post("/api/admin/media/rename", { fromPublicId, toPublicId }).then((r) => r.data),
 
   productVariants: (productId) => api.get(`/api/admin/products/${productId}/variants`).then((r) => r.data),
-  createProductVariant: (productId, payload) => api.post(`/api/admin/products/${productId}/variants`, payload).then((r) => r.data),
-  updateProductVariant: (productId, variantId, payload) => api.put(`/api/admin/products/${productId}/variants/${variantId}`, payload).then((r) => r.data),
+  createProductVariant: (productId, payload) =>
+    api.post(`/api/admin/products/${productId}/variants`, payload).then((r) => r.data?.variant ?? r.data),
+  updateProductVariant: (productId, variantId, payload) =>
+    api.put(`/api/admin/products/${productId}/variants/${variantId}`, payload).then((r) => r.data?.variant ?? r.data),
   deleteProductVariant: (productId, variantId) => api.delete(`/api/admin/products/${productId}/variants/${variantId}`).then((r) => r.data),
+  /** Atomically replace all variants for a product (edit/publish). Avoids N deletes + N creates + rate limits. */
+  replaceProductVariants: (productId, variants) =>
+    api.put(`/api/admin/products/${productId}/variants`, { variants: Array.isArray(variants) ? variants : [] }).then((r) => r.data),
 
   productCategoryMap: (productId) => api.get(`/api/admin/products/${productId}/categories`).then((r) => r.data),
   setProductCategories: (productId, categoryIds) =>

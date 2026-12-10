@@ -1,0 +1,31 @@
+<%
+  var label = helpers.pickName(cat, locale);
+  var initial = (label || '?').charAt(0);
+  var cid = cat.id || cat.slug;
+  var catImgRaw = cat.imageUrl || cat.image || cat.image_url || '';
+  if (!catImgRaw && cat.icon && /^https?:\/\//i.test(String(cat.icon))) catImgRaw = cat.icon;
+  var catImg = '';
+  if (catImgRaw) {
+    var rawStr = String(catImgRaw).trim();
+    if (rawStr.indexOf('//') === 0) rawStr = 'https:' + rawStr;
+    if (/^https?:\/\//i.test(rawStr) || rawStr.indexOf('cloudinary.com') !== -1) {
+      catImg = helpers.optimizeImageUrl(rawStr, { width: 128, crop: 'limit' });
+    }
+  }
+  var catEmoji = cat.icon && !/^https?:\/\//i.test(String(cat.icon)) ? String(cat.icon) : '';
+  var active = (typeof categoryId !== 'undefined' && categoryId && String(categoryId) === String(cid));
+  var href = (typeof chipHref !== 'undefined' && chipHref)
+    ? chipHref
+    : (basePath + '/' + locale + '/category/' + encodeURIComponent(cid));
+  var extraClass = (typeof chipLayout !== 'undefined' && chipLayout === 'pill') ? ' chip-pill' : '';
+%>
+<a class="chip<%= extraClass %><%= active ? ' active' : '' %>" href="<%= href %>">
+  <% if (catImg) { %>
+  <img src="<%= catImg %>" alt="" width="48" height="48" loading="lazy" decoding="async" data-ob-cat-visual="image" />
+  <% } else if (catEmoji) { %>
+  <span class="chip-icon chip-emoji" aria-hidden="true"><%= catEmoji %></span>
+  <% } else { %>
+  <span class="chip-icon"><%= initial %></span>
+  <% } %>
+  <span><%= label %></span>
+</a>

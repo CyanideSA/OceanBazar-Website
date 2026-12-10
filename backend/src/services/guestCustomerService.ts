@@ -1,45 +1,201 @@
+import type { User } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { generateEntityId } from '../utils/hexId';
+import { normalizePhoneTarget } from '../utils/phoneNormalize';
+import { ensureCustomerForUser } from './customerService';
+import { sendMail, emailWrapper } from './emailService';
 
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
+const CLIENT = process.env.CLIENT_URL || 'https://bloomingbuy.shop';
+const PRIMARY = '#0D7377';
+
+export function normalizeEmail(email: string | null | undefined): string | null {
+  const trimmed = String(email || '').trim().toLowerCase();
+  if (!trimmed || !trimmed.includes('@')) return null;
+  return trimmed;
 }
 
-export function normalizePhone(phone: string): string {
-  const digits = phone.replace(/[^\d]/g, '');
-  if (digits.startsWith('880') && digits.length >= 12) return `+${digits}`;
-  if (digits.startsWith('0') && digits.length === 11) return `+88${digits}`;
-  if (digits.length === 10) return `+880${digits}`;
-  return digits ? `+${digits}` : '';
+export function normalizePhone(phone: string | null | undefined): string | null {
+  const trimmed = String(phone || '').trim();
+  if (!trimmed) return null;
+  return normalizePhoneTarget(trimmed);
 }
 
-export async function findOrCreateGuestCustomer(input: { name: string; email: string; phone: string }) {
+function isRegisteredType(userType: string): boolean {
+  return userType === 'retail' || userType === 'wholesale';
+}
+
+function isGuestOrConvertReady(userType: string): boolean {
+  return userType === 'guest';
+}
+
+export async function findOrCreateGuestCustomer(input: {
+  name: string;
+  email: string;
+  phone: string;
+}): Promise<User> {
+  const name = String(input.name || '').trim() || 'Guest';
   const email = normalizeEmail(input.email);
   const phone = normalizePhone(input.phone);
-  if (!email || !phone) {
-    const err = new Error('Name, email, and phone are required') as Error & { status?: number };
-    err.status = 400;
-    throw err;
+
+  if (!email && !phone) {
+    throw Object.assign(new Error('Email or phone is required'), { status: 400 });
   }
 
-  const existing = await prisma.user.findFirst({
-    where: { OR: [{ email }, { phone }] },
-  });
-  if (existing) return existing;
+  const byEmail = email ? await prisma.user.findUnique({ where: { email } }) : null;
+  const byPhone = phone ? await prisma.user.findUnique({ where: { phone } }) : null;
 
-  return prisma.user.create({
+  // Existing retail/wholesale with same email/phone — reuse, do not create guest.
+  const registered = [byEmail, byPhone].find((u) => u && isRegisteredType(u.userType));
+  if (registered) {
+    await ensureCustomerForUser(registered.id);
+    return registered;
+  }
+
+  const existingGuest = [byEmail, byPhone].find((u) => u && isGuestOrConvertReady(u.userType));
+  if (existingGuest) {
+    const updated = await prisma.user.update({
+      where: { id: existingGuest.id },
+      data: {
+        name,
+        ...(email && !existingGuest.email ? { email } : {}),
+        ...(phone && !existingGuest.phone ? { phone } : {}),
+        accountStatus: 'active',
+      },
+    });
+    await ensureCustomerForUser(updated.id);
+    return updated;
+  }
+
+  // Email and phone point at different users (edge case) — prefer not to overwrite.
+  if (byEmail && byPhone && byEmail.id !== byPhone.id) {
+    throw Object.assign(
+      new Error('Email and phone belong to different accounts. Please use one contact method.'),
+      { status: 409 },
+    );
+  }
+
+  const user = await prisma.$transaction(async (tx) => {
+    const created = await tx.user.create({
+      data: {
+        id: generateEntityId(),
+        name,
+        email,
+        phone,
+        passwordHash: null,
+        userType: 'guest',
+        accountStatus: 'active',
+      },
+    });
+    await tx.customer.create({ data: { userId: created.id } });
+    return created;
+  });
+
+  return user;
+}
+
+export async function convertGuestToRetail(
+  userId: string,
+  opts?: { passwordHash?: string; emailVerified?: boolean },
+): Promise<User> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw Object.assign(new Error('User not found'), { status: 404 });
+  }
+  if (user.userType !== 'guest') {
+    return user;
+  }
+
+  return prisma.user.update({
+    where: { id: userId },
     data: {
-      id: generateEntityId(),
-      name: input.name.trim() || 'Guest',
-      email,
-      phone,
-      userType: 'guest',
-      accountStatus: 'active',
+      userType: 'retail',
+      ...(opts?.passwordHash ? { passwordHash: opts.passwordHash } : {}),
+      ...(opts?.emailVerified != null ? { emailVerified: opts.emailVerified } : {}),
     },
   });
 }
 
-/** Guest checkout does not send a marketing email until a template is configured. */
-export async function sendGuestBenefitsEmail(_user: { id: string; email?: string | null; name?: string | null }): Promise<void> {
-  return;
+function benefitsListHtml(): string {
+  const items = [
+    { title: 'OB Points', desc: 'Earn rewards on every eligible purchase and redeem for discounts.' },
+    { title: 'Flash sales', desc: 'Get early access to limited-time deals before they sell out.' },
+    { title: 'Saved addresses', desc: 'Checkout faster with Pathao-verified delivery addresses.' },
+    { title: 'Order history', desc: 'Track, reorder, and manage every purchase in one place.' },
+    { title: 'Wishlist', desc: 'Save products you love and buy when the price is right.' },
+    { title: 'Support chat', desc: 'Message BloomingBuy support directly from your account.' },
+  ];
+  return items
+    .map(
+      (i) => `
+    <tr>
+      <td style="padding:10px 0;border-bottom:1px solid #eef2f4;">
+        <div style="font-weight:700;color:#111827;font-size:15px;">${i.title}</div>
+        <div style="color:#6b7280;font-size:13px;margin-top:2px;">${i.desc}</div>
+      </td>
+    </tr>`,
+    )
+    .join('');
+}
+
+export async function sendGuestBenefitsEmail(user: {
+  email?: string | null;
+  name?: string | null;
+}): Promise<boolean> {
+  if (!user.email) return false;
+  const firstName = (user.name || 'there').split(' ')[0];
+  const registerUrl = `${CLIENT.replace(/\/$/, '')}/en/auth/register`;
+  const body = `
+    <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">You're shopping as a guest</h2>
+    <p style="color:#374151;font-size:15px;margin:0 0 20px;">
+      Hi ${firstName}, thanks for ordering with BloomingBuy. Create a free account to unlock the full experience:
+    </p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+      ${benefitsListHtml()}
+    </table>
+    <div style="text-align:center;margin:8px 0 16px;">
+      <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
+        Create your BloomingBuy account
+      </a>
+    </div>
+    <p style="color:#9ca3af;font-size:12px;text-align:center;margin:0;">
+      Use the same email or phone from your guest order to keep your history.
+    </p>`;
+  return sendMail(user.email, 'Unlock OB Points & more — create your BloomingBuy account', emailWrapper(body), 'guest_benefits');
+}
+
+export async function sendGuestPromoEmail(
+  user: { email?: string | null; name?: string | null },
+  template: 'benefits' | 'promo' | 'register_reminder',
+): Promise<boolean> {
+  if (!user.email) return false;
+  if (template === 'benefits') return sendGuestBenefitsEmail(user);
+
+  const firstName = (user.name || 'there').split(' ')[0];
+  const registerUrl = `${CLIENT.replace(/\/$/, '')}/en/auth/register`;
+
+  if (template === 'promo') {
+    const body = `
+      <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">A little something for you, ${firstName}</h2>
+      <p style="color:#374151;font-size:15px;margin:0 0 20px;">
+        Register on BloomingBuy to earn OB Points on future orders, get flash-sale alerts, and save your favourite products.
+      </p>
+      <div style="text-align:center;">
+        <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
+          Register &amp; start earning
+        </a>
+      </div>`;
+    return sendMail(user.email, 'BloomingBuy — register and start earning OB Points', emailWrapper(body), 'guest_promo');
+  }
+
+  const body = `
+    <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">Don't lose your guest order perks</h2>
+    <p style="color:#374151;font-size:15px;margin:0 0 20px;">
+      Hi ${firstName}, your guest checkout is complete — but your account isn't. Register now to keep order history, wishlists, and support chat in one place.
+    </p>
+    <div style="text-align:center;">
+      <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
+        Finish registration
+      </a>
+    </div>`;
+  return sendMail(user.email, 'Reminder: create your BloomingBuy account', emailWrapper(body), 'guest_register_reminder');
 }
