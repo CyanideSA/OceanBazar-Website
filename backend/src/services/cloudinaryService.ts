@@ -33,7 +33,7 @@ export async function uploadMedia(
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
       {
-        folder: `Blooming Buy/${folder}`,
+        folder: `bloomingbuy/${folder}`,
         public_id: options.publicId,
         resource_type: options.resourceType || 'auto',
         transformation: options.transformation,
@@ -104,6 +104,38 @@ export async function uploadProfilePhoto(buffer: Buffer, userId: string): Promis
 }
 
 export async function deleteImage(publicId: string, resourceType: 'image' | 'video' = 'image') {
-  return cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
+  const id = String(publicId || '').replace(/^\/+/, '').replace(/\.[a-z0-9]+$/i, '');
+  const primary = await cloudinary.uploader.destroy(id, { resource_type: resourceType, invalidate: true });
+  if (String((primary as { result?: string })?.result || '') === 'not found' && resourceType === 'image') {
+    return cloudinary.uploader.destroy(id, { resource_type: 'video', invalidate: true });
+  }
+  return primary;
+}
+
+/** Parse Cloudinary public_id from a secure URL (description images, assets). */
+export function cloudinaryPublicIdFromUrl(url: string): string {
+  try {
+    const path = new URL(url).pathname;
+    const parts = path.split('/upload/');
+    if (parts.length < 2) return '';
+    const segs = parts[1].split('/').filter(Boolean);
+    while (segs.length) {
+      const head = segs[0];
+      if (/^v\d+$/.test(head)) {
+        segs.shift();
+        continue;
+      }
+      if (/[,]|^(c|w|h|f|q|fl|g|x|y|dpr|ar|bo|b|e|o|r|t)_/.test(head)) {
+        segs.shift();
+        continue;
+      }
+      break;
+    }
+    if (!segs.length) return '';
+    segs[segs.length - 1] = segs[segs.length - 1].replace(/\.[a-z0-9]+$/i, '');
+    return segs.join('/');
+  } catch {
+    return '';
+  }
 }
 

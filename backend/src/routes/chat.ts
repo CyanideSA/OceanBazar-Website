@@ -10,18 +10,20 @@ import { generateEntityId } from '../utils/hexId';
 import { getWelcomeMessages, processMessage, processAction } from '../services/chatbotService';
 import { parseBotContext } from '../services/chat/chatEngine';
 import { emitToRoom, emitToUser, emitBroadcast } from '../lib/adminEvents';
+import { decorateChatSession } from '../lib/profileAvatars';
 
 const router = Router();
 const prismaAny = prisma as any;
 
 /* ── helpers ──────────────────────────────────────────────────────────────── */
 
-function userMsg(text: string, senderId: string, senderName?: string) {
+function userMsg(text: string, senderId: string, senderName?: string, senderAvatar?: string | null) {
   return {
     id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     sender: 'user' as const,
     senderId,
     senderName: senderName || 'Customer',
+    senderAvatar: senderAvatar || null,
     message: text,
     timestamp: new Date().toISOString(),
     status: 'sent' as const,
@@ -86,7 +88,7 @@ router.post('/start', optionalAuth, async (req: Request, res: Response) => {
       });
     }
 
-    res.json({ session });
+    res.json({ session: await decorateChatSession(session) });
   } catch (err) {
     console.error('[chat/start]', err);
     res.status(500).json({ error: 'Failed to start chat session' });
@@ -103,7 +105,7 @@ router.get('/session', optionalAuth, async (req: Request, res: Response) => {
       where: { user_id: userId, is_active: true, status: { not: 'finished' } },
       orderBy: { last_message_at: 'desc' },
     });
-    res.json({ session });
+    res.json({ session: await decorateChatSession(session) });
   } catch {
     res.json({ session: null });
   }
@@ -135,7 +137,7 @@ router.post('/claim-visitor', requireAuth, async (req: Request, res: Response) =
     ]);
 
     if (!visitorSession) {
-      res.json({ session: accountSession, claimed: false });
+      res.json({ session: await decorateChatSession(accountSession), claimed: false });
       return;
     }
 
@@ -164,7 +166,7 @@ router.post('/claim-visitor', requireAuth, async (req: Request, res: Response) =
         });
         return updated;
       });
-      res.json({ session, claimed: true, merged: true });
+      res.json({ session: await decorateChatSession(session), claimed: true, merged: true });
       return;
     }
 
@@ -178,7 +180,7 @@ router.post('/claim-visitor', requireAuth, async (req: Request, res: Response) =
         customer_phone: user?.phone || visitorSession.customer_phone,
       },
     });
-    res.json({ session, claimed: true, merged: false });
+    res.json({ session: await decorateChatSession(session), claimed: true, merged: false });
   } catch (err) {
     console.error('[chat/claim-visitor]', err);
     res.status(500).json({ error: 'Failed to move visitor conversation' });
@@ -206,7 +208,12 @@ router.post('/message', optionalAuth, async (req: Request, res: Response) => {
     if (!session || session.user_id !== userId) { res.status(404).json({ error: 'Session not found' }); return; }
     sessionId = session.id;
 
-    const uMsg = userMsg(message.trim(), userId, session.customer_name);
+    let customerAvatar: string | null = null;
+    if (/^[A-Za-z0-9]{8}$/.test(userId)) {
+      const u = await prisma.user.findUnique({ where: { id: userId }, select: { profileImage: true } });
+      customerAvatar = u?.profileImage || null;
+    }
+    const uMsg = userMsg(message.trim(), userId, session.customer_name, customerAvatar);
     const toAdd: object[] = [uMsg];
     let botReply = null;
     let escalated = false;
@@ -354,7 +361,7 @@ router.post('/escalate', optionalAuth, async (req: Request, res: Response) => {
 
     const session = await prismaAny.chat_sessions.findUnique({ where: { id: sessionId } });
     if (!session || session.user_id !== userId) { res.status(404).json({ error: 'Not found' }); return; }
-    if (session.status !== 'bot') { res.json({ session }); return; }
+    if (session.status !== 'bot') { res.json({ session: await decorateChatSession(session) }); return; }
 
     const botApology = {
       id: `bot-${Date.now()}`,
@@ -379,7 +386,7 @@ router.post('/escalate', optionalAuth, async (req: Request, res: Response) => {
     });
     emitBroadcast('chat:human_requested', { sessionId, customerName: session.customer_name });
 
-    res.json({ session: updated, queued: true });
+    res.json({ session: await decorateChatSession(updated), queued: true });
   } catch (err) {
     console.error('[chat/escalate]', err);
     res.status(500).json({ error: 'Failed to escalate' });

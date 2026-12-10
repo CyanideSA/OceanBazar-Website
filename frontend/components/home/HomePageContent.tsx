@@ -9,6 +9,7 @@ import ProductSection from '@/components/home/ProductSection';
 import CategoryGrid from '@/components/product/CategoryGrid';
 import TrustBadgeStrip from '@/components/shared/TrustBadgeStrip';
 import ShopTheEdit from '@/components/home/ShopTheEdit';
+import HomeTestimonials from '@/components/home/HomeTestimonials';
 import type { HomeCatalog } from '@/lib/fetchHomeCatalog';
 
 export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) {
@@ -33,6 +34,10 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
       <ProductSection titleKey="bestRated" initialProducts={catalog?.sections?.bestRated?.products} />
       <ProductSection titleKey="mostSold" initialProducts={catalog?.sections?.mostSold?.products} />
       <ProductSection titleKey="trending" initialProducts={catalog?.sections?.trending?.products} />
+      <HomeTestimonials
+        testimonials={(catalog as HomeCatalog & { testimonials?: never })?.testimonials}
+        carouselMs={(catalog as HomeCatalog & { testimonialCarouselMs?: number })?.testimonialCarouselMs}
+      />
     </div>
   );
 }

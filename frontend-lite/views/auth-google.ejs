@@ -1,0 +1,155 @@
+<%- include('partials/head') %>
+
+<section class="section auth-shell">
+  <div class="auth-card">
+    <h1><%= t('continueWithGoogle') %></h1>
+    <p class="muted" id="googleStatus"><%= t('googleRedirecting') %></p>
+    <form id="firebaseForm" method="post" action="<%= basePath %>/<%= locale %>/auth/firebase" class="stack" style="display:none">
+      <input type="hidden" name="next" value="<%= next %>" />
+      <input type="hidden" name="idToken" id="idToken" value="" />
+    </form>
+    <p class="muted"><a id="backLink" href="<%= basePath %>/<%= locale %>/auth/login?next=<%= encodeURIComponent(next) %>"><%= t('back') %></a></p>
+  </div>
+</section>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script>
+(function () {
+  var cfg = <%- JSON.stringify(firebaseConfig) %>;
+  var loginUrl = '<%= basePath %>/<%= locale %>/auth/login?next=<%= encodeURIComponent(next) %>';
+  var statusEl = document.getElementById('googleStatus');
+  var form = document.getElementById('firebaseForm');
+  var tokenInput = document.getElementById('idToken');
+  var REDIRECT_KEY = 'ob_lite_google_redirect';
+  var finishing = false;
+
+  function pendingRedirect() {
+    try { return sessionStorage.getItem(REDIRECT_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function clearPending() {
+    try { sessionStorage.removeItem(REDIRECT_KEY); } catch (e) {}
+  }
+
+  function showError(msg) {
+    statusEl.textContent = msg;
+  }
+
+  function finishWithUser(user) {
+    if (!user || finishing) return;
+    finishing = true;
+    statusEl.textContent = '<%= t("signingIn") %>';
+    user.getIdToken().then(function (token) {
+      clearPending();
+      tokenInput.value = token;
+      form.submit();
+    }).catch(function (err) {
+      finishing = false;
+      showError((err && err.message) || 'Google sign-in failed');
+    });
+  }
+
+  function waitForUser(maxMs) {
+    return new Promise(function (resolve) {
+      if (auth.currentUser) {
+        resolve(auth.currentUser);
+        return;
+      }
+      var done = false;
+      var unsub = auth.onAuthStateChanged(function (user) {
+        if (done) return;
+        if (user) {
+          done = true;
+          try { unsub(); } catch (e) {}
+          resolve(user);
+        }
+      });
+      setTimeout(function () {
+        if (done) return;
+        done = true;
+        try { unsub(); } catch (e) {}
+        resolve(auth.currentUser || null);
+      }, maxMs);
+    });
+  }
+
+  function completeAfterGoogleReturn() {
+    statusEl.textContent = '<%= t("signingIn") %>';
+    waitForUser(8000).then(function (user) {
+      if (user) {
+        finishWithUser(user);
+        return;
+      }
+      clearPending();
+      statusEl.innerHTML = 'Google sign-in did not complete. <a href="<%= basePath %>/<%= locale %>/auth/google?next=<%= encodeURIComponent(next) %>">Try again</a> or use password/OTP.';
+    });
+  }
+
+  function startRedirect() {
+    try { sessionStorage.setItem(REDIRECT_KEY, '1'); } catch (e) {}
+    statusEl.textContent = '<%= t("googleRedirecting") %>';
+    return auth.signInWithRedirect(provider);
+  }
+
+  function startPopup() {
+    statusEl.textContent = '<%= t("googleRedirecting") %>';
+    return auth.signInWithPopup(provider).then(function (result) {
+      clearPending();
+      finishWithUser(result.user);
+    }).catch(function (err) {
+      var code = err && err.code;
+      if (code === 'auth/popup-closed-by-user') {
+        statusEl.innerHTML = 'Sign-in cancelled. <a href="' + loginUrl + '">Back to login</a>';
+        return;
+      }
+      if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+        startRedirect();
+        return;
+      }
+      showError((err && err.message) || 'Google sign-in failed');
+    });
+  }
+
+  if (!cfg || !cfg.apiKey) {
+    showError('Google sign-in is not configured.');
+    return;
+  }
+  try { firebase.initializeApp(cfg); } catch (e) {}
+  var auth = firebase.auth();
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function () {});
+  var provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  auth.getRedirectResult().then(function (result) {
+    if (result && result.user) {
+      clearPending();
+      finishWithUser(result.user);
+      return;
+    }
+    if (auth.currentUser) {
+      clearPending();
+      finishWithUser(auth.currentUser);
+      return;
+    }
+    if (pendingRedirect()) {
+      completeAfterGoogleReturn();
+      return;
+    }
+    startPopup();
+  }).catch(function () {
+    if (auth.currentUser) {
+      clearPending();
+      finishWithUser(auth.currentUser);
+      return;
+    }
+    if (pendingRedirect()) {
+      completeAfterGoogleReturn();
+      return;
+    }
+    startPopup();
+  });
+})();
+</script>
+
+<%- include('partials/footer') %>

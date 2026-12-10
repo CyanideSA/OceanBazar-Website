@@ -1,0 +1,26 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+
+<section class="section">
+  <div class="section-head">
+    <h1><%= t('wishlist') || 'Wishlist' %></h1>
+    <a href="<%= basePath %>/<%= locale %>/account"><%= t('account') %></a>
+  </div>
+
+  <% if (typeof errorMsg !== 'undefined' && errorMsg) { %>
+  <div class="banner err" role="alert"><%= errorMsg %></div>
+  <% } %>
+
+  <% if (!products || !products.length) { %>
+  <p class="empty"><%= t('wishlistEmpty') || 'Your wishlist is empty.' %></p>
+  <p><a class="btn" href="<%= basePath %>/<%= locale %>/products"><%= t('continueShopping') %></a></p>
+  <% } else { %>
+  <div class="grid">
+    <% products.forEach(function(product) { %>
+      <%- include('partials/product-card', { product: product }) %>
+    <% }) %>
+  </div>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

@@ -144,13 +144,20 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
 
   const paymentFlag = searchParams.get('payment');
   const surveyFlag = searchParams.get('survey');
-  const { user } = useAuthStore();
+  const guestFlag = searchParams.get('guest') === '1';
+  const guestToken = (searchParams.get('token') || '').trim();
+  const { user, isAuthenticated } = useAuthStore();
+  const isGuestMode = !isAuthenticated && guestFlag && Boolean(guestToken);
   const [liveTrackingNote, setLiveTrackingNote] = useState<string | null>(null);
   const [surveyOpen, setSurveyOpen] = useState(false);
 
   const { data: order, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['order', orderId],
+    queryKey: ['order', orderId, isGuestMode ? guestToken : 'auth'],
     queryFn: async () => {
+      if (isGuestMode) {
+        const r = await ordersApi.getGuest(orderId, guestToken);
+        return parseOrder((r.data as { order: unknown }).order);
+      }
       try {
         const r = await ordersApi.get(orderId);
         return parseOrder((r.data as { order: unknown }).order);

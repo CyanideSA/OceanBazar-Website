@@ -14,6 +14,7 @@ import { calculatePrice } from '@/lib/pricing';
 import { getMediaUrl } from '@/lib/mediaUrl';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/useToast';
+import DiscountPercentBadge from '@/components/product/DiscountPercentBadge';
 import { AB_TESTS, trackAbOutcome, useAbVariant } from '@/lib/abTest';
 import { isIosWebKit } from '@/lib/iosSafari';
 import { isLegacyStorefrontDevice } from '@/lib/legacyDevice';
@@ -184,9 +185,7 @@ function ProductCard({ product }: Props) {
           )}
           {product.flashDeal && <FlashScarcityBadge available={product.flashAvailable} />}
           {hasDiscount && (
-            <span className="rounded-md bg-destructive px-1.5 py-0.5 text-2xs font-bold text-destructive-foreground shadow-sm">
-              -{discountPct}%
-            </span>
+            <DiscountPercentBadge percent={discountPct} size="sm" />
           )}
           {product.isFeatured && (
             <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-2xs font-bold text-white shadow-sm">

@@ -9,8 +9,9 @@ import { v2 as cloudinary } from 'cloudinary';
 import { requireAdmin, requireRole } from '../../middleware/auth';
 import { adminOrderListingLimiter, adminMutationLimiter } from '../../middleware/rateLimiter';
 import { generateEntityId, generateTrackingNumber, generateSlug } from '../../utils/hexId';
-import { invalidateCache } from '../../cache/cacheMiddleware';
-import { uploadImage, uploadMedia, deleteImage } from '../../services/cloudinaryService';
+import { invalidateStorefrontCatalogCache } from '../../cache/cacheMiddleware';
+import { removeCatalogProduct } from '../../lib/removeCatalogProduct';
+import { uploadImage, uploadMedia, deleteImage, cloudinaryPublicIdFromUrl } from '../../services/cloudinaryService';
 import { attachVariantLabels } from '../../utils/variantLabel';
 import fileImportRouter from './file-import';
 import obPointsAdminRouter from './ob-points';
@@ -30,6 +31,7 @@ import auditLogsRouter from './audit-logs';
 import globalSettingsRouter from './global-settings';
 import trustBadgesAdminRouter from './trust-badges';
 import analyticsRouter from './analytics';
+import financeRouter from './finance';
 import codOtpRouter from './cod-otp';
 import governanceRouter from './governance';
 import emailRouter from './email';
@@ -38,9 +40,12 @@ import seoRouter from './seo';
 import intelligenceRouter from './intelligence';
 import marketingRouter from './marketing';
 import metaAdminRouter from './meta';
+import adsAdminRouter from './ads';
 import communicationsRouter from './communications';
 import integrationsRouter from './integrations';
 import clientErrorsAdminRouter from './client-errors';
+import warehousesRouter from './warehouses';
+import { isCustomerOrderStatus, isRecommendedTransition } from '../../services/orderStatusRules';
 import { refreshProductReviewStats } from '../../services/reviewService';
 import { routeParam } from '../../utils/params';
 import { emitAdminEvent, emitToRoom, emitToUser, emitBroadcast } from '../../lib/adminEvents';
@@ -174,7 +179,7 @@ async function getOrCreatePending2faSetup(adminId: number, accountLabel: string,
     process.env.JWT_ACCESS_SECRET!,
     { expiresIn: '10m' } as jwt.SignOptions
   );
-  const otpauthUrl = buildOtpAuthUrl('OceanBazarAdmin', accountLabel, secret);
+  const otpauthUrl = buildOtpAuthUrl('BloomingBuyAdmin', accountLabel, secret);
   const entry: Pending2faSetup = {
     secret,
     setupToken,
@@ -857,7 +862,7 @@ router.post('/auth/onboarding/2fa/enable', async (req: Request, res: Response) =
   if (!setupCheck.valid) {
     res.status(401).json({
       error:
-        'Invalid authenticator code. Delete every old OceanBazar entry in Google Authenticator, refresh this page, scan the new QR, then enter the current code. Check that the setup key ends with the 4 characters shown below the QR.',
+        'Invalid authenticator code. Delete every old BloomingBuy entry in Google Authenticator, refresh this page, scan the new QR, then enter the current code. Check that the setup key ends with the 4 characters shown below the QR.',
     });
     return;
   }
@@ -1053,7 +1058,7 @@ router.post('/auth/2fa/setup', requireAdmin, async (req: Request, res: Response)
     process.env.JWT_ACCESS_SECRET!,
     { expiresIn: '10m' } as jwt.SignOptions
   );
-  const otpauthUrl = buildOtpAuthUrl('OceanBazarAdmin', admin.username || admin.email, secret);
+  const otpauthUrl = buildOtpAuthUrl('BloomingBuyAdmin', admin.username || admin.email, secret);
   res.json({ setupToken, secret, otpauthUrl });
 });
 
@@ -1145,6 +1150,7 @@ router.use('/audit-logs', requireAdmin, auditLogsRouter);
 router.use('/global-settings', requireAdmin, globalSettingsRouter);
 router.use('/trust-badges', requireAdmin, trustBadgesAdminRouter);
 router.use('/analytics', requireAdmin, analyticsRouter);
+router.use('/finance', financeRouter);
 router.use('/cod-otp', codOtpRouter); // auth handled inside per-route (requireAdmin)
 router.use('/governance', requireAdmin, governanceRouter);
 router.use('/email', requireAdmin, emailRouter);
@@ -1153,9 +1159,11 @@ router.use('/seo', requireAdmin, seoRouter);
 router.use('/intelligence', requireAdmin, intelligenceRouter);
 router.use('/marketing', requireAdmin, marketingRouter);
 router.use('/meta', requireAdmin, metaAdminRouter);
+router.use('/ads', requireAdmin, adsAdminRouter);
 router.use('/communications', requireAdmin, communicationsRouter);
 router.use('/integrations', requireAdmin, integrationsRouter);
 router.use('/client-errors', requireAdmin, clientErrorsAdminRouter);
+router.use('/warehouses', requireAdmin, warehousesRouter);
 
 // ─── Live routes — registered BEFORE studioRouter so the query-param SSE endpoint
 //     is not blocked by studioRouter's router.use(requireAdmin). EventSource cannot
@@ -1416,6 +1424,7 @@ router.get('/products', requireAdmin, async (req: Request, res: Response) => {
 
   const where: Record<string, unknown> = {};
   if (status && status !== 'all') where.status = status;
+  else where.status = { not: 'deleted' };
   if (search) {
     where.OR = [
       { titleEn: { contains: search, mode: 'insensitive' } },
@@ -1437,14 +1446,8 @@ router.get('/products', requireAdmin, async (req: Request, res: Response) => {
       prisma.product.count({ where: { status: 'active' } }),
       prisma.product.count({ where: { stock: { lt: 10 } } }),
     ]);
-    // #region agent log
-    fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'crm-products',hypothesisId:'H-schema',location:'admin/index.ts:GET /products',message:'products list ok',data:{page,limit,total,count:Array.isArray(products)?products.length:0},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     res.json({ products, total, page, limit, activeCount, lowStockCount });
   } catch (err: any) {
-    // #region agent log
-    fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'crm-products',hypothesisId:'H-schema',location:'admin/index.ts:GET /products:err',message:'products list failed',data:{code:err?.code||null,msg:String(err?.message||'').slice(0,300),meta:err?.meta||null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     console.error('[admin GET /products]', err?.code, err?.message);
     res.status(500).json({ error: err?.message || 'Failed to fetch products', code: err?.code });
   }
@@ -1454,9 +1457,6 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
   const data = req.body as Record<string, unknown>;
   const newId = generateEntityId();
   const categoryId = typeof data.categoryId === 'string' && data.categoryId.trim() ? data.categoryId.trim() : null;
-  // #region agent log
-  fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'product-create',hypothesisId:'H-cat',location:'admin/index.ts:POST /products',message:'product create attempt',data:{newId,hasCategoryId:Boolean(categoryId),categoryId,titleEn:String(data.titleEn||'').slice(0,80),stock:data.stock??null},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
   try {
     if (categoryId) {
       const cat = await prisma.category.findUnique({ where: { id: categoryId }, select: { id: true } });
@@ -1494,8 +1494,8 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
           create: [
             {
               customerType: 'retail',
-              price: Number(data.retailPrice),
-              compareAt: data.compareAt != null ? Number(data.compareAt) : null,
+              price: Number.isFinite(Number(data.retailPrice)) ? Number(data.retailPrice) : 0,
+              compareAt: data.compareAt != null && Number.isFinite(Number(data.compareAt)) ? Number(data.compareAt) : null,
               tier1MinQty: null,
               tier1Discount: null,
               tier2MinQty: null,
@@ -1529,16 +1529,33 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         await prisma.$executeRaw`UPDATE products SET category_id = ${categoryId} WHERE id = ${newId}`;
       } catch { /* column may be absent or already synced */ }
     }
-    // #region agent log
-    fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'product-create',hypothesisId:'H-cat',location:'admin/index.ts:POST /products:ok',message:'product create success',data:{productId:product.id,pcmCount:Array.isArray((product as any).productCategories)?(product as any).productCategories.length:0},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
+    try {
+      const { mirrorProductCatalogStock } = await import('../../services/inventoryStockSync');
+      await mirrorProductCatalogStock(product.id, {
+        actorId: String(req.admin?.adminId || ''),
+        note: 'Product created',
+      });
+    } catch { /* non-fatal */ }
+    void invalidateStorefrontCatalogCache();
+    try {
+      const status = String((product as { status?: string }).status || req.body?.status || '').toLowerCase();
+      if (status === 'active') {
+        const { onActiveProductPublished } = await import('../../services/catalogNewsletter');
+        void onActiveProductPublished({
+          id: product.id,
+          titleEn: (product as { titleEn?: string }).titleEn || '',
+          status: status || 'active',
+        });
+      }
+    } catch { /* non-fatal catalog newsletter */ }
+    try {
+      const { enqueueCatalogSync } = await import('../../services/adsCatalogSyncService');
+      enqueueCatalogSync(product.id, 'product_create');
+    } catch { /* non-fatal ads sync */ }
     res.status(201).json({ product });
   } catch (err: any) {
     const code = err?.code || '';
     const msg = String(err?.message || 'Product create failed');
-    // #region agent log
-    fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'product-create',hypothesisId:'H-cat',location:'admin/index.ts:POST /products:err',message:'product create failed',data:{code,msg:msg.slice(0,300),categoryId,meta:err?.meta||null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     console.error('[admin POST /products]', code, msg);
     if (code === 'P2011' || /category_id/i.test(msg)) {
       res.status(400).json({
@@ -1553,12 +1570,18 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
 
 router.delete('/products/:id', requireAdmin, requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
   const id = routeParam(req.params.id);
-  const updated = await prisma.product.updateMany({ where: { id }, data: { status: 'archived' } });
-  if (!updated.count) {
-    res.status(404).json({ error: 'Product not found' });
-    return;
+  try {
+    const result = await removeCatalogProduct(id);
+    void invalidateStorefrontCatalogCache();
+    res.json({
+      ok: true,
+      ...result,
+      message: result.mode === 'deleted' ? 'Product deleted' : 'Product removed from catalog',
+    });
+  } catch (err: any) {
+    const statusCode = err?.statusCode === 404 ? 404 : 500;
+    res.status(statusCode).json({ error: err?.message || 'Failed to delete product', code: err?.code });
   }
-  res.json({ message: 'Product archived' });
 });
 
 router.post('/products/:id/duplicate', requireAdmin, requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
@@ -1702,6 +1725,14 @@ router.post('/products/:id/duplicate', requireAdmin, requireRole('super_admin', 
     where: { id: newId },
     include: { pricing: true, productAssets: { orderBy: { sortOrder: 'asc' } } },
   });
+  try {
+    const { mirrorProductCatalogStock } = await import('../../services/inventoryStockSync');
+    await mirrorProductCatalogStock(newId, {
+      actorId: String(req.admin?.adminId || ''),
+      note: 'Product duplicated',
+    });
+  } catch { /* non-fatal */ }
+  void invalidateStorefrontCatalogCache();
   res.status(201).json({ product });
 });
 
@@ -1729,7 +1760,7 @@ router.post('/categories', requireAdmin, requireRole('super_admin', 'admin'), as
       slug: generateSlug(nameEn),
     },
   });
-  void invalidateCache('bff:categories');
+  void invalidateStorefrontCatalogCache();
   res.status(201).json({ category: cat });
 });
 
@@ -1865,6 +1896,7 @@ router.patch('/products/:id/move', requireAdmin, async (req: Request, res: Respo
   if (!product) { res.status(404).json({ error: 'Product not found' }); return; }
   await prisma.productCategoryMap.deleteMany({ where: { productId } });
   await prisma.productCategoryMap.create({ data: { productId, categoryId } });
+  void invalidateStorefrontCatalogCache();
   res.json({ message: 'Product moved', productId, categoryId });
 });
 
@@ -1878,6 +1910,7 @@ router.patch('/categories/:id/move', requireAdmin, async (req: Request, res: Res
     where: { id },
     data: { parentId: newParentId || null },
   });
+  void invalidateStorefrontCatalogCache();
   res.json({ category: updated });
 });
 
@@ -2023,16 +2056,32 @@ router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Re
 
 async function handleOrderStatusUpdate(req: Request, res: Response) {
   const { status, note } = req.body as { status: string; note?: string };
+  if (!status || !isCustomerOrderStatus(status)) {
+    res.status(400).json({ error: 'Invalid order status', allowed: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'] });
+    return;
+  }
+
+  const existing = await prisma.order.findUnique({ where: { id: routeParam(req.params.id) } });
+  if (!existing) {
+    res.status(404).json({ error: 'Order not found' });
+    return;
+  }
+
+  // Allowlist only — do not hard-block non-recommended transitions (CRM UI allows free select).
+  const transitionNote = isRecommendedTransition(existing.status, status)
+    ? (note ?? `Status updated to ${status}`)
+    : (note ?? `Status updated to ${status} (non-standard transition from ${existing.status})`);
+
   const order = await prisma.order.update({
     where: { id: routeParam(req.params.id) },
-    data: { status: status as 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned' },
+    data: { status },
   });
   await prisma.orderTimeline.create({
-    data: { orderId: order.id, status, note: note ?? `Status updated to ${status}`, actorType: 'admin', actorId: String(req.admin!.adminId) },
+    data: { orderId: order.id, status, note: transitionNote, actorType: 'admin', actorId: String(req.admin!.adminId) },
   });
 
   await prisma.auditLog.create({
-    data: { adminId: req.admin!.adminId, action: 'UPDATE_ORDER_STATUS', targetType: 'order', targetId: order.id, details: { status, note } },
+    data: { adminId: req.admin!.adminId, action: 'UPDATE_ORDER_STATUS', targetType: 'order', targetId: order.id, details: { status, note: transitionNote, from: existing.status } },
   });
 
   try { emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status }); } catch { /* non-fatal */ }
@@ -2258,11 +2307,53 @@ router.get('/customers/:id/orders', requireAdmin, async (req: Request, res: Resp
 
 router.get('/customers', requireAdmin, async (req: Request, res: Response) => {
   const page = parseInt(String(req.query.page || '1'));
+  const userType = String(req.query.userType || '').trim();
+  const where = userType && ['retail', 'wholesale', 'guest'].includes(userType)
+    ? { userType: userType as 'retail' | 'wholesale' | 'guest' }
+    : {};
   const [users, total] = await Promise.all([
-    prisma.user.findMany({ orderBy: { createdAt: 'desc' }, skip: (page - 1) * 20, take: 20 }),
-    prisma.user.count(),
+    prisma.user.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * 20,
+      take: 20,
+    }),
+    prisma.user.count({ where }),
   ]);
   res.json({ users, total, page });
+});
+
+router.post('/customers/:id/send-guest-promo', requireAdmin, async (req: Request, res: Response) => {
+  const id = routeParam(req.params.id);
+  const template = String(req.body?.template || 'benefits') as 'benefits' | 'promo' | 'register_reminder';
+  if (!['benefits', 'promo', 'register_reminder'].includes(template)) {
+    res.status(400).json({ error: 'template must be benefits, promo, or register_reminder' });
+    return;
+  }
+  const user = await prisma.user.findUnique({ where: { id } });
+  if (!user) {
+    res.status(404).json({ error: 'Customer not found' });
+    return;
+  }
+  if (user.userType !== 'guest') {
+    res.status(400).json({ error: 'Promo emails are only for guest customers' });
+    return;
+  }
+  if (!user.email) {
+    res.status(400).json({ error: 'Guest has no email address' });
+    return;
+  }
+  try {
+    const { sendGuestPromoEmail } = await import('../../services/guestCustomerService');
+    const ok = await sendGuestPromoEmail(user, template);
+    if (!ok) {
+      res.status(502).json({ error: 'Failed to send email' });
+      return;
+    }
+    res.json({ ok: true, template });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to send guest promo' });
+  }
 });
 
 // ─── Reviews moderation ──────────────────────────────────────────────────────
@@ -2535,7 +2626,7 @@ router.patch('/qa/:id', requireAdmin, async (req: Request, res: Response) => {
     .filter((u) => typeof u === 'string' && /^https?:\/\//.test(u))
     .slice(0, 5);
   const status = approved ? 'approved' : 'rejected';
-  const answeredBy = approved ? 'OceanBazar Customer Support' : null;
+  const answeredBy = approved ? 'BloomingBuy Customer Support' : null;
   const answerText = answer != null ? String(answer).trim() || null : null;
   await prisma.$executeRawUnsafe(
     `UPDATE product_qa
@@ -2854,14 +2945,21 @@ router.post('/media/upload-multiple', requireAdmin, memUpload.array('files', 20)
 });
 
 router.delete('/media/delete', requireAdmin, async (req: Request, res: Response) => {
-  const publicId = (req.query.publicId as string) || '';
+  const rawId = String((req.query.publicId as string) || (req.body as { publicId?: string })?.publicId || '');
+  const rawUrl = String((req.query.url as string) || (req.body as { url?: string })?.url || '');
+  const publicId = rawId || cloudinaryPublicIdFromUrl(rawUrl);
   if (!publicId) { res.status(400).json({ error: 'publicId required' }); return; }
-  const result = await deleteImage(publicId);
-  res.json(result);
+  const resourceType = String(req.query.resourceType || 'image') === 'video' ? 'video' : 'image';
+  try {
+    const result = await deleteImage(publicId, resourceType);
+    res.json({ ok: true, publicId, result });
+  } catch (err: unknown) {
+    res.status(500).json({ error: (err as Error).message || 'Delete failed' });
+  }
 });
 
 router.get('/media/list', requireAdmin, async (req: Request, res: Response) => {
-  const folder = (req.query.folder as string) || 'oceanbazar';
+  const folder = (req.query.folder as string) || 'bloomingbuy';
   try {
     const result = await cloudinary.api.resources({ type: 'upload', prefix: folder, max_results: 200 });
     res.json({ resources: result.resources });

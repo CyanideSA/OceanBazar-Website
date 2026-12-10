@@ -1,0 +1,52 @@
+name: Lighthouse smoke (mobile)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
+  push:
+    paths:
+      - 'frontend/app/**'
+      - 'frontend/components/**'
+      - '.github/workflows/lighthouse-ci.yml'
+      - 'scripts/ops/lighthouse-smoke.md'
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        url:
+          - https://bloomingbuy.shop/en
+          - https://bloomingbuy.shop/lite/en
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Chrome
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium || true
+      - name: Run Lighthouse (mobile)
+        env:
+          CHROME_PATH: /usr/bin/chromium-browser
+        run: |
+          npx --yes lighthouse "${{ matrix.url }}" \
+            --only-categories=performance,seo,accessibility \
+            --form-factor=mobile \
+            --chrome-flags="--headless --no-sandbox --disable-gpu" \
+            --quiet \
+            --output=json \
+            --output-path="./lh-$(echo '${{ matrix.url }}' | sed 's|https://||;s|/|-|g').json" \
+            || true
+          ls -la lh-*.json || true
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-${{ strategy.job-index }}
+          path: lh-*.json
+          if-no-files-found: ignore

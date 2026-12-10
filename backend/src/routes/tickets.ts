@@ -5,6 +5,7 @@ import { routeParam } from '../utils/params';
 import { requireAuth } from '../middleware/auth';
 import { generateEntityId } from '../utils/hexId';
 import { emitToRoom, emitToUser } from '../lib/adminEvents';
+import { decorateTicket, decorateTickets, userAvatarMap } from '../lib/profileAvatars';
 
 const router = Router();
 
@@ -54,7 +55,7 @@ router.get('/', async (req: Request, res: Response) => {
     orderBy: { updatedAt: 'desc' },
     include: { messages: { orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, senderType: true, senderId: true, message: true, seenAt: true, createdAt: true, attachments: true, ticketId: true } } },
   });
-  res.json({ tickets });
+  res.json({ tickets: await decorateTickets(tickets) });
 });
 
 // GET /api/tickets/:id  — full message history
@@ -65,10 +66,11 @@ router.get('/:id', async (req: Request, res: Response) => {
       messages: { orderBy: { createdAt: 'asc' } },
       order: { select: { orderNumber: true, status: true } },
       product: { select: { id: true, titleEn: true } },
+      user: { select: { id: true, name: true, profileImage: true } },
     },
   });
   if (!ticket) { res.status(404).json({ error: 'Ticket not found' }); return; }
-  res.json({ ticket });
+  res.json({ ticket: await decorateTicket(ticket) });
 });
 
 // POST /api/tickets/:id/messages
@@ -93,10 +95,13 @@ router.post('/:id/messages', async (req: Request, res: Response) => {
 
   await prisma.ticket.update({ where: { id: ticket.id }, data: { updatedAt: new Date() } });
 
-  emitToUser(ticket.userId, 'ticket:message', { ticketId: ticket.id, message: msg });
-  emitToRoom('admin:chat', 'ticket:message', { ticketId: ticket.id, message: msg });
+  const avatars = await userAvatarMap([ticket.userId]);
+  const payload = { ...msg, senderAvatar: avatars[ticket.userId] || null, senderName: 'You' };
 
-  res.status(201).json({ message: msg });
+  emitToUser(ticket.userId, 'ticket:message', { ticketId: ticket.id, message: payload });
+  emitToRoom('admin:chat', 'ticket:message', { ticketId: ticket.id, message: payload });
+
+  res.status(201).json({ message: payload });
 });
 
 // POST /api/tickets/:id/seen — mark admin messages as seen

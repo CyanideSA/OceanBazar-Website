@@ -24,7 +24,9 @@ const NAV_GROUPS = [
   { title: "Catalog", items: [
     { key: "products", label: "Products", icon: FiBox, badgeKey: "products" },
     { key: "catalog", label: "Explorer", icon: FiFolder },
+    { key: "tags", label: "Tags", icon: FiTag },
     { key: "inventory", label: "Inventory", icon: FiPackage },
+    { key: "warehouses", label: "Warehouses", icon: FiHome },
     { key: "searchAnalytics", label: "Search Analytics", icon: FiSearch },
   ]},
   { title: "Commerce", items: [
@@ -32,6 +34,7 @@ const NAV_GROUPS = [
     { key: "delivery", label: "Delivery", icon: FiTruck },
     { key: "returns", label: "Returns", icon: FiCornerUpLeft },
     { key: "payments", label: "Payments", icon: FiCreditCard },
+    { key: "financeVat", label: "Finance & VAT", icon: FiBarChart2 },
     { key: "coupons", label: "Coupons", icon: FiTag },
     { key: "obPoints", label: "OB Points", icon: FiStar },
     { key: "flashSales", label: "Flash Sales", icon: FiActivity },
@@ -39,6 +42,7 @@ const NAV_GROUPS = [
   { title: "Customers", items: [
     { key: "customers", label: "Customers", icon: FiUsers },
     { key: "reviews", label: "Reviews", icon: FiStar },
+    { key: "qa", label: "Product Q&A", icon: FiHelpCircle },
     { key: "disputes", label: "Disputes", icon: FiAlertCircle },
   ]},
   { title: "Communications", items: [
@@ -56,6 +60,7 @@ const NAV_GROUPS = [
     { key: "crmIntelligence", label: "CRM Intelligence", icon: FiCpu },
     { key: "analyticsAi", label: "AI Analytics", icon: FiTrendingUp },
     { key: "aiMarketing", label: "AI Marketing", icon: FiZap },
+    { key: "advertising", label: "Advertising", icon: FiTarget },
     { key: "seo", label: "SEO Center", icon: FiTarget },
   ]},
   { title: "Business", items: [

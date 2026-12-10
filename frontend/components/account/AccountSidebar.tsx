@@ -17,10 +17,8 @@ import {
   Star,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useAuthStore } from '@/stores/authStore';
 import { useNotificationsStore } from '@/stores/notificationsStore';
-import { authApi } from '@/lib/api';
-import { firebaseSignOut } from '@/lib/firebase';
+import { performSharedLogout } from '@/lib/sharedSession';
 import { useShopRouter } from '@/lib/shopNavigation';
 
 type NavKey =
@@ -59,14 +57,11 @@ export default function AccountSidebar() {
   const locale = useLocale();
   const pathname = usePathname();
   const router = useShopRouter();
-  const { logout } = useAuthStore();
   const unreadCount = useNotificationsStore((s) => s.items.filter((n) => !n.read).length);
   const base = `/${locale}/account`;
 
   const handleLogout = async () => {
-    await authApi.logout().catch(() => {});
-    await firebaseSignOut().catch(() => {});
-    logout();
+    await performSharedLogout();
     router.push(`/${locale}`);
   };
 

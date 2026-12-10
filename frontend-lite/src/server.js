@@ -12,6 +12,11 @@ const { mountCart } = require('./routes/cart');
 const { mountCheckout } = require('./routes/checkout');
 const { mountAuth } = require('./routes/auth');
 const { mountAccount } = require('./routes/account');
+const { mountGuestOrders } = require('./routes/guestOrders');
+const { mountPathao } = require('./routes/pathao');
+const { mountTracking } = require('./routes/tracking');
+const { mountServices } = require('./routes/services');
+const { mountInfo } = require('./routes/info');
 const { BASE_PATH, bp } = require('./config');
 
 const PORT = Number(process.env.PORT || 3001);
@@ -57,6 +62,11 @@ const shop = localeRouter((router) => {
   mountCatalog(router);
   mountCart(router);
   mountCheckout(router);
+  mountGuestOrders(router);
+  mountPathao(router);
+  mountTracking(router);
+  mountServices(router);
+  mountInfo(router);
   mountAuth(router);
   mountAccount(router);
 });

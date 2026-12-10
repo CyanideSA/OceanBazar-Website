@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { Playfair_Display, Poppins, Hind_Siliguri } from 'next/font/google';
 import MetaPixel from '@/components/analytics/MetaPixel';
+import GoogleAnalytics from '@/components/analytics/GoogleAnalytics';
+import { GtmHeadScript, GtmNoscript } from '@/components/analytics/GtmSnippet';
+import AdsSession from '@/components/analytics/AdsSession';
 import './globals.css';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
@@ -164,13 +167,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="bn" suppressHydrationWarning className={`${poppins.variable} ${playfair.variable} ${hindSiliguri.variable}`}>
       <head>
+        <GtmHeadScript />
         <script dangerouslySetInnerHTML={{ __html: LITE_DEVICE_HINT }} />
         {/* #region agent log */}
         <script dangerouslySetInnerHTML={{ __html: EARLY_ERROR_CAPTURE }} />
         {/* #endregion */}
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased" suppressHydrationWarning>
+        <GtmNoscript />
         {children}
+        <AdsSession />
+        <GoogleAnalytics />
         <MetaPixel />
       </body>
     </html>

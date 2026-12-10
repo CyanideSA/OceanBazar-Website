@@ -11,7 +11,8 @@ export type AnalyticsEventType =
   | 'ob_points_earned'
   | 'ob_points_redeemed'
   | 'user_registered'
-  | 'page_view';
+  | 'page_view'
+  | 'refund';
 
 export async function trackEvent(
   eventType: AnalyticsEventType,

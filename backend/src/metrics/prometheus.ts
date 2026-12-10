@@ -31,6 +31,20 @@ export const contractValidationFailures = new client.Counter({
   registers: [register],
 });
 
+export const paymentGatewayFailTotal = new client.Counter({
+  name: 'bff_payment_gateway_fail_total',
+  help: 'Payment gateway validate/query failures (reconcile + callbacks)',
+  labelNames: ['gateway', 'reason'],
+  registers: [register],
+});
+
+export const paymentReconcileTotal = new client.Counter({
+  name: 'bff_payment_reconcile_total',
+  help: 'Payment reconcile job outcomes',
+  labelNames: ['result'],
+  registers: [register],
+});
+
 export const metricsRouter = Router();
 
 metricsRouter.get('/', async (_req: Request, res: Response) => {

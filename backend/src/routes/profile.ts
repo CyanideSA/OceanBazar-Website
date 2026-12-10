@@ -3,8 +3,63 @@ import { prisma } from '../lib/prisma';
 
 import { requireAuth } from '../middleware/auth';
 import { routeParam } from '../utils/params';
+import * as pathaoService from '../services/pathaoService';
 
 const router = Router();
+
+function pickGeoId(row: Record<string, unknown>, keys: string[]): number {
+  for (const k of keys) {
+    const n = Number(row[k]);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return 0;
+}
+
+function pickGeoName(row: Record<string, unknown>, keys: string[]): string {
+  for (const k of keys) {
+    const v = String(row[k] ?? '').trim();
+    if (v) return v;
+  }
+  return '';
+}
+
+async function resolvePathaoAddress(body: Record<string, unknown>) {
+  const cityId = Number(body.pathaoCityId) || 0;
+  const zoneId = Number(body.pathaoZoneId) || 0;
+  const areaId = Number(body.pathaoAreaId) || 0;
+  if (!cityId || !zoneId) {
+    throw Object.assign(new Error('Select a Pathao city and zone so delivery can be quoted'), { status: 400 });
+  }
+  const [cities, zones, areas] = await Promise.all([
+    pathaoService.getCities(),
+    pathaoService.getZones(cityId),
+    areaId ? pathaoService.getAreas(zoneId) : Promise.resolve([]),
+  ]);
+  const cityRows = Array.isArray(cities) ? cities : [];
+  const zoneRows = Array.isArray(zones) ? zones : [];
+  const areaRows = Array.isArray(areas) ? areas : [];
+  const city = cityRows.find((row) => pickGeoId(row as Record<string, unknown>, ['city_id', 'cityId', 'id']) === cityId) as Record<string, unknown> | undefined;
+  const zone = zoneRows.find((row) => pickGeoId(row as Record<string, unknown>, ['zone_id', 'zoneId', 'id']) === zoneId) as Record<string, unknown> | undefined;
+  if (!city || !zone) {
+    throw Object.assign(new Error('Pathao city/zone could not be verified'), { status: 400 });
+  }
+  const area = areaId
+    ? (areaRows.find((row) => pickGeoId(row as Record<string, unknown>, ['area_id', 'areaId', 'id']) === areaId) as Record<string, unknown> | undefined)
+    : undefined;
+  const cityName = pickGeoName(city, ['city_name', 'cityName', 'name']);
+  const zoneName = pickGeoName(zone, ['zone_name', 'zoneName', 'name']);
+  const areaName = area ? pickGeoName(area, ['area_name', 'areaName', 'name']) : '';
+  return {
+    city: cityName,
+    district: zoneName,
+    pathaoCityId: cityId,
+    pathaoZoneId: zoneId,
+    pathaoAreaId: areaId || null,
+    pathaoCityName: cityName,
+    pathaoZoneName: zoneName,
+    pathaoAreaName: areaName || null,
+  };
+}
 
 router.use(requireAuth);
 
@@ -15,6 +70,14 @@ router.get('/', async (req: Request, res: Response) => {
     include: { savedAddresses: true },
   });
   if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+  try {
+    const { enrollAccountForCatalogNewsletter } = await import('../services/catalogNewsletter');
+    void enrollAccountForCatalogNewsletter({
+      email: user.email,
+      userId: user.id,
+      name: user.name,
+    });
+  } catch { /* non-fatal */ }
   res.json({ user });
 });
 
@@ -72,19 +135,23 @@ router.get('/addresses', async (req: Request, res: Response) => {
 
 // POST /api/profile/addresses
 router.post('/addresses', async (req: Request, res: Response) => {
-  const { label, line1, line2, city, district, area, postalCode, isDefault = false } = req.body as {
+  const { label, line1, line2, postalCode, isDefault = false } = req.body as {
     label?: string;
     line1?: string;
     line2?: string;
-    city?: string;
-    district?: string;
-    area?: string;
     postalCode?: string;
     isDefault?: boolean;
   };
-  const resolvedDistrict = String(district ?? area ?? '').trim();
-  if (!String(label ?? '').trim() || !String(line1 ?? '').trim() || !String(city ?? '').trim() || !resolvedDistrict) {
-    res.status(400).json({ error: 'label, line1, city, and district (or area) are required' });
+  if (!String(label ?? '').trim() || !String(line1 ?? '').trim()) {
+    res.status(400).json({ error: 'label and street address are required' });
+    return;
+  }
+
+  let geo;
+  try {
+    geo = await resolvePathaoAddress(req.body as Record<string, unknown>);
+  } catch (err: any) {
+    res.status(err?.status || 502).json({ error: err?.message || 'Could not verify courier address' });
     return;
   }
 
@@ -101,10 +168,16 @@ router.post('/addresses', async (req: Request, res: Response) => {
       label: String(label).trim(),
       line1: String(line1).trim(),
       line2,
-      city: String(city).trim(),
-      district: resolvedDistrict,
+      city: geo.city,
+      district: geo.district,
       postalCode,
       isDefault,
+      pathaoCityId: geo.pathaoCityId,
+      pathaoZoneId: geo.pathaoZoneId,
+      pathaoAreaId: geo.pathaoAreaId,
+      pathaoCityName: geo.pathaoCityName,
+      pathaoZoneName: geo.pathaoZoneName,
+      pathaoAreaName: geo.pathaoAreaName,
     },
   });
   res.status(201).json({ address });
@@ -113,19 +186,15 @@ router.post('/addresses', async (req: Request, res: Response) => {
 // PUT /api/profile/addresses/:id
 router.put('/addresses/:id', async (req: Request, res: Response) => {
   const id = parseInt(routeParam(req.params.id), 10);
-  const { label, line1, line2, city, district, area, postalCode, isDefault = false } = req.body as {
+  const { label, line1, line2, postalCode, isDefault = false } = req.body as {
     label?: string;
     line1?: string;
     line2?: string;
-    city?: string;
-    district?: string;
-    area?: string;
     postalCode?: string;
     isDefault?: boolean;
   };
-  const resolvedDistrict = String(district ?? area ?? '').trim();
-  if (!String(label ?? '').trim() || !String(line1 ?? '').trim() || !String(city ?? '').trim() || !resolvedDistrict) {
-    res.status(400).json({ error: 'label, line1, city, and district (or area) are required' });
+  if (!String(label ?? '').trim() || !String(line1 ?? '').trim()) {
+    res.status(400).json({ error: 'label and street address are required' });
     return;
   }
 
@@ -134,6 +203,14 @@ router.put('/addresses/:id', async (req: Request, res: Response) => {
   });
   if (!existing) {
     res.status(404).json({ error: 'Address not found' });
+    return;
+  }
+
+  let geo;
+  try {
+    geo = await resolvePathaoAddress(req.body as Record<string, unknown>);
+  } catch (err: any) {
+    res.status(err?.status || 502).json({ error: err?.message || 'Could not verify courier address' });
     return;
   }
 
@@ -150,10 +227,16 @@ router.put('/addresses/:id', async (req: Request, res: Response) => {
       label: String(label).trim(),
       line1: String(line1).trim(),
       line2,
-      city: String(city).trim(),
-      district: resolvedDistrict,
+      city: geo.city,
+      district: geo.district,
       postalCode,
       isDefault,
+      pathaoCityId: geo.pathaoCityId,
+      pathaoZoneId: geo.pathaoZoneId,
+      pathaoAreaId: geo.pathaoAreaId,
+      pathaoCityName: geo.pathaoCityName,
+      pathaoZoneName: geo.pathaoZoneName,
+      pathaoAreaName: geo.pathaoAreaName,
     },
   });
   res.json({ address });
@@ -215,7 +298,7 @@ router.get('/gdpr-export', async (req: Request, res: Response) => {
   ]);
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="oceanbazar-export-${userId}.json"`);
+  res.setHeader('Content-Disposition', `attachment; filename="bloomingbuy-export-${userId}.json"`);
   res.json({
     exportedAt: new Date().toISOString(),
     profile: user,

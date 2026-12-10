@@ -15,6 +15,7 @@ import { COD_LIMIT, isCodAllowed } from '@/lib/pricing';
 import { getMediaUrl } from '@/lib/mediaUrl';
 import { useCartStore } from '@/stores/cartStore';
 import { useShopRouter } from '@/lib/shopNavigation';
+import { rememberGuestOrderAccess } from '@/lib/guestOrder';
 import { cartItemsToGa4, trackGa4BeginCheckout, trackGa4Purchase } from '@/lib/ga4';
 import { cartItemsToMeta, getMetaBrowserCookies, trackMetaInitiateCheckout, trackMetaPurchase } from '@/lib/metaPixel';
 import type { CartSummary } from '@/types';
@@ -57,6 +58,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const [courierQuoteLoading, setCourierQuoteLoading] = useState(false);
   const [sslGatewayUrl, setSslGatewayUrl] = useState<string | null>(null);
   const [sslOrderId, setSslOrderId] = useState<string | null>(null);
+  const [sslGuestToken, setSslGuestToken] = useState<string | null>(null);
 
   const totalsPreview = useMemo(() => {
     const base = previewOrderTotals(cart.subtotal, null, 0, {
@@ -176,15 +178,21 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
         requiresPayment: boolean;
         redirectUrl?: string;
         guestEmail?: string;
+        guestAccessToken?: string;
       };
     },
     onSuccess: (data) => {
-      const { order, requiresPayment } = data;
+      const { order, requiresPayment, guestAccessToken } = data;
+      if (order?.id && guestAccessToken) {
+        rememberGuestOrderAccess(order.id, guestAccessToken);
+      }
+      const tokenQs = guestAccessToken ? `&token=${encodeURIComponent(guestAccessToken)}` : '';
       const gatewayUrl = normalizeSslGatewayUrl(data);
       if (requiresPayment && paymentMethod === 'sslcommerz') {
         if (gatewayUrl) {
           setSslGatewayUrl(gatewayUrl);
           setSslOrderId(order.id);
+          setSslGuestToken(guestAccessToken || null);
           return;
         }
         setError(t('paymentInitFailed'));
@@ -209,7 +217,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
       });
       clearCart();
       router.push(
-        `/${locale}/payment/complete?status=success&orderId=${order.id}&guest=1`,
+        `/${locale}/payment/complete?status=success&orderId=${order.id}&guest=1${tokenQs}`,
       );
     },
     onError: (e: unknown) => {
@@ -222,6 +230,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const handleSslClose = useCallback(() => {
     setSslGatewayUrl(null);
     setSslOrderId(null);
+    setSslGuestToken(null);
   }, []);
 
   const handleSslComplete = useCallback(
@@ -248,17 +257,19 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
           });
         }
         clearCart();
+        const tokenQs = sslGuestToken ? `&token=${encodeURIComponent(sslGuestToken)}` : '';
         router.push(
           sslOrderId
-            ? `/${locale}/payment/complete?status=success&orderId=${sslOrderId}&guest=1`
+            ? `/${locale}/payment/complete?status=success&orderId=${sslOrderId}&guest=1${tokenQs}`
             : `/${locale}/payment/complete?status=success&guest=1`,
         );
       } else {
         setError(t('paymentReturnedFailed'));
       }
       setSslOrderId(null);
+      setSslGuestToken(null);
     },
-    [cart.items, clearCart, locale, orderTotal, router, sslOrderId, t],
+    [cart.items, clearCart, locale, orderTotal, router, sslGuestToken, sslOrderId, t],
   );
 
   const policyLinkClass = 'font-medium text-foreground hover:text-primary hover:underline';

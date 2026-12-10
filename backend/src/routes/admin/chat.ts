@@ -7,16 +7,18 @@ import { prisma } from '../../lib/prisma';
 import { requireAdmin } from '../../middleware/auth';
 import { routeParam } from '../../utils/params';
 import { emitToRoom, emitToUser, emitBroadcast } from '../../lib/adminEvents';
+import { decorateChatSession, decorateChatSessions } from '../../lib/profileAvatars';
 
 const router = Router();
 const prismaAny = prisma as any;
 
-function agentMsg(text: string, agentId: number, agentName: string) {
+function agentMsg(text: string, agentId: number, agentName: string, senderAvatar?: string | null) {
   return {
     id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     sender: 'agent' as const,
     senderId: String(agentId),
     senderName: agentName,
+    senderAvatar: senderAvatar || null,
     message: text,
     timestamp: new Date().toISOString(),
     status: 'sent' as const,
@@ -52,7 +54,7 @@ router.get('/sessions', requireAdmin, async (req: Request, res: Response) => {
     }),
     prismaAny.chat_sessions.count({ where }),
   ]);
-  res.json({ sessions, total, page, limit });
+  res.json({ sessions: await decorateChatSessions(sessions), total, page, limit });
 });
 
 // ── GET /api/admin/chat/sessions/all ────────────────────────────────────────
@@ -67,14 +69,14 @@ router.get('/sessions/all', requireAdmin, async (req: Request, res: Response) =>
     prismaAny.chat_sessions.findMany({ where, orderBy: { last_message_at: 'desc' }, skip: (page - 1) * limit, take: limit }),
     prismaAny.chat_sessions.count({ where }),
   ]);
-  res.json({ sessions, total, page, limit });
+  res.json({ sessions: await decorateChatSessions(sessions), total, page, limit });
 });
 
 // ── GET /api/admin/chat/sessions/:id ────────────────────────────────────────
 router.get('/sessions/:id', requireAdmin, async (req: Request, res: Response) => {
   const session = await prismaAny.chat_sessions.findUnique({ where: { id: routeParam(req.params.id) } });
   if (!session) { res.status(404).json({ error: 'Chat session not found' }); return; }
-  res.json({ session });
+  res.json({ session: await decorateChatSession(session) });
 });
 
 // ── POST /api/admin/chat/sessions/:id/claim ──────────────────────────────────
@@ -91,9 +93,10 @@ router.post('/sessions/:id/claim', requireAdmin, async (req: Request, res: Respo
 
   const admin = await prisma.adminUser.findUnique({ where: { id: agentId } });
   const agentName = admin?.name || `Agent #${agentId}`;
-  const greeting = admin?.chatGreeting || `Hello! I'm ${agentName} from OceanBazar support. How can I help you today? 😊`;
+  const agentAvatar = admin?.profileImage || null;
+  const greeting = admin?.chatGreeting || `Hello! I'm ${agentName} from Blooming Buy support. How can I help you today? 😊`;
 
-  const greetingMsg = { id: `a-${Date.now()}`, sender: 'agent', senderId: String(agentId), senderName: agentName, message: greeting, timestamp: new Date().toISOString(), status: 'sent', readAt: null };
+  const greetingMsg = { id: `a-${Date.now()}`, sender: 'agent', senderId: String(agentId), senderName: agentName, senderAvatar: agentAvatar, message: greeting, timestamp: new Date().toISOString(), status: 'sent', readAt: null };
   const systemMsg = { id: `sys-${Date.now()}`, sender: 'system', message: `${agentName} has joined the conversation.`, timestamp: new Date().toISOString(), status: 'sent' };
 
   const existing = Array.isArray(session.messages) ? session.messages : [];
@@ -101,10 +104,11 @@ router.post('/sessions/:id/claim', requireAdmin, async (req: Request, res: Respo
     where: { id: sessionId },
     data: { status: 'active', agent_id: String(agentId), agent_name: agentName, agent_claimed_at: new Date(), agent_engaged: true, messages: [...existing, systemMsg, greetingMsg], last_message_at: new Date() },
   });
+  const decorated = await decorateChatSession(updated);
 
-  emitToUser(session.user_id, 'chat:agent_joined', { sessionId, agentName, message: greetingMsg, systemMessage: systemMsg });
-  emitToRoom('admin:chat', 'chat:agent_claimed', { sessionId, agentId: String(agentId), agentName, session: updated });
-  res.json({ session: updated, claimed: true });
+  emitToUser(session.user_id, 'chat:agent_joined', { sessionId, agentName, agentAvatar, message: greetingMsg, systemMessage: systemMsg });
+  emitToRoom('admin:chat', 'chat:agent_claimed', { sessionId, agentId: String(agentId), agentName, agentAvatar, session: decorated });
+  res.json({ session: decorated, claimed: true });
 });
 
 // POST /api/admin/chat/sessions/:id/messages
@@ -117,11 +121,8 @@ router.post('/sessions/:id/messages', requireAdmin, async (req: Request, res: Re
   if (String(session.agent_id) !== String(agentId)) { res.status(403).json({ error: 'Not the assigned agent' }); return; }
   const admin = await prisma.adminUser.findUnique({ where: { id: agentId } });
   const agentName = admin?.name || `Agent #${agentId}`;
-  const newMsg = agentMsg(req.body.message, agentId, agentName);
+  const newMsg = agentMsg(req.body.message, agentId, agentName, admin?.profileImage);
   await pushMessages(sessionId, [newMsg]);
-  // #region agent log
-  fetch('http://127.0.0.1:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'duplicate-pre-fix',hypothesisId:'DUP-C',location:'backend/src/routes/admin/chat.ts:send',message:'Admin message persisted and emitted',data:{messageId:newMsg.id,sessionId},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
   emitToUser(session.user_id, 'chat:message', { sessionId, message: newMsg });
   emitToRoom('admin:chat', 'chat:message', { sessionId, message: newMsg });
   res.status(201).json({ message: newMsg });
@@ -133,7 +134,7 @@ router.post('/sessions/:id/finish', requireAdmin, async (req: Request, res: Resp
   const agentId = req.admin!.adminId;
   const session = await prismaAny.chat_sessions.findUnique({ where: { id: sessionId } });
   if (!session) { res.status(404).json({ error: 'Session not found' }); return; }
-  const sysMsg = { id: `sys-${Date.now()}`, sender: 'system', message: 'This conversation has been resolved. Thank you for contacting OceanBazar! 😊', timestamp: new Date().toISOString(), status: 'sent' };
+  const sysMsg = { id: `sys-${Date.now()}`, sender: 'system', message: 'This conversation has been resolved. Thank you for contacting Blooming Buy! 😊', timestamp: new Date().toISOString(), status: 'sent' };
   const existing = Array.isArray(session.messages) ? session.messages : [];
   const updated = await prismaAny.chat_sessions.update({
     where: { id: sessionId },
@@ -186,6 +187,28 @@ router.post('/sessions/:id/read', requireAdmin, async (req: Request, res: Respon
 router.get('/greeting', requireAdmin, async (req: Request, res: Response) => {
   const admin = await prisma.adminUser.findUnique({ where: { id: req.admin!.adminId } });
   res.json({ greeting: admin?.chatGreeting || null });
+});
+
+// GET /api/admin/chat/quick-replies
+router.get('/quick-replies', requireAdmin, async (_req: Request, res: Response) => {
+  const settings = await prisma.site_settings.findFirst({ where: { id: 'default' } });
+  const pc = settings?.page_content && typeof settings.page_content === 'object' ? settings.page_content as Record<string, unknown> : {};
+  const replies = Array.isArray(pc.adminChatQuickReplies) ? pc.adminChatQuickReplies : [];
+  res.json({ replies });
+});
+
+// PUT /api/admin/chat/quick-replies
+router.put('/quick-replies', requireAdmin, async (req: Request, res: Response) => {
+  const incoming = Array.isArray(req.body?.replies) ? req.body.replies.slice(0, 200) : [];
+  const settings = await prisma.site_settings.findFirst({ where: { id: 'default' } });
+  const pc = settings?.page_content && typeof settings.page_content === 'object' ? { ...(settings.page_content as Record<string, unknown>) } : {};
+  const page_content = { ...pc, adminChatQuickReplies: incoming };
+  await prisma.site_settings.upsert({
+    where: { id: 'default' },
+    create: { id: 'default', page_content, updated_at: new Date() },
+    update: { page_content, updated_at: new Date() },
+  });
+  res.json({ replies: incoming });
 });
 
 // PUT /api/admin/chat/greeting

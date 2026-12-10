@@ -8,6 +8,66 @@ let schemaReady = false;
 export const MAX_FLASH_UNITS = 15;
 export const MAX_PER_CUSTOMER_QTY = 15;
 
+export type FlashValidateResult = {
+  valid: boolean;
+  flashPrice: number | null;
+  reason?: string;
+  available?: number;
+  perCustomerLimit?: number;
+  saleId?: string;
+};
+
+/** Cart/order authority: if the SKU is in a running flash sale, enforce remaining units. */
+export async function validateFlashQuantity(
+  productId: string,
+  quantity = 1,
+): Promise<FlashValidateResult> {
+  if (!productId) return { valid: true, flashPrice: null };
+  try {
+    await ensureFlashSaleSchema();
+    const now = new Date();
+    const items = await prisma.$queryRaw<Array<{
+      id: string;
+      flash_sale_id: string;
+      flash_price: number;
+      max_units: number;
+      reserved: number;
+      sold: number;
+      per_customer_limit: number | null;
+    }>>`
+      SELECT fsi.id, fsi.flash_sale_id, fsi.flash_price, fsi.max_units, fsi.reserved, fsi.sold,
+             fsi.per_customer_limit
+      FROM flash_sale_items fsi
+      JOIN flash_sales fs ON fs.id = fsi.flash_sale_id
+      WHERE fsi.product_id = ${productId}
+        AND fs.campaign_status = 'running'
+        AND fs.is_active = TRUE
+        AND fs.starts_at <= ${now}
+        AND fs.ends_at >= ${now}
+      LIMIT 1
+    `;
+    if (!items?.length) return { valid: true, flashPrice: null };
+    const item = items[0];
+    const perLimit = Math.min(MAX_PER_CUSTOMER_QTY, Number(item.per_customer_limit) || MAX_PER_CUSTOMER_QTY);
+    if (quantity > perLimit) {
+      return { valid: false, flashPrice: null, reason: `Maximum ${perLimit} per customer`, saleId: item.flash_sale_id };
+    }
+    const available = Math.max(0, Number(item.max_units) - Number(item.reserved) - Number(item.sold));
+    if (available < quantity) {
+      return { valid: false, flashPrice: null, reason: 'Insufficient flash sale stock', available, saleId: item.flash_sale_id };
+    }
+    return {
+      valid: true,
+      flashPrice: Number(item.flash_price),
+      available,
+      perCustomerLimit: perLimit,
+      saleId: item.flash_sale_id,
+    };
+  } catch {
+    return { valid: true, flashPrice: null };
+  }
+}
+
 export type CampaignStatus = 'draft' | 'scheduled' | 'running' | 'completed';
 
 export interface PricingRowSnap {
@@ -277,6 +337,8 @@ export async function revertSalePricing(saleId: string): Promise<void> {
       UPDATE flash_sale_items SET pricing_applied = FALSE WHERE id = ${item.id}
     `;
   }
+  const { enqueueCatalogSync } = await import('../services/adsCatalogSyncService');
+  for (const item of items) enqueueCatalogSync(item.product_id, 'flash_revert');
 }
 
 export async function applySalePricing(saleId: string): Promise<void> {
@@ -306,6 +368,8 @@ export async function applySalePricing(saleId: string): Promise<void> {
       UPDATE flash_sale_items SET pricing_applied = TRUE WHERE id = ${item.id}
     `;
   }
+  const { enqueueCatalogSync } = await import('../services/adsCatalogSyncService');
+  for (const item of items) enqueueCatalogSync(item.product_id, 'flash_apply');
 }
 
 export async function syncCampaignStatuses(): Promise<void> {
@@ -375,7 +439,9 @@ const ITEMS_AGG = `
 `;
 
 export async function fetchActiveSales(now: Date, limit = 3): Promise<any[]> {
-  await syncFlashSalePricingLifecycle();
+  // Read-only. Pricing apply/revert stays on the 60s cron — running it on every
+  // GET /api/flash-sales/active (home + product poll) exhausted Neon and killed the BFF,
+  // which surfaced as nginx 502 on POST /api/cart/add.
   const sales = await prisma.$queryRawUnsafe<any[]>(`
     SELECT
       fs.id, fs.name, fs.discount_type, fs.discount_value,
@@ -608,6 +674,15 @@ export async function insertSaleItems(
         ${JSON.stringify(flashSnap)}::jsonb
       )
     `;
+  }
+  try {
+    const sale = await fetchSaleById(saleId);
+    if (sale && computeCampaignStatus(sale) === 'running') {
+      const { enqueueCatalogSync } = await import('../services/adsCatalogSyncService');
+      for (const item of items) enqueueCatalogSync(item.product_id, 'flash_item_upsert');
+    }
+  } catch {
+    /* catalog sync is best-effort */
   }
 }
 
