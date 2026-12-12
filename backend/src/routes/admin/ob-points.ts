@@ -8,6 +8,11 @@ import { routeParam } from '../../utils/params';
 
 const router = Router();
 
+function finiteAmount(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
 router.put('/adjust', async (req: Request, res: Response) => {
   const { userId, points, note } = req.body as { userId: string; points: number; note: string };
   if (!userId || !points || !note) { res.status(400).json({ error: 'userId, points, note required' }); return; }
@@ -39,13 +44,14 @@ router.get('/', async (req: Request, res: Response) => {
   const withPoints = await Promise.all(
     users.map(async (u) => {
       const balance = await getBalance(u.id);
-      const tier = getTier(Number(u.lifetimeSpend), rules);
+      const lifetimeSpend = finiteAmount(u.lifetimeSpend);
+      const tier = getTier(lifetimeSpend, rules);
       return {
         id: u.id,
         name: u.name,
         email: u.email,
         phone: u.phone,
-        lifetimeSpend: Number(u.lifetimeSpend),
+        lifetimeSpend,
         tier,
         balance,
         redemptionOptions: getRedemptionOptions(tier, balance, rules),
@@ -61,7 +67,7 @@ router.get('/:userId', async (req: Request, res: Response) => {
   if (!user) { res.status(404).json({ error: 'User not found' }); return; }
   const rules = await getActiveObPointsRules();
   const balance = await getBalance(user.id);
-  const tier = getTier(Number(user.lifetimeSpend), rules);
+  const tier = getTier(finiteAmount(user.lifetimeSpend), rules);
   const ledger = await getLedger(user.id);
   res.json({
     user,
