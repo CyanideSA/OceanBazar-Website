@@ -25,7 +25,7 @@ const STATUS_COLORS = {
   returned: "var(--crm-danger)",
 };
 
-const PIE_COLORS = ["#1f6feb", "#238636", "#d29922", "#da3633", "#8957e5"];
+const PIE_COLORS = ["#830283", "#1A7F37", "#E6C27A", "#CF222E", "#4D0078"];
 
 const ACTIVITY_ICONS = {
   order: FiShoppingCart,

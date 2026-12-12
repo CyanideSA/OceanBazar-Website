@@ -160,7 +160,7 @@ export default function OrderSnapshot({
       <div className="crm-card p-4 space-y-1.5 text-sm">
         <div className="flex justify-between text-crm-text-dim"><span>Subtotal</span><span>{money(o.subtotal)}</span></div>
         {Number(o.discount) > 0 && <div className="flex justify-between text-crm-text-dim"><span>Discount</span><span>-{money(o.discount)}</span></div>}
-        {Number(o.obDiscount || o.ob_discount) > 0 && <div className="flex justify-between text-crm-text-dim"><span>OB Points</span><span>-{money(o.obDiscount || o.ob_discount)}</span></div>}
+        {Number(o.obDiscount || o.ob_discount) > 0 && <div className="flex justify-between text-crm-text-dim"><span>Bloom Points (ব্লুম পয়েন্ট)</span><span>-{money(o.obDiscount || o.ob_discount)}</span></div>}
         <div className="flex justify-between text-crm-text-dim"><span>Shipping</span><span>{money(o.shippingFee ?? o.shipping_fee ?? o.shippingCost)}</span></div>
         {(o.deliveryPaymentStatus || o.delivery_payment_status) && String(o.deliveryPaymentStatus || o.delivery_payment_status) !== 'none' ? (
           <div className="flex justify-between text-crm-text-dim">

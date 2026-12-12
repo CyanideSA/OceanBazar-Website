@@ -446,7 +446,7 @@ export default function NotificationsPage({ onInboxChanged }) {
                 <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Click URL</label>
                 <input
                   className="crm-input w-full"
-                  placeholder="/products or https://oceanbazar.com"
+                  placeholder="/products or https://bloomingbuy.shop"
                   value={pushForm.url}
                   onChange={e => setPushForm(f => ({ ...f, url: e.target.value }))}
                 />

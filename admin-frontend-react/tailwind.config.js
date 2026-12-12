@@ -49,7 +49,48 @@ export default {
         'crm-danger-dim': 'var(--crm-danger-dim)',
 
         'crm-purple': c('purple'),
+        'crm-purple-dim': 'var(--crm-purple-dim)',
         'crm-cyan': c('cyan'),
+        'crm-cyan-dim': 'var(--crm-cyan-dim)',
+        'crm-gold': c('gold'),
+        'crm-gold-dim': 'var(--crm-gold-dim)',
+
+        /* Aliases so pages written with storefront token names inherit the CRM palette. */
+        border: c('border'),
+        input: c('border-strong'),
+        ring: c('primary'),
+        background: c('bg'),
+        foreground: c('text'),
+        primary: {
+          DEFAULT: c('primary'),
+          foreground: '#ffffff',
+        },
+        muted: {
+          DEFAULT: c('bg-hover'),
+          foreground: c('text-dim'),
+        },
+        card: {
+          DEFAULT: c('bg-card'),
+          foreground: c('text-bright'),
+        },
+      },
+      fontFamily: {
+        sans: ['Poppins', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['"Playfair Display"', 'Georgia', 'serif'],
+        bengali: ['"Hind Siliguri"', 'Noto Sans Bengali', 'system-ui', 'sans-serif'],
+      },
+      borderRadius: {
+        xl: '1.15rem',
+        lg: '0.9rem',
+        md: '0.7rem',
+        sm: '0.45rem',
+      },
+      boxShadow: {
+        sm: '0 1px 2px rgba(75, 0, 75, 0.05)',
+        md: '0 8px 24px rgba(75, 0, 75, 0.08)',
+        lg: '0 18px 40px rgba(75, 0, 75, 0.12)',
+        xl: '0 24px 48px rgba(75, 0, 75, 0.14)',
+        '2xl': '0 28px 60px rgba(75, 0, 75, 0.16)',
       },
     },
   },

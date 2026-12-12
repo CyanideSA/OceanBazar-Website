@@ -29,7 +29,7 @@ export default function IntegrationsPage() {
     mailbox: "",
   });
   const [driveFile, setDriveFile] = useState(null);
-  const [driveFolder, setDriveFolder] = useState("OceanBazar/Exports");
+  const [driveFolder, setDriveFolder] = useState("Blooming Buy/Exports");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,8 +110,6 @@ export default function IntegrationsPage() {
 
       {status && (
         <div className="crm-card p-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <StatusPill ok={status.microsoftSso} label="Microsoft 365 SSO" />
-          <StatusPill ok={status.googleSso} label="Google Workspace SSO" />
           <StatusPill ok={status.graphMail} label="M365 Graph Mail" />
           <StatusPill ok={status.meta} label="Meta Business Suite" />
           <StatusPill ok={status.whatsapp} label="WhatsApp Cloud API" />

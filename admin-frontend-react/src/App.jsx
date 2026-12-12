@@ -186,26 +186,6 @@ export default function App() {
   }, [admin?.role]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const ssoCode = params.get("sso_code");
-    if (!ssoCode || getToken()) return;
-    setLoading(true);
-    adminApi
-      .ssoExchange({ code: ssoCode })
-      .then((res) => {
-        if (!res?.token || !res?.admin?.id) throw new Error("SSO exchange failed");
-        setSession(res.token, res.admin);
-        markAdminLoginSuccess();
-        resetAdminAuthErrorFlag();
-        setToken(res.token);
-        setAdmin(res.admin);
-        window.history.replaceState({}, "", window.location.pathname);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
     const verifySession = async () => {
       if (!token) return;

@@ -54,8 +54,8 @@ export default function OBPointsPage() {
             <FiAward size={24} />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-crm-text-bright tracking-tight">OB Points & Rewards</h2>
-            <p className="text-crm-text-dim text-sm">Manage customer loyalty points and tier assignments</p>
+            <h2 className="text-2xl font-bold text-crm-text-bright tracking-tight">Bloom Points</h2>
+            <p className="text-crm-text-dim text-sm">ব্লুম পয়েন্ট — customer loyalty balances and tiers</p>
           </div>
         </div>
       </div>
