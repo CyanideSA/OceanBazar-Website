@@ -36,7 +36,7 @@ const NAV_GROUPS = [
     { key: "payments", label: "Payments", icon: FiCreditCard },
     { key: "financeVat", label: "Finance & VAT", icon: FiBarChart2 },
     { key: "coupons", label: "Coupons", icon: FiTag },
-    { key: "obPoints", label: "OB Points", icon: FiStar },
+    { key: "obPoints", label: "Bloom Points", icon: FiStar },
     { key: "flashSales", label: "Flash Sales", icon: FiActivity },
   ]},
   { title: "Customers", items: [
@@ -82,6 +82,27 @@ const MOBILE_TABS = [
   { key: "chat", label: "Chat", icon: FiMessageSquare },
   { key: "notifications", label: "Alerts", icon: FiBell },
 ];
+
+function BrandLockup({ compact = false }) {
+  if (compact) {
+    return (
+      <img
+        src="/brand/favicon.png"
+        alt="Blooming Buy"
+        className="h-9 w-9 rounded-xl bg-[#FAF8F4] object-cover ring-1 ring-[#E6C27A]/80"
+      />
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-2xl bg-[#FAF8F4] px-2 py-1 ring-1 ring-[#E6C27A]/70">
+      <img
+        src="/brand/blooming-buy-logo-960.png?v=bb2"
+        alt="Blooming Buy"
+        className="h-9 w-auto max-w-[158px] object-contain"
+      />
+    </span>
+  );
+}
 
 /* ─── Notification Dropdown ─── */
 function NotificationDropdown({ isOpen, onClose, onNavigate, containerRef }) {
@@ -276,21 +297,16 @@ export default function Layout({
         initial={false}
         animate={{ width: collapsed ? "var(--crm-sidebar-collapsed)" : "var(--crm-sidebar-width)" }}
       >
-        <div className="flex items-center justify-between p-4 mb-1">
-          {!collapsed && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center gap-1.5 select-none">
-              <img src="/ob-brand-logo.png?v=5" alt="OceanBazar" className="h-12 w-auto object-contain drop-shadow-md" />
-              <span className="text-[9px] font-semibold text-crm-text-muted align-top">CRM</span>
-            </motion.div>
-          )}
-          <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-md hover:bg-crm-bg-hover text-crm-primary hover:text-crm-primary-hover transition-colors">
+        <div className={`flex p-3 mb-1 ${collapsed ? "flex-col items-center gap-2" : "items-center justify-between"}`}>
+          <BrandLockup compact={collapsed} />
+          <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-xl hover:bg-crm-bg-hover text-crm-primary hover:text-crm-primary-hover transition-colors" title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {collapsed ? <FiChevronRight size={18} /> : <FiChevronLeft size={18} />}
           </button>
         </div>
 
         {!collapsed && (
           <div className="px-3 mb-3">
-            <button onClick={() => setCmdOpen(true)} className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-crm-text font-semibold text-xs bg-crm-bg-alt hover:bg-crm-bg-hover transition-colors border border-crm-border-strong shadow-sm">
+            <button onClick={() => setCmdOpen(true)} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-crm-text font-semibold text-xs bg-crm-bg hover:bg-crm-bg-hover transition-colors border border-crm-border shadow-sm">
               <FiSearch size={14} className="text-crm-primary" /><span className="flex-1 text-left">Quick find…</span>
               <kbd className="text-[10px] bg-crm-bg-hover px-1.5 py-0.5 rounded border border-crm-border font-mono font-bold text-crm-text">⌘K</kbd>
             </button>
@@ -300,13 +316,13 @@ export default function Layout({
         <nav className="flex-1 px-3 space-y-5 custom-scrollbar overflow-y-auto pb-2">
           {visibleGroups.map((group, idx) => (
             <div key={idx} className="space-y-0.5">
-              {!collapsed && <h3 className="px-3 text-[10px] font-black uppercase tracking-widest text-crm-text mb-1.5">{group.title}</h3>}
+              {!collapsed && <h3 className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</h3>}
               {group.items.map(item => {
                 const isActive = active === item.key;
                 const badgeVal = item.badgeKey ? liveCounters[item.badgeKey] : null;
                 return (
                   <button key={item.key} onClick={() => onSelectAndClose(item.key)} title={collapsed ? item.label : ""}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-all relative font-semibold ${isActive ? "bg-crm-primary text-white shadow-lg shadow-crm-primary/20" : "text-crm-text-bright hover:bg-crm-bg-hover"}`}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all relative font-semibold ${isActive ? "bg-crm-primary text-white shadow-md shadow-crm-primary/25" : "text-crm-text-bright hover:bg-crm-bg-hover"}`}
                   >
                     <item.icon size={collapsed ? 22 : 16} className={`shrink-0 ${isActive ? "text-white" : "text-crm-primary"}`} />
                     {!collapsed && (
@@ -359,16 +375,16 @@ export default function Layout({
               className="fixed left-0 top-0 bottom-0 w-[280px] z-50 lg:hidden bg-crm-bg-alt border-r border-crm-border flex flex-col overflow-y-auto"
             >
               <div className="flex items-center justify-between p-4">
-                <img src="/ob-brand-logo.png?v=5" alt="OceanBazar" className="h-11 w-auto object-contain drop-shadow-md" />
+                <BrandLockup />
                 <button onClick={() => setMobileNavOpen(false)} className="p-1.5 text-crm-primary hover:text-crm-primary-hover"><FiX size={20} /></button>
               </div>
               <nav className="flex-1 px-3 space-y-5 overflow-y-auto pb-4">
                 {visibleGroups.map((group, idx) => (
                   <div key={idx} className="space-y-0.5">
-                    <h3 className="px-3 text-[10px] font-black uppercase tracking-widest text-crm-text mb-1.5">{group.title}</h3>
+                    <h3 className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</h3>
                     {group.items.map(item => (
                       <button key={item.key} onClick={() => onSelectAndClose(item.key)}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md transition-all font-semibold ${active === item.key ? "bg-crm-primary text-white" : "text-crm-text-bright hover:bg-crm-bg-hover"}`}
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all font-semibold ${active === item.key ? "bg-crm-primary text-white" : "text-crm-text-bright hover:bg-crm-bg-hover"}`}
                       >
                         <item.icon size={18} className={`shrink-0 ${active === item.key ? "text-white" : "text-crm-primary"}`} /><span className="text-sm font-semibold">{item.label}</span>
                       </button>
@@ -400,14 +416,14 @@ export default function Layout({
               <FiMenu size={22} />
             </button>
             <div className="hidden sm:flex items-center gap-1.5 text-sm">
-              <span className="text-crm-text-dim font-semibold">Admin</span>
+              <span className="text-crm-text-dim font-semibold">Blooming Buy</span>
               <FiChevronRight size={12} className="text-crm-primary" />
               <span className="text-crm-text-bright font-bold">{currentModuleLabel}</span>
             </div>
           </div>
 
           <div className="relative max-w-sm w-full mx-4 hidden md:block">
-            <button onClick={() => setCmdOpen(true)} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-crm-border-strong bg-crm-bg-alt text-crm-text text-sm font-semibold hover:border-crm-primary/40 hover:bg-crm-bg-hover transition-colors shadow-sm">
+            <button onClick={() => setCmdOpen(true)} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-crm-border bg-crm-bg text-crm-text text-sm font-semibold hover:border-crm-primary/40 hover:bg-crm-bg-hover transition-colors shadow-sm">
               <FiSearch size={14} className="text-crm-primary" /><span className="flex-1 text-left text-xs">Search anything…</span>
               <kbd className="text-[10px] bg-crm-bg-hover px-1.5 py-0.5 rounded border border-crm-border font-mono font-bold text-crm-text">⌘K</kbd>
             </button>

@@ -1,5 +1,8 @@
 /*
- * OceanBazar CRM design tokens.
+ * Blooming Buy CRM design tokens.
+ * Mirrors the storefront palette: Warm Ivory surfaces, Deep Plum ink,
+ * Magenta Purple actions, Royal Violet and Deep Indigo accents,
+ * Champagne Gold highlights.
  *
  * Each color has two forms:
  *   --crm-x-rgb : space-separated "R G B" channels (source of truth).
@@ -8,47 +11,48 @@
  * Tailwind utilities use the -rgb channels via rgb(var(--crm-x-rgb) / <alpha-value>)
  * so opacity modifiers like bg-crm-primary/10 keep working.
  *
- * Base :root is the cream-white default theme; the dark "night" theme is
+ * Base :root is the Warm Ivory theme; the night theme is
  * applied under :root[data-crm-theme="dark"].
  */
 :root {
-  /* Surfaces - Cream White (default) */
-  --crm-bg-rgb: 247 250 252;        /* #F7FAFC app canvas */
-  --crm-bg-alt-rgb: 255 255 255;    /* #FFFFFF sidebar / topbar / cards */
-  --crm-bg-card-rgb: 255 255 255;   /* #FFFFFF */
-  --crm-bg-hover-rgb: 234 242 248;  /* #EAF2F8 subtle blue tint */
-  /* Aliases used by flash-sales / error pages */
-  --crm-surface-rgb: 255 255 255;   /* same as card */
-  --crm-surface-2-rgb: 234 242 248; /* same as hover */
+  /* Surfaces — Warm Ivory #FAF8F4 */
+  --crm-bg-rgb: 250 248 244;
+  --crm-bg-alt-rgb: 255 252 248;
+  --crm-bg-card-rgb: 255 255 255;
+  --crm-bg-hover-rgb: 245 236 242;
+  --crm-surface-rgb: 255 255 255;
+  --crm-surface-2-rgb: 245 236 242;
 
-  /* Borders */
-  --crm-border-rgb: 220 230 238;         /* #DCE6EE */
-  --crm-border-subtle-rgb: 235 241 246;  /* #EBF1F6 */
-  --crm-border-strong-rgb: 183 199 212;  /* #B7C7D4 */
+  /* Borders — plum-tinted, never cool gray */
+  --crm-border-rgb: 232 220 226;
+  --crm-border-subtle-rgb: 241 234 238;
+  --crm-border-strong-rgb: 210 190 204;
 
-  /* Typography */
-  --crm-text-rgb: 5 28 48;          /* #051C30 near-ink body */
-  --crm-text-dim-rgb: 20 52 78;     /* #14344E secondary */
-  --crm-text-bright-rgb: 2 18 32;   /* #021220 headings */
-  --crm-text-muted-rgb: 55 85 110;  /* #37556E muted but still readable */
+  /* Typography — Deep Plum #4B004B */
+  --crm-text-rgb: 74 32 70;
+  --crm-text-dim-rgb: 107 58 104;
+  --crm-text-bright-rgb: 75 0 75;
+  --crm-text-muted-rgb: 140 110 132;
 
-  /* Accents */
-  --crm-primary-rgb: 30 126 184;    /* #1E7EB8 brand blue */
-  --crm-primary-hover-rgb: 22 98 143; /* #16628F */
+  /* Magenta Purple #830283 → Royal Violet #4D0078 */
+  --crm-primary-rgb: 131 2 131;
+  --crm-primary-hover-rgb: 77 0 120;
 
-  --crm-success-rgb: 26 127 55;     /* #1A7F37 */
-  --crm-success-hover-rgb: 17 99 41; /* #116329 */
+  --crm-success-rgb: 26 127 55;
+  --crm-success-hover-rgb: 17 99 41;
 
-  --crm-warning-rgb: 154 103 0;     /* #9A6700 */
-  --crm-warning-hover-rgb: 125 78 0; /* #7D4E00 */
+  --crm-warning-rgb: 154 103 0;
+  --crm-warning-hover-rgb: 125 78 0;
 
-  --crm-danger-rgb: 207 34 46;      /* #CF222E */
-  --crm-danger-hover-rgb: 164 14 38; /* #A40E26 */
+  --crm-danger-rgb: 207 34 46;
+  --crm-danger-hover-rgb: 164 14 38;
 
-  --crm-purple-rgb: 124 58 237;     /* #7C3AED */
-  --crm-cyan-rgb: 8 145 178;        /* #0891B2 */
+  /* Royal Violet #4D0078 and Deep Indigo #2E0A71 */
+  --crm-purple-rgb: 77 0 120;
+  --crm-cyan-rgb: 46 10 113;
+  /* Champagne Gold, darkened enough to read on ivory */
+  --crm-gold-rgb: 154 116 42;
 
-  /* Full-color aliases for direct consumers */
   --crm-bg: rgb(var(--crm-bg-rgb));
   --crm-bg-alt: rgb(var(--crm-bg-alt-rgb));
   --crm-bg-card: rgb(var(--crm-bg-card-rgb));
@@ -82,66 +86,73 @@
   --crm-danger-dim: rgb(var(--crm-danger-rgb) / 0.12);
 
   --crm-purple: rgb(var(--crm-purple-rgb));
+  --crm-purple-dim: rgb(var(--crm-purple-rgb) / 0.12);
   --crm-cyan: rgb(var(--crm-cyan-rgb));
+  --crm-cyan-dim: rgb(var(--crm-cyan-rgb) / 0.12);
+  --crm-gold: rgb(var(--crm-gold-rgb));
+  --crm-gold-dim: rgb(var(--crm-gold-rgb) / 0.16);
 
   /* Layout */
-  --crm-sidebar-width: 260px;
-  --crm-sidebar-collapsed: 64px;
-  --crm-topbar-height: 64px;
-  --crm-radius-sm: 4px;
-  --crm-radius-md: 6px;
-  --crm-radius-lg: 8px;
+  --crm-sidebar-width: 272px;
+  --crm-sidebar-collapsed: 72px;
+  --crm-topbar-height: 68px;
+  --crm-radius-sm: 8px;
+  --crm-radius-md: 12px;
+  --crm-radius-lg: 16px;
   --crm-radius-full: 999px;
 
-  /* Shadows */
-  --crm-shadow-sm: 0 1px 2px rgba(31, 35, 40, 0.06);
-  --crm-shadow-md: 0 6px 16px rgba(31, 35, 40, 0.1);
-  --crm-shadow-lg: 0 12px 28px rgba(31, 35, 40, 0.14);
+  /* Shadows — plum, not gray */
+  --crm-shadow-sm: 0 1px 2px rgba(75, 0, 75, 0.05);
+  --crm-shadow-md: 0 8px 24px rgba(75, 0, 75, 0.08);
+  --crm-shadow-lg: 0 18px 40px rgba(75, 0, 75, 0.12);
 
-  /* Transitions */
   --crm-transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 :root[data-crm-theme="dark"] {
-  /* Surfaces - Base Dark (GitHub-inspired night theme) */
-  --crm-bg-rgb: 13 17 23;      /* #0d1117 */
-  --crm-bg-alt-rgb: 22 27 34;  /* #161b22 */
-  --crm-bg-card-rgb: 33 38 45; /* #21262d */
-  --crm-bg-hover-rgb: 48 54 61; /* #30363d */
-  --crm-surface-rgb: 33 38 45;
-  --crm-surface-2-rgb: 48 54 61;
+  /* Night surfaces drawn from Deep Plum and Deep Indigo */
+  --crm-bg-rgb: 22 8 28;
+  --crm-bg-alt-rgb: 36 14 46;
+  --crm-bg-card-rgb: 48 20 60;
+  --crm-bg-hover-rgb: 68 32 82;
+  --crm-surface-rgb: 48 20 60;
+  --crm-surface-2-rgb: 68 32 82;
 
-  --crm-border-rgb: 48 54 61;         /* #30363d */
-  --crm-border-subtle-rgb: 33 38 45;  /* #21262d */
-  --crm-border-strong-rgb: 72 79 88;  /* #484f58 */
+  --crm-border-rgb: 90 48 98;
+  --crm-border-subtle-rgb: 58 28 68;
+  --crm-border-strong-rgb: 130 78 136;
 
-  --crm-text-rgb: 201 209 217;       /* #c9d1d9 */
-  --crm-text-dim-rgb: 139 148 158;   /* #8b949e */
-  --crm-text-bright-rgb: 240 246 252; /* #f0f6fc */
-  --crm-text-muted-rgb: 72 79 88;    /* #484f58 */
+  --crm-text-rgb: 245 236 242;
+  --crm-text-dim-rgb: 214 190 208;
+  --crm-text-bright-rgb: 255 250 252;
+  --crm-text-muted-rgb: 176 150 172;
 
-  --crm-primary-rgb: 31 111 235;       /* #1f6feb */
-  --crm-primary-hover-rgb: 56 139 253; /* #388bfd */
+  /* Magenta light enough to read, dark enough for white button labels */
+  --crm-primary-rgb: 176 64 168;
+  --crm-primary-hover-rgb: 210 110 200;
 
-  --crm-success-rgb: 35 134 54;        /* #238636 */
-  --crm-success-hover-rgb: 46 160 67;  /* #2ea043 */
+  --crm-success-rgb: 46 160 67;
+  --crm-success-hover-rgb: 63 185 80;
 
-  --crm-warning-rgb: 210 153 34;       /* #d29922 */
-  --crm-warning-hover-rgb: 227 179 65; /* #e3b341 */
+  --crm-warning-rgb: 210 153 34;
+  --crm-warning-hover-rgb: 227 179 65;
 
-  --crm-danger-rgb: 218 54 51;         /* #da3633 */
-  --crm-danger-hover-rgb: 248 81 73;   /* #f85149 */
+  --crm-danger-rgb: 218 54 51;
+  --crm-danger-hover-rgb: 248 81 73;
 
-  --crm-purple-rgb: 163 113 247;       /* #a371f7 */
-  --crm-cyan-rgb: 57 197 187;          /* #39c5bb */
+  --crm-purple-rgb: 196 150 232;
+  --crm-cyan-rgb: 186 170 230;
+  --crm-gold-rgb: 230 194 122;
 
-  /* dim tints slightly stronger on dark for visibility */
-  --crm-primary-dim: rgb(var(--crm-primary-rgb) / 0.16);
+  --crm-primary-dim: rgb(var(--crm-primary-rgb) / 0.18);
   --crm-success-dim: rgb(var(--crm-success-rgb) / 0.16);
   --crm-warning-dim: rgb(var(--crm-warning-rgb) / 0.16);
   --crm-danger-dim: rgb(var(--crm-danger-rgb) / 0.16);
+  --crm-purple-dim: rgb(var(--crm-purple-rgb) / 0.18);
+  --crm-cyan-dim: rgb(var(--crm-cyan-rgb) / 0.18);
+  --crm-gold-dim: rgb(var(--crm-gold-rgb) / 0.18);
 
-  --crm-shadow-sm: 0 1px 0 rgba(1, 4, 9, 0.04);
-  --crm-shadow-md: 0 4px 12px rgba(1, 4, 9, 0.2);
-  --crm-shadow-lg: 0 8px 24px rgba(1, 4, 9, 0.3);
+  --crm-shadow-sm: 0 1px 0 rgba(8, 2, 12, 0.35);
+  --crm-shadow-md: 0 8px 24px rgba(8, 2, 12, 0.45);
+  --crm-shadow-lg: 0 16px 40px rgba(8, 2, 12, 0.55);
 }

@@ -16,7 +16,7 @@ import { useToast } from "../components/ToastProvider";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
 
-const COLORS = ["#1f6feb", "#238636", "#d29922", "#da3633", "#8957e5", "#39c5cf", "#f778ba", "#79c0ff"];
+const COLORS = ["#830283", "#1A7F37", "#B48A3A", "#CF222E", "#4D0078", "#2E0A71", "#A31A9A", "#4B004B"];
 const PAGE_SIZE = 20;
 
 const STATUS_MAP = {
@@ -221,7 +221,7 @@ export default function InventoryPage() {
                 <XAxis dataKey="name" tick={{ fill: "var(--crm-text-dim)", fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={50} />
                 <YAxis tick={{ fill: "var(--crm-text-dim)", fontSize: 11 }} />
                 <Tooltip contentStyle={{ background: "var(--crm-bg-alt)", border: "1px solid var(--crm-border)" }} />
-                <Bar dataKey="units" fill="#1f6feb" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="units" fill="#830283" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

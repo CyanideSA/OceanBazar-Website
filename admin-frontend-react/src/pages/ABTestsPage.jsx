@@ -8,8 +8,8 @@ import { useToast } from "../components/ToastProvider";
 import { motion, AnimatePresence } from "framer-motion";
 
 const VARIANT_COLORS = {
-  A: { bg: "bg-blue-500/10", text: "text-blue-400", border: "border-blue-500/30", bar: "bg-blue-500" },
-  B: { bg: "bg-violet-500/10", text: "text-violet-400", border: "border-violet-500/30", bar: "bg-violet-500" },
+  A: { bg: "bg-crm-primary/10", text: "text-crm-primary", border: "border-crm-primary/30", bar: "bg-crm-primary" },
+  B: { bg: "bg-crm-purple/10", text: "text-crm-purple", border: "border-crm-purple/30", bar: "bg-crm-purple" },
 };
 
 function WinnerBadge({ winner }) {

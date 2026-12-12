@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { FiCpu, FiRefreshCw, FiAlertTriangle, FiUsers, FiTrendingUp, FiX, FiPlus, FiEdit2, FiTrash2 } from "react-icons/fi";
+import { FiCpu, FiUsers, FiTrendingUp, FiX, FiPlus, FiEdit2, FiTrash2 } from "react-icons/fi";
 import { adminApi } from "../lib/api";
 import { getAdminUser } from "../lib/auth";
 import { hasPermission } from "../auth/permissionMatrix";
@@ -36,7 +36,6 @@ export default function CrmIntelligencePage() {
   const [clv, setClv] = useState(null);
   const [pipeline, setPipeline] = useState({ stages: [], deals: [] });
   const [timeline, setTimeline] = useState(null);
-  const [recomputing, setRecomputing] = useState(false);
   const [newDeal, setNewDeal] = useState({ title: "", value: "", customerId: "" });
   const [editingDeal, setEditingDeal] = useState(null);
 
@@ -60,31 +59,6 @@ export default function CrmIntelligencePage() {
 
   useEffect(() => { loadOverview(); }, [loadOverview]);
   useEffect(() => { loadTab(); }, [loadTab]);
-
-  const recompute = async () => {
-    if (!canEdit) {
-      toast.error("Only Admin and Super Admin can recompute predictions");
-      return;
-    }
-    setRecomputing(true);
-    try {
-      const r = await adminApi.intelRecompute({ churn: true, demand: true });
-      toast.success(`Recomputed ${r.churn} customers, ${r.demand} products`);
-      loadOverview(); loadTab();
-    } catch (e) {
-      const status = e?.response?.status;
-      const err = e?.response?.data?.error;
-      if (status === 403) {
-        toast.error("Insufficient permissions — recompute requires Admin or Super Admin role");
-      } else if (err === "ml_not_configured") {
-        toast.error("ML service not configured");
-      } else {
-        toast.error(err || "Recompute failed");
-      }
-    } finally {
-      setRecomputing(false);
-    }
-  };
 
   const openTimeline = async (customerId) => {
     try {
@@ -173,21 +147,12 @@ export default function CrmIntelligencePage() {
             <p className="text-crm-text-dim text-sm">Predictive churn, segmentation, CLV &amp; B2B sales pipeline</p>
           </div>
         </div>
-        {canEdit ? (
-          <button onClick={recompute} disabled={recomputing} className="crm-btn-primary flex items-center gap-2 text-sm">
-            <FiRefreshCw size={14} className={recomputing ? "animate-spin" : ""} /> Recompute predictions
-          </button>
-        ) : (
-          <p className="text-xs text-crm-text-dim">View-only — contact an Admin to recompute or edit deals</p>
+        {!canEdit && (
+          <p className="text-xs text-crm-text-dim">View-only — contact an Admin to edit deals</p>
         )}
       </div>
 
-      {overview && !overview.mlConfigured && (
-        <div className="crm-card flex items-start gap-3 border-crm-warning text-crm-warning bg-crm-warning-dim/30">
-          <FiAlertTriangle className="mt-0.5 shrink-0" />
-          <div className="text-sm">ML service not configured — predictions use heuristic RFM fallbacks. Set <code>ML_SERVICE_URL</code> to enable the full models.</div>
-        </div>
-      )}
+      <p className="text-xs text-crm-text-dim">Forecasts and segments use on-site order history. Scores appear when prediction rows already exist.</p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="crm-card"><p className="text-xs text-crm-text-dim uppercase font-bold">Scored customers</p><p className="text-2xl font-bold text-crm-text-bright tabular-nums">{overview?.totalScoredCustomers ?? 0}</p></div>

@@ -269,7 +269,7 @@ export default function GlobalSettingsPage() {
                   <div className="space-y-4">
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Support Email</label>
-                      <input className="crm-input" value={form.supportEmail} onChange={e => setForm({...form, supportEmail: e.target.value})} placeholder="support@oceanbazar.com" />
+                      <input className="crm-input" value={form.supportEmail} onChange={e => setForm({...form, supportEmail: e.target.value})} placeholder="support@bloomingbuy.shop" />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Support Phone</label>

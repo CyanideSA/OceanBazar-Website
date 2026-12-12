@@ -379,7 +379,7 @@ export default function EmailInboxPage() {
                   {status.mailboxes.map((m) => <option key={m} value={m}>{m}</option>)}
                 </select>
               ) : (
-                <input className="crm-input w-full" value={compose.from} onChange={(e) => setCompose({ ...compose, from: e.target.value })} placeholder="no-reply@oceanbazar.com.bd" />
+                <input className="crm-input w-full" value={compose.from} onChange={(e) => setCompose({ ...compose, from: e.target.value })} placeholder="no-reply@bloomingbuy.shop" />
               )}
             </div>
             <div>

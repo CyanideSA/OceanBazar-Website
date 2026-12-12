@@ -12,7 +12,7 @@ import { format, formatDistanceToNow } from "date-fns";
 import { io } from "socket.io-client";
 
 const CANNED_RESPONSES = [
-  { id: 1,  label: "Greeting",         text: "Hello! I'm from OceanBazar support. How can I help you today? 😊" },
+  { id: 1,  label: "Greeting",         text: "Hello! I'm from Blooming Buy support. How can I help you today? 😊" },
   { id: 2,  label: "Order number ask", text: "Could you please share your order number so I can look into this for you?" },
   { id: 3,  label: "Checking now",     text: "I'll check on that right away and get back to you in just a moment!" },
   { id: 4,  label: "More detail",      text: "Could you please describe the issue in more detail so I can assist you better?" },
@@ -78,7 +78,7 @@ function GreetingModal({ onSave }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={4}
-          placeholder="e.g. Hello! I'm Alex from OceanBazar support. I'm happy to help you today 😊"
+          placeholder="e.g. Hello! I'm Alex from Blooming Buy support. I'm happy to help you today 😊"
           className="w-full resize-none rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
         />
         <button

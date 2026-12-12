@@ -458,7 +458,7 @@ export function BannerManagerModal({ data, onClose, onSuccess }) {
   };
 
   return (
-    <ModalWrapper title={`Manage Banners — ${data?.node?.nameEn || data?.node?.titleEn || "Catalog"}`} icon={<IconBanner size={14} color="#39c5cf" />} onClose={onClose}>
+    <ModalWrapper title={`Manage Banners — ${data?.node?.nameEn || data?.node?.titleEn || "Catalog"}`} icon={<IconBanner size={14} color="#4D0078" />} onClose={onClose}>
       <div className="banner-manager">
         {error && <div className="form-error" style={{ marginBottom: 12 }}>{error}</div>}
         <div className="tab-nav" style={{ display: "flex", gap: 10, marginBottom: 16, borderBottom: "1px solid var(--crm-border)" }}>

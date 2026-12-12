@@ -6,6 +6,7 @@ import {
   FiBriefcase, FiUserCheck, FiUserX, FiSave,
 } from "react-icons/fi";
 import { adminApi } from "../lib/api";
+import { consumeDeepLink, DEEP_LINK } from "../lib/deepLink";
 import { getAdminUser } from "../lib/auth";
 import { useToast } from "../components/ToastProvider";
 import { format } from "date-fns";
@@ -119,12 +120,7 @@ export default function CustomersPage({ onOpenTimeline, initialCustomerId }) {
   // Deep-link from other CRM pages
   useEffect(() => {
     let id = initialCustomerId;
-    if (!id) {
-      try {
-        id = sessionStorage.getItem("oceanbazar_customer_detail");
-        if (id) sessionStorage.removeItem("oceanbazar_customer_detail");
-      } catch { /* ignore */ }
-    }
+    if (!id) id = consumeDeepLink(DEEP_LINK.customer);
     if (id) openDetail(id);
   }, [initialCustomerId, openDetail]);
 

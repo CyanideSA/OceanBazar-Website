@@ -53,7 +53,7 @@ const PERM_MODULES = [
   { key: "applications", label: "Applications" },
   { key: "settings",     label: "Global Settings" },
   { key: "fileImport",   label: "File Import" },
-  { key: "obPoints",     label: "OB Points" },
+  { key: "obPoints",     label: "Bloom Points" },
   { key: "tickets",      label: "Support Tickets" },
   { key: "integrations", label: "Integrations" },
   { key: "customerTimeline", label: "Customer Timeline" },
@@ -151,8 +151,8 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
               <input className="crm-input" placeholder="janedoe" value={form.username} onChange={e => set("username", e.target.value)} /></div>
           </div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Email</label>
-            <input className="crm-input" type="email" placeholder="jane@oceanbazar.com.bd" value={form.email} onChange={e => set("email", e.target.value)} />
-            <p className="text-[11px] text-crm-text-muted">Must match their Microsoft 365 sign-in email so SSO can link on first login.</p>
+            <input className="crm-input" type="email" placeholder="jane@bloomingbuy.shop" value={form.email} onChange={e => set("email", e.target.value)} />
+            <p className="text-[11px] text-crm-text-muted">Work email for this teammate. They sign in with username, password, and Google Authenticator.</p>
           </div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Initial Password</label>
             <div className="relative">
@@ -220,7 +220,7 @@ function EditMemberModal({ member, onClose, onSaved, myRole, myId }) {
             <input className="crm-input" value={form.name} onChange={e => set("name", e.target.value)} /></div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Email</label>
             <input className="crm-input" type="email" value={form.email} onChange={e => set("email", e.target.value)} />
-            <p className="text-[11px] text-crm-text-muted">Must match their Microsoft 365 sign-in email for SSO linking.</p>
+            <p className="text-[11px] text-crm-text-muted">Work email for this teammate. Sign-in stays username, password, and Google Authenticator.</p>
           </div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Role</label>
             <select className="crm-input" value={form.role} onChange={e => set("role", e.target.value)} disabled={isSelf}>

@@ -98,7 +98,7 @@ export default function SearchAnalyticsPage() {
                     <XAxis type="number" tick={{ fill: "var(--crm-text-dim)", fontSize: 11 }} />
                     <YAxis type="category" dataKey="query" width={100} tick={{ fill: "var(--crm-text-dim)", fontSize: 10 }} />
                     <Tooltip contentStyle={{ background: "var(--crm-bg-alt)", border: "1px solid var(--crm-border)" }} />
-                    <Bar dataKey="count" fill="#1f6feb" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="count" fill="#830283" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -113,7 +113,7 @@ export default function SearchAnalyticsPage() {
                     <XAxis dataKey="day" tick={{ fill: "var(--crm-text-dim)", fontSize: 10 }} />
                     <YAxis tick={{ fill: "var(--crm-text-dim)", fontSize: 11 }} />
                     <Tooltip contentStyle={{ background: "var(--crm-bg-alt)", border: "1px solid var(--crm-border)" }} />
-                    <Line type="monotone" dataKey="searches" stroke="#8957e5" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="searches" stroke="#4D0078" strokeWidth={2} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>

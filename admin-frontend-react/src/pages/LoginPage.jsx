@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { FiLock, FiUser, FiArrowRight, FiRefreshCw, FiShield, FiKey, FiCheck } from "react-icons/fi";
-import { motion, AnimatePresence } from "framer-motion";
-import { adminApi, sanitizeAdminApiStorage, resolveAdminApiBase } from "../lib/api";
+import { motion } from "framer-motion";
+import { adminApi, sanitizeAdminApiStorage } from "../lib/api";
 import { clearSession } from "../lib/auth";
 import TwoFaSetupDisplay from "../components/TwoFaSetupDisplay";
 
@@ -15,30 +15,8 @@ const STEPS = {
   forgotSuccess: "forgotSuccess",
 };
 
-const SSO_ERROR_COPY = {
-  not_provisioned:
-    "This Microsoft account isn't authorized yet. Ask a Super Admin to add your email in Team & Permissions.",
-  missing_params: "Microsoft sign-in was interrupted. Please try again.",
-  invalid_state: "Sign-in session expired. Please try again.",
-  tenant_mismatch: "Your Microsoft account is not in the OceanBazar organization.",
-  domain_not_allowed: "Your email domain is not allowed for Admin CRM access.",
-  token_exchange_failed: "Microsoft sign-in failed. Please try again.",
-  handoff_failed: "Could not complete sign-in. Please try again.",
-  missing_email: "Microsoft did not return an email address for this account.",
-  microsoft_sso_not_configured: "Microsoft 365 sign-in is not configured on the server yet.",
-  inactive: "This admin account is inactive. Contact a Super Admin.",
-};
-
-function MicrosoftLogo({ size = 20 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 21 21" aria-hidden="true">
-      <rect x="1" y="1" width="9" height="9" fill="#f25022" />
-      <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
-      <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
-      <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
-    </svg>
-  );
-}
+const fieldClass =
+  "w-full h-12 rounded-xl bg-white border border-[#4B004B]/15 text-[#4B004B] placeholder:text-[#4B004B]/35 px-3 text-sm outline-none focus:border-[#830283] focus:ring-2 focus:ring-[#830283]/20";
 
 export default function LoginPage({ onLogin, loading }) {
   const [step, setStep] = useState(STEPS.credentials);
@@ -54,40 +32,24 @@ export default function LoginPage({ onLogin, loading }) {
   const [otpCheckOk, setOtpCheckOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [ssoStatus, setSsoStatus] = useState({ microsoft: false, google: false });
-  const [showEmergency, setShowEmergency] = useState(false);
-  const [footerClicks, setFooterClicks] = useState(0);
 
   useEffect(() => {
     sanitizeAdminApiStorage();
     clearSession();
-    adminApi.ssoStatus().then(setSsoStatus).catch(() => {});
 
     const params = new URLSearchParams(window.location.search);
-    const ssoError = params.get("sso_error");
-    const wantLegacy = params.get("legacy") === "1";
-    const storedError = sessionStorage.getItem("oceanbazar_admin_sso_error");
-
-    if (ssoError) {
-      const key = decodeURIComponent(ssoError);
-      const message = SSO_ERROR_COPY[key] || `SSO failed: ${key}`;
-      sessionStorage.setItem("oceanbazar_admin_sso_error", message);
-      setError(message);
-    } else if (storedError) {
-      setError(storedError);
-      sessionStorage.removeItem("oceanbazar_admin_sso_error");
-    }
-
-    if (wantLegacy) {
-      sessionStorage.setItem("oceanbazar_admin_legacy_login", "1");
-      setShowEmergency(true);
-    } else if (sessionStorage.getItem("oceanbazar_admin_legacy_login") === "1") {
-      sessionStorage.removeItem("oceanbazar_admin_legacy_login");
-      setShowEmergency(true);
-    }
-
-    if (ssoError || wantLegacy) {
+    const retiredSso = params.get("sso_error") || params.get("sso_code") || params.get("legacy");
+    if (retiredSso) {
+      setError("Single sign-on is no longer available. Use your username, password, and Google Authenticator.");
       window.history.replaceState({}, "", window.location.pathname);
+    }
+    try {
+      sessionStorage.removeItem("oceanbazar_admin_sso_error");
+      sessionStorage.removeItem("oceanbazar_admin_legacy_login");
+      sessionStorage.removeItem("bloomingbuy_admin_sso_error");
+      sessionStorage.removeItem("bloomingbuy_admin_legacy_login");
+    } catch {
+      /* ignore */
     }
   }, []);
 
@@ -144,7 +106,7 @@ export default function LoginPage({ onLogin, loading }) {
       } else {
         setError(
           `Code does not match this setup key (ending ${r?.secretHint || twoFaSetup?.secretHint || "????"}). ` +
-            "Delete old OceanBazar entries in Google Authenticator, tap Regenerate QR, paste the new key, then test again."
+            "Delete the old authenticator entry, tap Regenerate QR, paste the new key, then test again."
         );
       }
     } catch (err) {
@@ -295,473 +257,377 @@ export default function LoginPage({ onLogin, loading }) {
 
   const titles = {
     [STEPS.credentials]: {
-      heading: "Emergency Access",
-      sub: "Username and password still require Google Authenticator verification",
+      heading: "Sign in",
+      sub: "Username and password, then the code from Google Authenticator.",
     },
-    [STEPS.changePassword]: { heading: "Set Your Password", sub: "You must choose a new password before continuing" },
+    [STEPS.changePassword]: { heading: "Set your password", sub: "Choose a new password before continuing." },
     [STEPS.setup2fa]: {
-      heading: "Set Up 2FA",
-      sub: "Scan the QR code or enter the setup key in Google Authenticator, then enter the 6-digit code",
+      heading: "Set up Google Authenticator",
+      sub: "Scan the QR code or enter the setup key, then confirm with the 6-digit code.",
     },
     [STEPS.verify2fa]: {
-      heading: "Verify Authenticator",
-      sub: "Enter the 6-digit code currently shown in Google Authenticator (not the previous one — wait for it to refresh if needed)",
+      heading: "Google Authenticator",
+      sub: "Enter the 6-digit code currently shown in the app. If it just changed, wait for the next one.",
     },
-    [STEPS.forgotStart]: { heading: "Reset Password", sub: "Enter your username or email to begin password recovery" },
+    [STEPS.forgotStart]: { heading: "Reset password", sub: "Enter your username or email to begin." },
     [STEPS.forgotReset]: {
-      heading: "Verify & Set New Password",
-      sub: "Enter your authenticator code and choose a new password",
+      heading: "Verify and set a new password",
+      sub: "Confirm with Google Authenticator, then choose a new password.",
     },
     [STEPS.forgotSuccess]: {
-      heading: "Password Updated",
-      sub: "Your password has been reset. Sign in with your new password.",
+      heading: "Password updated",
+      sub: "Your password has been reset. Sign in with the new password.",
     },
   };
 
   const { heading, sub } = titles[step];
 
-  const startMicrosoft = () => {
-    window.location.href = `${resolveAdminApiBase()}/api/admin/auth/sso/microsoft/start`;
-  };
-
-  const onFooterClick = () => {
-    const next = footerClicks + 1;
-    setFooterClicks(next);
-    if (next >= 5) {
-      setShowEmergency(true);
-      setFooterClicks(0);
-    }
-  };
-
-  const showM365Primary = !showEmergency || step === STEPS.credentials;
-
-  // OceanBazar cream (#FAF7F2) 75% + brand blue (#1E7EB8) 25% → #C3D9E4
-  const gradientWash =
-    "linear-gradient(90deg, #C3D9E4 0%, #C3D9E4 24%, rgba(195,217,228,0.90) 46%, rgba(250,247,242,0.42) 70%, rgba(250,247,242,0.10) 86%, rgba(255,255,255,0) 100%)";
-
   return (
-    <div
-      className="h-[100dvh] relative overflow-x-hidden overflow-y-auto overscroll-y-contain"
-      style={{
-        backgroundImage: `${gradientWash}, url(/admin-login-bg.jpg)`,
-        backgroundSize: "cover",
-        backgroundPosition: "center right",
-        backgroundRepeat: "no-repeat",
-        backgroundAttachment: "fixed",
-      }}
-    >
-      <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-[#FAF7F2]/35 via-transparent to-[#1E7EB8]/10" />
+    <div className="relative h-[100dvh] overflow-x-hidden overflow-y-auto bg-[#FAF8F4] text-[#4B004B]">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            "radial-gradient(ellipse 70% 48% at 0% -10%, rgba(216,180,254,0.55), transparent 55%), radial-gradient(ellipse 55% 40% at 100% 0%, rgba(230,194,122,0.35), transparent 46%)",
+        }}
+      />
 
-      <div className="relative z-10 min-h-full flex items-start sm:items-center">
-        <div className="w-full max-w-xl px-6 sm:px-10 lg:px-16 py-12 sm:py-16">
+      <div className="relative z-10 grid min-h-[100dvh] lg:grid-cols-[minmax(0,1.05fr)_minmax(420px,0.95fr)]">
+        <aside className="hidden lg:flex flex-col justify-between bg-[#4B004B] text-[#FAF8F4] px-14 py-12">
+          <div className="space-y-10">
+            <span className="inline-flex rounded-2xl bg-[#FAF8F4] px-3 py-2 ring-1 ring-[#E6C27A]">
+              <img
+                src="/brand/blooming-buy-logo-960.png?v=bb2"
+                alt="Blooming Buy"
+                className="h-14 w-auto object-contain"
+              />
+            </span>
+            <div className="space-y-4 max-w-md">
+              <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#E6C27A]">Quality & Integrity</p>
+              <h1 className="font-display text-5xl leading-[1.05] text-[#FAF8F4]">
+                The Blooming Buy workspace
+              </h1>
+              <p className="text-base leading-relaxed text-[#FAF8F4]/80">
+                Orders, catalog, customers, and loyalty — one calm place for the team that keeps the shop authentic.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#FAF8F4]/75">
+            <span className="inline-flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E6C27A]" />
+              Username and password
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E6C27A]" />
+              Google Authenticator
+            </span>
+          </div>
+        </aside>
+
+        <main className="flex items-center justify-center px-6 py-12 sm:px-10">
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-8"
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full max-w-md space-y-6"
           >
-            <div className="space-y-5">
-              <div className="space-y-3">
-                <motion.p
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.15 }}
-                  className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.28em] text-[#1E7EB8]"
-                >
-                  Beyond borders · Built for generations
-                </motion.p>
-                <motion.h1
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.2, duration: 0.5 }}
-                  className="text-3xl sm:text-4xl lg:text-[2.75rem] font-bold leading-[1.12] tracking-tight text-[#0C2F4A]"
-                  style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
-                >
-                  OceanBazar
-                  <span className="block text-[#123A58]">Administrative Panel</span>
-                </motion.h1>
-                <motion.p
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.3 }}
-                  className="text-sm sm:text-base text-[#3A5A72] max-w-md leading-relaxed"
-                >
-                  The command center powering Bangladesh&apos;s most trusted destination for authentic global brands.
-                </motion.p>
-              </div>
-
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.4 }}
-                className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] sm:text-xs text-[#4A6B82]"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-[#1E7EB8]" />
-                  Enterprise-grade access
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-[#1E7EB8]" />
-                  Microsoft 365 secured
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-[#1E7EB8]" />
-                  Built for generations
-                </span>
-              </motion.div>
+            <div className="lg:hidden space-y-4">
+              <span className="inline-flex rounded-2xl bg-white px-3 py-2 ring-1 ring-[#E6C27A] shadow-sm">
+                <img
+                  src="/brand/blooming-buy-logo-480.png?v=bb2"
+                  alt="Blooming Buy"
+                  className="h-12 w-auto object-contain"
+                />
+              </span>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#830283]">Quality & Integrity</p>
             </div>
 
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.35, duration: 0.45 }}
-              className="rounded-2xl border border-[#1E7EB8]/18 bg-[#FAF7F2]/80 backdrop-blur-xl p-6 sm:p-7 shadow-xl space-y-5 max-w-md"
-            >
-              {error && (
-                <motion.div
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  className="text-xs font-medium text-red-700 bg-red-50 p-3 rounded-lg border border-red-200"
-                >
-                  {error}
-                </motion.div>
-              )}
+            <div className="rounded-3xl border border-[#4B004B]/10 bg-white/90 p-6 sm:p-8 shadow-[0_18px_40px_rgba(75,0,75,0.08)] space-y-5">
+              <div className="space-y-1">
+                <h2 className="font-display text-3xl text-[#4B004B]">{heading}</h2>
+                <p className="text-sm text-[#4B004B]/70 leading-relaxed">{sub}</p>
+              </div>
 
-              {showM365Primary && (
-                <div className="space-y-3">
-                  {ssoStatus.microsoft ? (
-                    <button
-                      type="button"
-                      onClick={startMicrosoft}
-                      disabled={isLoading}
-                      className="w-full h-12 rounded-xl bg-white hover:bg-[#F4FBFF] text-[#0C2F4A] font-semibold text-sm flex items-center justify-center gap-3 transition-colors disabled:opacity-60 shadow-md border border-[#1E7EB8]/20"
-                    >
-                      <MicrosoftLogo size={18} />
-                      Sign in with Microsoft 365
-                    </button>
-                  ) : (
-                    <div className="rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3 text-xs text-amber-900/90">
-                      Microsoft 365 SSO is not configured on the server yet. Set{" "}
-                      <span className="font-mono text-amber-950">MS_SSO_*</span> and{" "}
-                      <span className="font-mono text-amber-950">MS_TENANT_ID</span> on the API.
-                    </div>
-                  )}
-                  <p className="text-[11px] text-[#4A6B82] text-center leading-relaxed">
-                    No extra password needed — your Microsoft 365 identity is your key.
-                  </p>
+              {error && (
+                <div className="text-xs font-medium text-red-800 bg-red-50 p-3 rounded-xl border border-red-200">
+                  {error}
                 </div>
               )}
 
-              <AnimatePresence initial={false}>
-                {showEmergency && (
-                  <motion.div
-                    key="emergency"
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="overflow-hidden"
+              {step === STEPS.forgotSuccess ? (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-50 p-4">
+                    <FiCheck className="text-emerald-700 flex-shrink-0" size={20} />
+                    <p className="text-sm text-emerald-900 font-medium">Password reset successful</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={resetToLogin}
+                    className="w-full h-12 rounded-xl bg-[#830283] hover:bg-[#4D0078] text-white text-sm font-semibold"
                   >
-                    {showM365Primary && (
-                      <div className="relative py-1 mb-4">
-                        <div className="absolute inset-0 flex items-center">
-                          <div className="w-full border-t border-[#1E7EB8]/15" />
-                        </div>
-                        <div className="relative flex justify-center text-[10px] uppercase tracking-wider">
-                          <span className="bg-[#FAF7F2]/90 px-2 text-[#4A6B82]">Emergency · Authenticator required</span>
+                    Back to sign in
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={submit} className="space-y-4">
+                  {step === STEPS.credentials && (
+                    <>
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4B004B]/70">
+                          Username
+                        </label>
+                        <div className="relative">
+                          <FiUser className="absolute left-3 top-1/2 -translate-y-1/2 text-[#830283]" />
+                          <input
+                            type="text"
+                            required
+                            autoComplete="username"
+                            placeholder="Your username or email"
+                            className={`${fieldClass} pl-10`}
+                            value={username}
+                            onChange={(e) => setUsername(e.target.value)}
+                          />
                         </div>
                       </div>
-                    )}
-
-                    <div className="space-y-1 mb-4">
-                      <h2 className="text-base font-semibold text-[#0C2F4A]">{heading}</h2>
-                      <p className="text-[11px] text-[#4A6B82]">{sub}</p>
-                    </div>
-
-                    {step === STEPS.forgotSuccess ? (
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-50 p-4">
-                          <FiCheck className="text-emerald-600 flex-shrink-0" size={20} />
-                          <p className="text-sm text-emerald-800 font-medium">Password reset successful</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={resetToLogin}
-                          className="w-full h-11 rounded-xl bg-[#1E7EB8] hover:bg-[#1869A0] text-white text-sm font-semibold"
-                        >
-                          Back to Sign In
-                        </button>
-                      </div>
-                    ) : (
-                      <form onSubmit={submit} className="space-y-4">
-                        {step === STEPS.credentials && (
-                          <>
-                            <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-[#4A6B82] uppercase tracking-wider">
-                                Username
-                              </label>
-                              <div className="relative">
-                                <FiUser className="absolute left-3 top-1/2 -translate-y-1/2 text-[#1E7EB8]/70" />
-                                <input
-                                  type="text"
-                                  required
-                                  placeholder="admin_id"
-                                  className="w-full h-11 rounded-xl bg-white/90 border border-[#1E7EB8]/25 text-[#0C2F4A] placeholder:text-[#4A6B82]/45 pl-10 pr-3 text-sm outline-none focus:border-[#1E7EB8]/70"
-                                  value={username}
-                                  onChange={(e) => setUsername(e.target.value)}
-                                />
-                              </div>
-                            </div>
-                            <div className="space-y-2">
-                              <div className="flex justify-between items-center">
-                                <label className="text-[10px] font-bold text-[#4A6B82] uppercase tracking-wider">
-                                  Password
-                                </label>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setStep(STEPS.forgotStart);
-                                    setError("");
-                                    setPassword("");
-                                  }}
-                                  className="text-[11px] text-[#1E7EB8] hover:underline"
-                                >
-                                  Forgot password?
-                                </button>
-                              </div>
-                              <div className="relative">
-                                <FiLock className="absolute left-3 top-1/2 -translate-y-1/2 text-[#1E7EB8]/70" />
-                                <input
-                                  type="password"
-                                  required
-                                  placeholder="••••••••"
-                                  className="w-full h-11 rounded-xl bg-white/90 border border-[#1E7EB8]/25 text-[#0C2F4A] placeholder:text-[#4A6B82]/45 pl-10 pr-3 text-sm outline-none focus:border-[#1E7EB8]/70"
-                                  value={password}
-                                  onChange={(e) => setPassword(e.target.value)}
-                                />
-                              </div>
-                            </div>
-                            <p className="text-[10px] text-[#4A6B82] flex items-start gap-1.5">
-                              <FiShield className="mt-0.5 shrink-0 text-[#1E7EB8]" size={12} />
-                              After password, you must verify with Google Authenticator before CRM access.
-                            </p>
-                          </>
-                        )}
-
-                        {step === STEPS.forgotStart && (
-                          <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-[#4A6B82] uppercase tracking-wider">
-                              Username or Email
-                            </label>
-                            <div className="relative">
-                              <FiUser className="absolute left-3 top-1/2 -translate-y-1/2 text-[#1E7EB8]/70" />
-                              <input
-                                type="text"
-                                required
-                                placeholder="admin_id or email"
-                                className="w-full h-11 rounded-xl bg-white/90 border border-[#1E7EB8]/25 text-[#0C2F4A] placeholder:text-[#4A6B82]/45 pl-10 pr-3 text-sm outline-none focus:border-[#1E7EB8]/70"
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
-                                autoFocus
-                              />
-                            </div>
-                            <p className="text-[11px] text-[#4A6B82]">
-                              You will need Google Authenticator to verify your identity.
-                            </p>
-                          </div>
-                        )}
-
-                        {(step === STEPS.changePassword || step === STEPS.forgotReset) && (
-                          <>
-                            {step === STEPS.forgotReset && (
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-[#4A6B82] uppercase tracking-wider">
-                                  Authenticator Code
-                                </label>
-                                <input
-                                  type="text"
-                                  required
-                                  maxLength={6}
-                                  placeholder="123456"
-                                  className="w-full h-11 rounded-xl bg-white/90 border border-[#1E7EB8]/25 text-[#0C2F4A] placeholder:text-[#4A6B82]/45 px-3 text-sm outline-none focus:border-[#1E7EB8]/70"
-                                  value={otp}
-                                  onChange={(e) => setOtp(e.target.value.replace(/\D+/g, "").slice(0, 6))}
-                                  autoFocus
-                                />
-                              </div>
-                            )}
-                            <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-[#4A6B82] uppercase tracking-wider">
-                                New Password
-                              </label>
-                              <div className="relative">
-                                <FiKey className="absolute left-3 top-1/2 -translate-y-1/2 text-[#1E7EB8]/70" />
-                                <input
-                                  type="password"
-                                  required
-                                  minLength={8}
-                                  placeholder="At least 8 characters"
-                                  className="w-full h-11 rounded-xl bg-white/90 border border-[#1E7EB8]/25 text-[#0C2F4A] placeholder:text-[#4A6B82]/45 pl-10 pr-3 text-sm outline-none focus:border-[#1E7EB8]/70"
-                                  value={newPassword}
-                                  onChange={(e) => setNewPassword(e.target.value)}
-                                />
-                              </div>
-                            </div>
-                            <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-[#4A6B82] uppercase tracking-wider">
-                                Confirm Password
-                              </label>
-                              <div className="relative">
-                                <FiKey className="absolute left-3 top-1/2 -translate-y-1/2 text-[#1E7EB8]/70" />
-                                <input
-                                  type="password"
-                                  required
-                                  minLength={8}
-                                  placeholder="Repeat new password"
-                                  className="w-full h-11 rounded-xl bg-white/90 border border-[#1E7EB8]/25 text-[#0C2F4A] placeholder:text-[#4A6B82]/45 pl-10 pr-3 text-sm outline-none focus:border-[#1E7EB8]/70"
-                                  value={confirmPassword}
-                                  onChange={(e) => setConfirmPassword(e.target.value)}
-                                />
-                              </div>
-                            </div>
-                          </>
-                        )}
-
-                        {step === STEPS.setup2fa && (
-                          <>
-                            {!twoFaSetup ? (
-                              <div className="rounded-lg border border-[#1E7EB8]/20 bg-white/70 p-4 text-xs text-[#3A5A72]">
-                                <FiShield className="inline mr-1 text-[#1E7EB8]" />
-                                Two-factor authentication is required. Click below to generate your QR code and setup key.
-                              </div>
-                            ) : (
-                              <div className="rounded-lg border border-[#1E7EB8]/20 bg-white/70 p-3 space-y-3">
-                                <TwoFaSetupDisplay
-                                  key={twoFaSetup.setupToken}
-                                  secret={twoFaSetup.secret}
-                                  otpauthUrl={twoFaSetup.otpauthUrl}
-                                  secretHint={twoFaSetup.secretHint}
-                                  manualEntryKey={twoFaSetup.manualEntryKey}
-                                  accountLabel={twoFaSetup.accountLabel}
-                                >
-                                  <div className="flex gap-2">
-                                    <input
-                                      value={otp}
-                                      onChange={(e) => {
-                                        setOtp(e.target.value.replace(/\D+/g, "").slice(0, 6));
-                                        setOtpCheckOk(false);
-                                      }}
-                                      className="w-full h-11 rounded-xl bg-white/90 border border-[#1E7EB8]/25 text-[#0C2F4A] placeholder:text-[#4A6B82]/45 px-3 text-sm outline-none focus:border-[#1E7EB8]/70 flex-1"
-                                      placeholder="6-digit code"
-                                      maxLength={6}
-                                      required
-                                    />
-                                    <button
-                                      type="button"
-                                      className="h-11 px-3 text-xs shrink-0 rounded-xl border border-[#1E7EB8]/25 text-[#0C2F4A]/80 hover:bg-white"
-                                      disabled={busy || otp.length !== 6}
-                                      onClick={test2faCode}
-                                    >
-                                      Test code
-                                    </button>
-                                  </div>
-                                  {otpCheckOk ? (
-                                    <p className="text-[11px] text-emerald-700 font-medium">
-                                      Code matches — you can enable 2FA now.
-                                    </p>
-                                  ) : null}
-                                </TwoFaSetupDisplay>
-                                <button
-                                  type="button"
-                                  className="w-full h-9 text-xs rounded-xl border border-[#1E7EB8]/25 text-[#4A6B82] hover:bg-white"
-                                  disabled={busy}
-                                  onClick={refresh2faSetup}
-                                >
-                                  Regenerate setup key (after deleting old Google Authenticator entries)
-                                </button>
-                              </div>
-                            )}
-                          </>
-                        )}
-
-                        {step === STEPS.verify2fa && (
-                          <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-[#4A6B82] uppercase tracking-wider">
-                              Authenticator Code
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              maxLength={6}
-                              placeholder="123456"
-                              className="w-full h-11 rounded-xl bg-white/90 border border-[#1E7EB8]/25 text-[#0C2F4A] placeholder:text-[#4A6B82]/45 px-3 text-sm outline-none focus:border-[#1E7EB8]/70"
-                              value={otp}
-                              onChange={(e) => setOtp(e.target.value.replace(/\D+/g, "").slice(0, 6))}
-                              autoFocus
-                            />
-                          </div>
-                        )}
-
-                        <button
-                          type="submit"
-                          className="w-full h-11 rounded-xl bg-[#1E7EB8] hover:bg-[#1869A0] text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
-                          disabled={isLoading}
-                        >
-                          {isLoading ? <FiRefreshCw className="animate-spin" /> : <FiArrowRight />}
-                          {isLoading
-                            ? "Processing..."
-                            : step === STEPS.credentials
-                              ? "Continue"
-                              : step === STEPS.forgotStart
-                                ? "Continue"
-                                : step === STEPS.forgotReset
-                                  ? "Reset Password"
-                                  : step === STEPS.changePassword
-                                    ? "Update Password"
-                                    : step === STEPS.setup2fa && !twoFaSetup
-                                      ? "Generate 2FA Key"
-                                      : step === STEPS.setup2fa
-                                        ? "Enable 2FA & Sign In"
-                                        : "Verify & Sign In"}
-                        </button>
-
-                        {(step === STEPS.forgotStart || step === STEPS.forgotReset) && (
-                          <button
-                            type="button"
-                            onClick={resetToLogin}
-                            className="w-full h-10 text-sm text-[#4A6B82] hover:text-[#0C2F4A]"
-                          >
-                            Back to Sign In
-                          </button>
-                        )}
-
-                        {step === STEPS.credentials && (
+                      <div className="space-y-2">
+                        <div className="flex justify-between items-center">
+                          <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4B004B]/70">
+                            Password
+                          </label>
                           <button
                             type="button"
                             onClick={() => {
-                              setShowEmergency(false);
-                              resetToLogin();
+                              setStep(STEPS.forgotStart);
+                              setError("");
+                              setPassword("");
                             }}
-                            className="w-full text-[11px] text-[#4A6B82]/70 hover:text-[#0C2F4A]"
+                            className="text-[12px] text-[#830283] hover:text-[#4D0078] hover:underline"
                           >
-                            Hide emergency access
+                            Forgot password?
                           </button>
-                        )}
-                      </form>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
+                        </div>
+                        <div className="relative">
+                          <FiLock className="absolute left-3 top-1/2 -translate-y-1/2 text-[#830283]" />
+                          <input
+                            type="password"
+                            required
+                            autoComplete="current-password"
+                            placeholder="Your password"
+                            className={`${fieldClass} pl-10`}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[12px] text-[#4B004B]/70 flex items-start gap-2">
+                        <FiShield className="mt-0.5 shrink-0 text-[#830283]" size={14} />
+                        After your password, sign-in asks for the 6-digit code from Google Authenticator.
+                      </p>
+                    </>
+                  )}
 
-            <button
-              type="button"
-              onClick={onFooterClick}
-              className="text-[10px] text-[#4A6B82]/55 hover:text-[#4A6B82] font-medium uppercase tracking-[0.2em] select-none"
-            >
-              © 2026 OceanBazar Enterprise · Secure Protocol
-            </button>
+                  {step === STEPS.forgotStart && (
+                    <div className="space-y-2">
+                      <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4B004B]/70">
+                        Username or email
+                      </label>
+                      <div className="relative">
+                        <FiUser className="absolute left-3 top-1/2 -translate-y-1/2 text-[#830283]" />
+                        <input
+                          type="text"
+                          required
+                          placeholder="Username or email"
+                          className={`${fieldClass} pl-10`}
+                          value={username}
+                          onChange={(e) => setUsername(e.target.value)}
+                          autoFocus
+                        />
+                      </div>
+                      <p className="text-[12px] text-[#4B004B]/70">
+                        You will need Google Authenticator to confirm it is you.
+                      </p>
+                    </div>
+                  )}
+
+                  {(step === STEPS.changePassword || step === STEPS.forgotReset) && (
+                    <>
+                      {step === STEPS.forgotReset && (
+                        <div className="space-y-2">
+                          <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4B004B]/70">
+                            Authenticator code
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            required
+                            maxLength={6}
+                            placeholder="123456"
+                            className={`${fieldClass} tracking-[0.3em] text-center font-semibold`}
+                            value={otp}
+                            onChange={(e) => setOtp(e.target.value.replace(/\D+/g, "").slice(0, 6))}
+                            autoFocus
+                          />
+                        </div>
+                      )}
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4B004B]/70">
+                          New password
+                        </label>
+                        <div className="relative">
+                          <FiKey className="absolute left-3 top-1/2 -translate-y-1/2 text-[#830283]" />
+                          <input
+                            type="password"
+                            required
+                            minLength={8}
+                            autoComplete="new-password"
+                            placeholder="At least 8 characters"
+                            className={`${fieldClass} pl-10`}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4B004B]/70">
+                          Confirm password
+                        </label>
+                        <div className="relative">
+                          <FiKey className="absolute left-3 top-1/2 -translate-y-1/2 text-[#830283]" />
+                          <input
+                            type="password"
+                            required
+                            minLength={8}
+                            autoComplete="new-password"
+                            placeholder="Repeat the new password"
+                            className={`${fieldClass} pl-10`}
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {step === STEPS.setup2fa && (
+                    <>
+                      {!twoFaSetup ? (
+                        <div className="rounded-xl border border-[#4B004B]/10 bg-[#FAF8F4] p-4 text-xs text-[#4B004B]/80">
+                          <FiShield className="inline mr-1 text-[#830283]" />
+                          Two-factor authentication is required. Continue to generate your QR code and setup key.
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-[#4B004B]/10 bg-[#FAF8F4] p-3 space-y-3">
+                          <TwoFaSetupDisplay
+                            key={twoFaSetup.setupToken}
+                            secret={twoFaSetup.secret}
+                            otpauthUrl={twoFaSetup.otpauthUrl}
+                            secretHint={twoFaSetup.secretHint}
+                            manualEntryKey={twoFaSetup.manualEntryKey}
+                            accountLabel={twoFaSetup.accountLabel}
+                          >
+                            <div className="flex gap-2">
+                              <input
+                                value={otp}
+                                onChange={(e) => {
+                                  setOtp(e.target.value.replace(/\D+/g, "").slice(0, 6));
+                                  setOtpCheckOk(false);
+                                }}
+                                className={`${fieldClass} flex-1 tracking-[0.3em] text-center font-semibold`}
+                                placeholder="6-digit code"
+                                inputMode="numeric"
+                                maxLength={6}
+                                required
+                              />
+                              <button
+                                type="button"
+                                className="h-12 px-3 text-xs shrink-0 rounded-xl border border-[#4B004B]/15 text-[#4B004B] hover:bg-white"
+                                disabled={busy || otp.length !== 6}
+                                onClick={test2faCode}
+                              >
+                                Test code
+                              </button>
+                            </div>
+                            {otpCheckOk ? (
+                              <p className="text-[11px] text-emerald-800 font-medium">
+                                Code matches. You can enable authenticator sign-in now.
+                              </p>
+                            ) : null}
+                          </TwoFaSetupDisplay>
+                          <button
+                            type="button"
+                            className="w-full h-9 text-xs rounded-xl border border-[#4B004B]/15 text-[#4B004B]/80 hover:bg-white"
+                            disabled={busy}
+                            onClick={refresh2faSetup}
+                          >
+                            Regenerate setup key
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {step === STEPS.verify2fa && (
+                    <div className="space-y-2">
+                      <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4B004B]/70">
+                        Authenticator code
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        required
+                        maxLength={6}
+                        placeholder="123456"
+                        className={`${fieldClass} tracking-[0.3em] text-center font-semibold`}
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value.replace(/\D+/g, "").slice(0, 6))}
+                        autoFocus
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="w-full h-12 rounded-xl bg-[#830283] hover:bg-[#4D0078] text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+                    disabled={isLoading}
+                  >
+                    {isLoading ? <FiRefreshCw className="animate-spin" /> : <FiArrowRight />}
+                    {isLoading
+                      ? "Please wait…"
+                      : step === STEPS.credentials
+                        ? "Continue"
+                        : step === STEPS.forgotStart
+                          ? "Continue"
+                          : step === STEPS.forgotReset
+                            ? "Reset password"
+                            : step === STEPS.changePassword
+                              ? "Update password"
+                              : step === STEPS.setup2fa && !twoFaSetup
+                                ? "Generate authenticator key"
+                                : step === STEPS.setup2fa
+                                  ? "Enable authenticator and sign in"
+                                  : "Verify and sign in"}
+                  </button>
+
+                  {(step === STEPS.forgotStart || step === STEPS.forgotReset) && (
+                    <button
+                      type="button"
+                      onClick={resetToLogin}
+                      className="w-full h-10 text-sm text-[#4B004B]/70 hover:text-[#4B004B]"
+                    >
+                      Back to sign in
+                    </button>
+                  )}
+                </form>
+              )}
+            </div>
+
+            <p className="text-[11px] uppercase tracking-[0.18em] text-[#4B004B]/45">
+              © 2026 Blooming Buy · Quality & Integrity
+            </p>
           </motion.div>
-        </div>
+        </main>
       </div>
     </div>
   );

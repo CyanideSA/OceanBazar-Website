@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { getToken } from "../lib/auth";
 import { resolveAdminApiBase } from "../lib/api";
+import { readMigrated, writeMigrated } from "../lib/storageMigrate";
 
-const LS_SOUND = "oceanbazar_admin_sound_enabled";
+const LS_SOUND = "bloomingbuy_admin_sound_enabled";
+const LEGACY_SOUND = "oceanbazar_admin_sound_enabled";
 
 function getBffUrl() {
   return resolveAdminApiBase();
@@ -53,7 +55,7 @@ export default function useAdminBffSocket(
     notifications: 0,
   });
   const [lastEventType, setLastEventType] = useState("");
-  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem(LS_SOUND) !== "0");
+  const [soundEnabled, setSoundEnabled] = useState(() => readMigrated(localStorage, LS_SOUND, LEGACY_SOUND) !== "0");
   const soundEnabledRef = useRef(soundEnabled);
   const socketRef = useRef(null);
 
@@ -83,7 +85,7 @@ export default function useAdminBffSocket(
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
-      localStorage.setItem(LS_SOUND, next ? "1" : "0");
+      writeMigrated(localStorage, LS_SOUND, LEGACY_SOUND, next ? "1" : "0");
       return next;
     });
   }, []);

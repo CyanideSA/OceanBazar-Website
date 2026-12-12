@@ -12,7 +12,7 @@ import { adminApi } from "../lib/api";
 import { useToast } from "../components/ToastProvider";
 import { format, subDays, eachDayOfInterval } from "date-fns";
 
-const COLORS = ["#1f6feb", "#238636", "#d29922", "#da3633", "#8957e5", "#39c5cf"];
+const COLORS = ["#830283", "#1A7F37", "#E6C27A", "#CF222E", "#4D0078", "#2E0A71"];
 
 const TABS = [
   { id: "sales", label: "Sales & Revenue", icon: FiTrendingUp },
@@ -162,7 +162,7 @@ export default function AnalyticsPage({ liveTick = 0 }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-crm-text-bright tracking-tight">Business Intelligence</h2>
-          <p className="text-crm-text-dim text-sm">Deep dive into OceanBazar's performance metrics</p>
+          <p className="text-crm-text-dim text-sm">A closer look at Blooming Buy performance</p>
         </div>
         <div className="flex items-center gap-2">
           <button className="crm-btn">

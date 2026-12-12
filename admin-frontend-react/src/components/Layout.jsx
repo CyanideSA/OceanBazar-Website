@@ -35,7 +35,7 @@ const NAV_GROUPS = [
       { key: "returns", label: "Returns", icon: FiCornerUpLeft },
       { key: "payments", label: "Payments", icon: FiCreditCard },
       { key: "coupons", label: "Coupons", icon: FiTag },
-      { key: "obPoints", label: "OB Points", icon: FiStar },
+      { key: "obPoints", label: "Bloom Points", icon: FiStar },
     ]
   },
   {

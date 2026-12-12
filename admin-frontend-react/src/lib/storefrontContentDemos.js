@@ -1,11 +1,11 @@
 /**
  * Demo payloads for Settings → Brand / Content / Storefront Lists.
- * Click “Load demos” in CRM, then Save to publish to live + lite storefronts.
+ * Click “Load demos” in CRM, then Save to publish to the storefront.
  */
 export const STOREFRONT_CONTENT_DEMOS = {
-  logoLightUrl: "https://bloomingbuy.shop/ob-brand-logo.png?v=13",
-  logoDarkUrl: "https://bloomingbuy.shop/ob-footer-logo.png?v=13",
-  faviconUrl: "https://bloomingbuy.shop/ob-brand-logo.png?v=13",
+  logoLightUrl: "https://bloomingbuy.shop/brand/blooming-buy-logo-960.png?v=bb2",
+  logoDarkUrl: "https://bloomingbuy.shop/brand/blooming-buy-logo-960.png?v=bb2",
+  faviconUrl: "https://bloomingbuy.shop/brand/favicon.png",
   defaultBannerRotationMs: 5500,
   testimonialCarouselMs: 7000,
   testimonials: [

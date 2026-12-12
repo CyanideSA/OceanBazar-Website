@@ -129,7 +129,7 @@ export default function AiMarketingPage() {
         };
         return { ...f, steps };
       });
-      toast.success(r.source === "heuristic" ? "Generated (heuristic fallback)" : "AI copy generated");
+      toast.success("Copy generated");
     } catch {
       toast.error("Generation failed");
     } finally {
