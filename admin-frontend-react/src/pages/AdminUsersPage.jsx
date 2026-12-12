@@ -151,7 +151,7 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
               <input className="crm-input" placeholder="janedoe" value={form.username} onChange={e => set("username", e.target.value)} /></div>
           </div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Email</label>
-            <input className="crm-input" type="email" placeholder="jane@oceanbazar.com.bd" value={form.email} onChange={e => set("email", e.target.value)} />
+            <input className="crm-input" type="email" placeholder="jane@bloomingbuy.shop" value={form.email} onChange={e => set("email", e.target.value)} />
             <p className="text-[11px] text-crm-text-muted">Work email for this teammate. They sign in with username, password, and Google Authenticator.</p>
           </div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Initial Password</label>

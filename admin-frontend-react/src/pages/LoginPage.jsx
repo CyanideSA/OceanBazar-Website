@@ -46,6 +46,8 @@ export default function LoginPage({ onLogin, loading }) {
     try {
       sessionStorage.removeItem("oceanbazar_admin_sso_error");
       sessionStorage.removeItem("oceanbazar_admin_legacy_login");
+      sessionStorage.removeItem("bloomingbuy_admin_sso_error");
+      sessionStorage.removeItem("bloomingbuy_admin_legacy_login");
     } catch {
       /* ignore */
     }

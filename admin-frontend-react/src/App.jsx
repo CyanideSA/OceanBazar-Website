@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { adminApi, api, resetAdminAuthErrorFlag, resolveAdminApiBase, markAdminLoginSuccess, isWithinAdminLoginGrace } from "./lib/api";
 import { clearSession, getAdminUser, getToken, setSession } from "./lib/auth";
+import { DEEP_LINK, setDeepLink } from "./lib/deepLink";
+import { readMigrated, writeMigrated } from "./lib/storageMigrate";
 import { hasPermission, setCustomRolePermissions } from "./auth/permissionMatrix";
 import Layout from "./components/LayoutV2";
 import LoginPage from "./pages/LoginPage";
@@ -73,7 +75,9 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [theme, setTheme] = useState(() => {
     // Default: light. Only use dark when the admin previously chose it.
-    const saved = typeof window !== "undefined" ? localStorage.getItem("oceanbazar_admin_theme") : null;
+    const saved = typeof window !== "undefined"
+      ? readMigrated(localStorage, "bloomingbuy_admin_theme", "oceanbazar_admin_theme")
+      : null;
     return saved === "dark" ? "dark" : "light";
   });
   
@@ -216,7 +220,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-crm-theme", theme);
-    localStorage.setItem("oceanbazar_admin_theme", theme);
+    writeMigrated(localStorage, "bloomingbuy_admin_theme", "oceanbazar_admin_theme", theme);
   }, [theme]);
 
   const handleLogin = async (payload) => {
@@ -289,15 +293,15 @@ export default function App() {
 
   const navigateTo = useCallback((module, opts = {}) => {
     if (opts.customerId) {
-      try { sessionStorage.setItem("oceanbazar_customer_detail", opts.customerId); } catch { /* ignore */ }
+      setDeepLink(DEEP_LINK.customer, opts.customerId);
       setCustomerDetailId(opts.customerId);
     }
     if (opts.timelineCustomerId) {
-      try { sessionStorage.setItem("oceanbazar_timeline_customer", opts.timelineCustomerId); } catch { /* ignore */ }
+      setDeepLink(DEEP_LINK.timeline, opts.timelineCustomerId);
     }
     if (opts.orderId) {
       setOrdersSearch(opts.orderId);
-      try { sessionStorage.setItem("oceanbazar_order_detail", opts.orderId); } catch { /* ignore */ }
+      setDeepLink(DEEP_LINK.order, opts.orderId);
     }
     if (opts.productId) setProductsSearch(opts.productId);
     if (opts.returnId) setReturnDetailId(opts.returnId);
@@ -343,7 +347,7 @@ export default function App() {
       <CustomersPage
         initialCustomerId={customerDetailId}
         onOpenTimeline={(customerId) => {
-          try { sessionStorage.setItem("oceanbazar_timeline_customer", customerId || ""); } catch { /* ignore */ }
+          setDeepLink(DEEP_LINK.timeline, customerId || "");
           setActive("customerTimeline");
         }}
       />

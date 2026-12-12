@@ -131,7 +131,7 @@ export default function AnalyticsAiPage() {
                         <td className="tabular-nums text-crm-text-dim">{p.dailyRate.toFixed(1)}/day</td>
                       </tr>
                     ))}
-                    {restock.length === 0 && <tr><td colSpan={4} className="py-8 text-center text-crm-text-dim">No demand predictions — run recompute in CRM Intelligence</td></tr>}
+                    {restock.length === 0 && <tr><td colSpan={4} className="py-8 text-center text-crm-text-dim">No demand predictions yet</td></tr>}
                   </tbody>
                 </table>
               </div>

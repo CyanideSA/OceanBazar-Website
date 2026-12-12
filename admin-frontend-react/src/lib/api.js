@@ -547,7 +547,6 @@ export const adminApi = {
   intelRestock: () => api.get("/api/admin/intelligence/restock").then((r) => r.data),
   intelInsights: () => api.get("/api/admin/intelligence/insights").then((r) => r.data),
   intelCustomerTimeline: (id) => api.get(`/api/admin/intelligence/customers/${id}/timeline`).then((r) => r.data),
-  intelRecompute: (payload) => api.post("/api/admin/intelligence/recompute", payload || {}).then((r) => r.data),
   // Sales pipeline CRM
   pipelines: () => api.get("/api/admin/intelligence/pipelines").then((r) => r.data),
   createPipeline: (payload) => api.post("/api/admin/intelligence/pipelines", payload).then((r) => r.data),

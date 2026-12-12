@@ -525,7 +525,7 @@ function AiInsightsPanel() {
           AI Insights
         </h3>
         <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-crm-bg-hover text-crm-text-dim">
-          {insights.mlConfigured ? "ML active" : "Heuristic mode"}
+          {insights.mlConfigured ? "Model" : "On-site forecast"}
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

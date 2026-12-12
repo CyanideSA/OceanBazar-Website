@@ -16,7 +16,15 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem("oceanbazar_admin_theme");
+          var t = localStorage.getItem("bloomingbuy_admin_theme");
+          if (!t) {
+            var legacy = localStorage.getItem("oceanbazar_admin_theme");
+            if (legacy) {
+              localStorage.setItem("bloomingbuy_admin_theme", legacy);
+              localStorage.removeItem("oceanbazar_admin_theme");
+              t = legacy;
+            }
+          }
           document.documentElement.setAttribute("data-crm-theme", t === "dark" ? "dark" : "light");
         } catch (e) {
           document.documentElement.setAttribute("data-crm-theme", "light");
