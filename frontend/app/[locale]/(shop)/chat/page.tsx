@@ -25,6 +25,8 @@ type Msg = {
   quickReplies?: string[];
   message_type?: string;
   content?: unknown;
+  attachments?: string[];
+  senderAvatar?: string | null;
 };
 
 type Session = {
@@ -35,14 +37,23 @@ type Session = {
   customer_name: string;
   customer_issue: string | null;
   agent_name: string | null;
+  agent_avatar?: string | null;
 };
 
 type IntakeForm = { name: string; email: string; phone: string; issue: string; details: string };
 
 /* ─── helpers ────────────────────────────────────────────────────────────────── */
 
+function normalizedChatTime(iso: string) {
+  const raw = String(iso || '').trim();
+  if (!raw) return new Date().toISOString();
+  if (/[zZ]$|[+-]\d{2}:\d{2}$/.test(raw)) return raw;
+  const withT = raw.includes('T') ? raw : raw.replace(' ', 'T');
+  return `${withT}Z`;
+}
+
 function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
+  return new Date(normalizedChatTime(iso)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 function richChat(text: string) {
@@ -98,10 +109,12 @@ function MessageBubble({
   return (
     <div className={cn('flex items-end gap-2 mb-3', isUser ? 'flex-row-reverse' : 'flex-row')}>
       <div className={cn(
-        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
-        isUser ? 'bg-primary text-primary-foreground' : isBot ? 'bg-violet-500/20 text-violet-600' : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400',
+        'flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold',
+        isUser ? 'bg-primary text-primary-foreground' : isBot ? 'bg-violet-500/20 text-violet-600' : 'bg-emerald-500/20 text-emerald-700',
       )}>
-        {isUser ? <User className="h-3.5 w-3.5" /> : isBot ? <Bot className="h-3.5 w-3.5" /> : <HeadphonesIcon className="h-3.5 w-3.5" />}
+        {msg.senderAvatar ? (
+          <img src={msg.senderAvatar} alt="" className="h-full w-full object-cover" />
+        ) : isUser ? <User className="h-3.5 w-3.5" /> : isBot ? <Bot className="h-3.5 w-3.5" /> : <HeadphonesIcon className="h-3.5 w-3.5" />}
       </div>
 
       <div className={cn('flex max-w-[78%] flex-col', isUser ? 'items-end' : 'items-start')}>
@@ -117,6 +130,19 @@ function MessageBubble({
               : 'rounded-tl-sm bg-muted text-foreground',
         )}>
           <p className="whitespace-pre-wrap break-words">{richChat(msg.message)}</p>
+          {Array.isArray(msg.attachments) && msg.attachments.length > 0 ? (
+            <div className="mt-2 space-y-1">
+              {msg.attachments.map((url) => (
+                /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(url) ? (
+                  <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="block">
+                    <img src={url} alt="" className="max-h-40 rounded-lg object-contain" />
+                  </a>
+                ) : (
+                  <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="block text-xs font-semibold underline">View / Download</a>
+                )
+              ))}
+            </div>
+          ) : null}
           {msg.message_type === 'product_card' && Array.isArray(msg.content) ? (
             <ProductCardChat products={msg.content as ProductCardData[]} onAction={onAction} />
           ) : null}
@@ -292,19 +318,21 @@ function IntakeFormModal({
 
 /* ─── Status bar ──────────────────────────────────────────────────────────────── */
 
-function StatusBar({ status, agentName }: { status: Session['status']; agentName: string | null }) {
+function StatusBar({ status, agentName, agentAvatar }: { status: Session['status']; agentName: string | null; agentAvatar?: string | null }) {
   const cfg = {
     bot: { dot: 'bg-violet-500', label: 'Blooming Buy Assistant', sub: 'AI-powered support • Online 24/7' },
     waiting_agent: { dot: 'bg-amber-400 animate-pulse', label: 'Connecting you…', sub: 'Finding an available agent' },
-    active: { dot: 'bg-emerald-500', label: agentName || 'OB Agent', sub: 'Human agent • Online' },
+    active: { dot: 'bg-emerald-500', label: agentName || 'Support agent', sub: 'Human agent • Online' },
     finished: { dot: 'bg-muted-foreground', label: 'Conversation closed', sub: 'Resolved' },
     not_resolved: { dot: 'bg-amber-400 animate-pulse', label: 'Blooming Buy Support', sub: 'Waiting for agent' },
   }[status] || { dot: 'bg-muted-foreground', label: 'Blooming Buy Support', sub: '' };
 
   return (
     <div className="flex items-center gap-3 border-b border-border bg-primary px-5 py-3.5">
-      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20">
-        {status === 'active' ? <HeadphonesIcon className="h-5 w-5 text-primary-foreground" /> : <Bot className="h-5 w-5 text-primary-foreground" />}
+      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/20">
+        {agentAvatar ? (
+          <img src={agentAvatar} alt="" className="h-full w-full object-cover" />
+        ) : status === 'active' ? <HeadphonesIcon className="h-5 w-5 text-primary-foreground" /> : <Bot className="h-5 w-5 text-primary-foreground" />}
         <span className={cn('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-primary', cfg.dot)} />
       </div>
       <div className="flex-1 min-w-0">
@@ -397,10 +425,10 @@ function EnabledChatPage() {
       api.post('/chat/read', { sessionId, visitorId }).catch(() => null);
     };
 
-    const onAgentJoined = (payload: { sessionId: string; agentName: string; message: Msg; systemMessage: Msg }) => {
+    const onAgentJoined = (payload: { sessionId: string; agentName: string; agentAvatar?: string | null; message: Msg; systemMessage: Msg }) => {
       if (payload.sessionId !== sessionId) return;
       setAgentTyping(false);
-      setSession((s) => s ? { ...s, status: 'active', agent_name: payload.agentName } : s);
+      setSession((s) => s ? { ...s, status: 'active', agent_name: payload.agentName, agent_avatar: payload.agentAvatar || s.agent_avatar } : s);
       setMessages((p) => [...p, payload.systemMessage, payload.message]);
     };
 
@@ -572,7 +600,7 @@ function EnabledChatPage() {
         ) : (
           <>
             {/* Status header */}
-            <StatusBar status={session.status} agentName={session.agent_name} />
+            <StatusBar status={session.status} agentName={session.agent_name} agentAvatar={session.agent_avatar} />
 
             {/* Messages */}
             <div className="flex-1 overflow-y-auto px-4 py-4 scroll-smooth">

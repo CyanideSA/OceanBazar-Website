@@ -141,12 +141,12 @@ export default function MetaPage() {
           ))}
         </div>
         <button className="crm-btn-primary" disabled={loading} onClick={saveConnect}>Save connection</button>
-        {status?.configured && <p className="text-xs text-emerald-600">Graph API configured · WhatsApp via Meta Cloud API</p>}
+        {status?.configured && <p className="text-xs text-emerald-600">Meta Graph API configured</p>}
       </div>
 
       {(waTemplates.order || waTemplates.shipping) && (
         <div className="crm-card space-y-2 p-4">
-          <h3 className="font-bold text-crm-text-bright">WhatsApp message templates</h3>
+          <h3 className="font-bold text-crm-text-bright">Message templates</h3>
           <p className="text-xs text-crm-text-dim">Order confirm: <code>{waTemplates.order || "—"}</code></p>
           <p className="text-xs text-crm-text-dim">Shipping update: <code>{waTemplates.shipping || "—"}</code></p>
         </div>

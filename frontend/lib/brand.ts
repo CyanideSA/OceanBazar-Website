@@ -17,13 +17,6 @@ export function supportPhoneE164(display: string = SUPPORT_PHONE_DISPLAY): strin
   return display.replace(/[^\d]/g, '');
 }
 
-export function whatsappHref(message?: string): string {
-  const phone = supportPhoneE164();
-  if (!phone) return '/contact';
-  const text = message ? `?text=${encodeURIComponent(message)}` : '';
-  return `https://wa.me/${phone}${text}`;
-}
-
 /** Facebook page URL doubles as the Messenger entry until a dedicated m.me link is configured. */
 export function messengerHref(facebookUrl?: string | null): string | null {
   const url = String(facebookUrl || '').trim();

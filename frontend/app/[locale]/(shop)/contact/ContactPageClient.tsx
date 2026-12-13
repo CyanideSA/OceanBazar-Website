@@ -7,7 +7,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Mail, Phone, MapPin, Facebook, Instagram, Youtube, Twitter, MessageCircle, Briefcase } from 'lucide-react';
 import { storefrontApi } from '@/lib/api';
 import LiveChatLink from '@/components/chat/LiveChatLink';
-import MessageUsLink from '@/components/shared/MessageUsLink';
 import Logo from '@/components/shared/Logo';
 import { messengerHref } from '@/lib/brand';
 import { ThreadsIcon } from '@/components/shared/ThreadsIcon';
@@ -144,12 +143,6 @@ export default function ContactPageClient({
       </section>
 
       <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <MessageUsLink
-          message="Hello Blooming Buy, I would like to place an order."
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-soft transition hover:brightness-105"
-        >
-          WhatsApp
-        </MessageUsLink>
         {messengerHref(settings?.facebookUrl) ? (
           <a
             href={messengerHref(settings?.facebookUrl) || '#'}

@@ -11,6 +11,7 @@ export interface ChatMessage {
   message: string;
   sender: 'user' | 'bot' | 'agent' | 'system';
   senderName?: string;
+  senderAvatar?: string | null;
   timestamp: string;
   status?: string;
   readAt?: string | null;
@@ -27,12 +28,39 @@ interface Props {
   onAction: (action: string, payload: Record<string, unknown>) => void;
 }
 
+function normalizedStamp(iso: string) {
+  const raw = String(iso || '').trim();
+  if (!raw) return new Date().toISOString();
+  if (/[zZ]$|[+-]\d{2}:\d{2}$/.test(raw)) return raw;
+  return `${raw.includes('T') ? raw : raw.replace(' ', 'T')}Z`;
+}
+
 function renderRichText(text: string) {
   const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, i) =>
     part.startsWith('**') && part.endsWith('**')
       ? <strong key={i}>{part.slice(2, -2)}</strong>
       : <span key={i}>{part}</span>,
+  );
+}
+
+function AttachmentList({ urls }: { urls?: string[] }) {
+  if (!urls?.length) return null;
+  return (
+    <div className="mt-2 space-y-1">
+      {urls.map((url) => {
+        const image = /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(url);
+        return image ? (
+          <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="block">
+            <img src={url} alt="" className="max-h-40 rounded-lg object-contain" />
+          </a>
+        ) : (
+          <a key={url} href={url} target="_blank" rel="noopener noreferrer" download className="block text-xs font-semibold underline">
+            View / Download
+          </a>
+        );
+      })}
+    </div>
   );
 }
 
@@ -62,8 +90,10 @@ export function ChatMessageRenderer({ msg, userInitial = 'U', onQuickReply, onAc
   return (
     <div className={cn('flex items-end gap-2', isUser ? 'justify-end' : 'justify-start')}>
       {!isUser && (
-        <span className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-primary/10 text-primary">
-          {isBot ? <Bot className="h-3.5 w-3.5" /> : <MessageCircle className="h-3.5 w-3.5" />}
+        <span className="flex h-7 w-7 flex-none items-center justify-center overflow-hidden rounded-full bg-primary/10 text-primary">
+          {msg.senderAvatar ? (
+            <img src={msg.senderAvatar} alt="" className="h-full w-full object-cover" />
+          ) : isBot ? <Bot className="h-3.5 w-3.5" /> : <MessageCircle className="h-3.5 w-3.5" />}
         </span>
       )}
       <div
@@ -87,6 +117,7 @@ export function ChatMessageRenderer({ msg, userInitial = 'U', onQuickReply, onAc
           </div>
         )}
         <p className="whitespace-pre-wrap break-words leading-snug">{renderRichText(msg.message)}</p>
+        <AttachmentList urls={msg.attachments} />
         {products && <ProductCardChat products={products} onAction={onAction} />}
         {order && <OrderTimeline order={order} />}
         {systemAction && (
@@ -105,7 +136,7 @@ export function ChatMessageRenderer({ msg, userInitial = 'U', onQuickReply, onAc
           <QuickReplyChips replies={msg.quickReplies} onSelect={onQuickReply} />
         )}
         <div className={cn('mt-1 text-[10px]', isUser ? 'text-primary-foreground/60 text-right' : 'text-muted-foreground')}>
-          {new Date(msg.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' })}
+          {new Date(normalizedStamp(msg.timestamp)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </div>
       </div>
       {isUser && (

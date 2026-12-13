@@ -2,7 +2,7 @@
 import {
   FiSend, FiSearch, FiCheckCircle,
   FiMessageSquare, FiSlash, FiHeadphones, FiAlertCircle,
-  FiEdit3, FiRefreshCw, FiZap, FiChevronDown,
+  FiEdit3, FiRefreshCw, FiZap, FiChevronDown, FiPaperclip,
 } from "react-icons/fi";
 import { adminApi, resolveAdminApiBase } from "../lib/api";
 import { getAdminRealtimeToken } from "../lib/realtimeAuth";
@@ -37,7 +37,31 @@ const STATUS = {
 
 function fmtTime(ts) {
   if (!ts) return "";
-  try { return format(new Date(ts), "HH:mm"); } catch { return ""; }
+  try {
+    const raw = String(ts);
+    const iso = /[zZ]$|[+-]\d{2}:\d{2}$/.test(raw) ? raw : `${raw.includes("T") ? raw : raw.replace(" ", "T")}Z`;
+    return format(new Date(iso), "HH:mm");
+  } catch { return ""; }
+}
+
+function AttachmentBits({ urls }) {
+  if (!Array.isArray(urls) || !urls.length) return null;
+  return (
+    <div className="mt-2 space-y-1">
+      {urls.map((url) => {
+        const image = /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(String(url));
+        return image ? (
+          <a key={url} href={url} target="_blank" rel="noreferrer" className="block">
+            <img src={url} alt="" className="max-h-40 rounded-lg object-contain bg-black/5" />
+          </a>
+        ) : (
+          <a key={url} href={url} target="_blank" rel="noreferrer" className="inline-flex text-xs font-semibold underline">
+            View / Download
+          </a>
+        );
+      })}
+    </div>
+  );
 }
 function fmtAgo(ts) {
   if (!ts) return "";
@@ -124,19 +148,22 @@ function Bubble({ msg, myAgentId }) {
   return (
     <div className={`flex ${align} mb-2`}>
       <div className="max-w-[75%]">
-        {(isBot || (!isMe && msg.sender === "agent")) && (
-          <p className="mb-1 text-[11px] font-semibold text-muted-foreground">
-            {isBot ? "🤖 OB Bot" : msg.senderName || "Agent"}
+        {(isBot || (!isMe && msg.sender === "agent") || isUser) && (
+          <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+            {msg.senderAvatar ? <img src={msg.senderAvatar} alt="" className="h-4 w-4 rounded-full object-cover" /> : null}
+            {isBot ? "Blooming Buy Assistant" : isUser ? (msg.senderName || "Customer") : (msg.senderName || "Agent")}
           </p>
         )}
         <div className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${bubbleCls}`}>
           <p className="whitespace-pre-wrap break-words">{msg.message}</p>
+          <AttachmentBits urls={msg.attachments} />
           {msg.message_type === "product_card" && Array.isArray(msg.content) && (
             <div className="mt-2 space-y-1.5">
               {msg.content.map((p) => (
                 <div key={p.id} className="rounded-lg border border-border/50 bg-background/60 p-2 text-xs">
                   <p className="font-semibold">{p.name}</p>
                   <p className="text-primary">৳{Number(p.price || 0).toLocaleString()}</p>
+                  <p>{Number(p.stock || 0) > 0 ? "In stock" : "Out of stock"}</p>
                 </div>
               ))}
             </div>
@@ -425,12 +452,13 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
   };
 
   /* ── Send message ─────────────────────────────────────────────────────── */
-  const handleSend = async (e) => {
+  const handleSend = async (e, attachments = []) => {
     if (e) e.preventDefault();
-    if (!draft.trim() || !activeSession || sending) return;
+    const files = Array.isArray(attachments) ? attachments : [];
+    if ((!draft.trim() && !files.length) || !activeSession || sending) return;
     setSending(true);
     try {
-      const res = await adminApi.chatSendMessage(activeSession.id, { message: draft.trim() });
+      const res = await adminApi.chatSendMessage(activeSession.id, { message: draft.trim(), attachments: files });
       const newMsg = res?.message;
       if (newMsg) {
         setMessages((p) => {
@@ -559,9 +587,13 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
               >
                 {/* Avatar */}
                 <div className="relative shrink-0">
-                  <div className="h-9 w-9 rounded-full bg-crm-primary/20 flex items-center justify-center text-sm font-bold text-crm-primary">
-                    {(s.customer_name || "?")[0].toUpperCase()}
-                  </div>
+                  {s.customer_avatar ? (
+                    <img src={s.customer_avatar} alt="" className="h-9 w-9 rounded-full object-cover" />
+                  ) : (
+                    <div className="h-9 w-9 rounded-full bg-crm-primary/20 flex items-center justify-center text-sm font-bold text-crm-primary">
+                      {(s.customer_name || "?")[0].toUpperCase()}
+                    </div>
+                  )}
                   <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-crm-bg-card ${st.dot}`} />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -606,9 +638,13 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
             <div className="flex items-center justify-between gap-3 border-b border-crm-border bg-crm-bg-alt/60 px-5 py-3 backdrop-blur-md">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative shrink-0">
-                  <div className="h-10 w-10 rounded-full bg-crm-primary/20 flex items-center justify-center text-sm font-bold text-crm-primary">
-                    {(activeSession.customer_name || "?")[0].toUpperCase()}
-                  </div>
+                  {activeSession.customer_avatar ? (
+                    <img src={activeSession.customer_avatar} alt="" className="h-10 w-10 rounded-full object-cover" />
+                  ) : (
+                    <div className="h-10 w-10 rounded-full bg-crm-primary/20 flex items-center justify-center text-sm font-bold text-crm-primary">
+                      {(activeSession.customer_name || "?")[0].toUpperCase()}
+                    </div>
+                  )}
                   <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-crm-bg-card ${(STATUS[activeSession.status] || STATUS.bot).dot}`} />
                 </div>
                 <div className="min-w-0">
@@ -716,6 +752,28 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
                   >
                     <FiZap size={15} />
                   </button>
+                  <button
+                    type="button"
+                    disabled={!canWrite}
+                    title="Attach a file"
+                    onClick={() => document.getElementById("admin-chat-file")?.click()}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-crm-border text-crm-text-dim hover:border-crm-primary/50 hover:text-crm-primary transition-colors disabled:opacity-30"
+                  >
+                    <FiPaperclip size={15} />
+                  </button>
+                  <input id="admin-chat-file" type="file" className="hidden" accept="image/*,.pdf,.doc,.docx"
+                    onChange={async (ev) => {
+                      const file = ev.target.files?.[0];
+                      ev.target.value = "";
+                      if (!file) return;
+                      try {
+                        const uploaded = await adminApi.uploadMedia(file, "chat");
+                        const url = uploaded.secureUrl || uploaded.url;
+                        if (url) await handleSend(null, [url]);
+                      } catch (err) {
+                        toast.error(err?.response?.data?.error || "Upload failed");
+                      }
+                    }} />
                   <textarea
                     rows={1}
                     value={draft}

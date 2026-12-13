@@ -83,8 +83,12 @@ export default function SearchAnalyticsPage() {
               <p className="text-2xl font-bold text-crm-text-bright tabular-nums">{(data.terms || []).length}</p>
             </div>
             <div className="crm-card">
-              <p className="text-xs text-crm-text-dim uppercase font-bold">Recent searches</p>
-              <p className="text-2xl font-bold text-crm-text-bright tabular-nums">{(data.recent || []).length}</p>
+              <p className="text-xs text-crm-text-dim uppercase font-bold">Guest searches</p>
+              <p className="text-2xl font-bold text-crm-text-bright tabular-nums">{data.guestSearches ?? 0}</p>
+            </div>
+            <div className="crm-card">
+              <p className="text-xs text-crm-text-dim uppercase font-bold">Member searches</p>
+              <p className="text-2xl font-bold text-crm-text-bright tabular-nums">{data.memberSearches ?? 0}</p>
             </div>
           </div>
 
@@ -168,6 +172,9 @@ export default function SearchAnalyticsPage() {
                   {(data.recent || []).map((r) => (
                     <li key={r.id} className="flex justify-between gap-2 text-sm border-b border-crm-border/50 pb-2">
                       <span className="font-medium text-crm-text-bright truncate">{r.query}</span>
+                      <span className={`text-[10px] font-bold uppercase shrink-0 ${r.visitor_type === 'member' ? 'text-crm-primary' : 'text-crm-text-dim'}`}>
+                        {r.visitor_type === 'member' ? 'Member' : 'Guest'}
+                      </span>
                       <span className="text-xs text-crm-text-dim shrink-0">{format(new Date(r.created_at), "MMM d HH:mm")}</span>
                     </li>
                   ))}

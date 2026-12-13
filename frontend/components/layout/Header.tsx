@@ -7,7 +7,6 @@ import { useAuthStore } from '@/stores/authStore';
 import { useNotificationsStore } from '@/stores/notificationsStore';
 import { useUIStore } from '@/stores/uiStore';
 import LanguageSelect from '@/components/shared/LanguageSelect';
-import ThemeToggle from '@/components/theme/ThemeToggle';
 import SearchAutocomplete from '@/components/search/SearchAutocomplete';
 import CategoryMegaMenu from '@/components/layout/CategoryMegaMenu';
 import Logo from '@/components/shared/Logo';
@@ -71,8 +70,6 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
             </Link>
 
             <div className="flex-1" />
-
-            <ThemeToggle />
 
             {isAuthenticated && (
               <Link
@@ -150,8 +147,6 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
               <div className="hidden lg:block">
                 <LanguageSelect />
               </div>
-              <ThemeToggle />
-
               {isAuthenticated && (
                 <Link
                   href={`/${locale}/account/notifications`}
@@ -204,21 +199,8 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
               { href: `/${locale}/products`, label: t('products') },
               { href: `/${locale}/products/best-rated`, label: tp('bestRated') },
               { href: `/${locale}/wholesale`, label: t('wholesaleHub') },
-              { href: `/${locale}/chat`, label: t('chat'), liveChat: true },
-              { href: `/${locale}/chat`, label: t('messageUs'), liveChat: true, message: true },
               ...(isAuthenticated ? [{ href: `/${locale}/account/orders`, label: t('orders') }] : []),
             ].map((link) => (
-              link.liveChat ? (
-                <LiveChatLink
-                  key={link.label}
-                  href={link.href}
-                  className={link.message
-                    ? 'rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15'
-                    : 'rounded px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'}
-                >
-                  {link.label}
-                </LiveChatLink>
-              ) : (
                 <Link
                   key={link.href + link.label}
                   href={link.href}
@@ -226,8 +208,13 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 >
                   {link.label}
                 </Link>
-              )
             ))}
+            <LiveChatLink
+              href={`/${locale}/chat`}
+              className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+            >
+              {t('chat')}
+            </LiveChatLink>
           </nav>
         </div>
         </header>

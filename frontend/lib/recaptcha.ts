@@ -61,11 +61,11 @@ export async function executeRecaptcha(action: string): Promise<string> {
 
   return new Promise((resolve) => {
     g.ready(() => {
-      g.execute(SITE_KEY, { action })
+      Promise.resolve(g.execute(SITE_KEY, { action }))
         .then((token: string) => {
           resolve(token || '');
         })
-        .catch((err: unknown) => {
+        .catch(() => {
           resolve('');
         });
     });
@@ -95,7 +95,7 @@ export async function showRecaptchaBadge(surface?: string): Promise<void> {
     if (g) {
       await new Promise<void>((resolve) => {
         g.ready(() => {
-          g.execute(SITE_KEY, { action: 'badge_show' }).catch(() => '').finally(() => resolve());
+          Promise.resolve(g.execute(SITE_KEY, { action: 'badge_show' })).catch(() => '').finally(() => resolve());
         });
       });
     }

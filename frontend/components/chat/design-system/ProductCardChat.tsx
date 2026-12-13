@@ -33,6 +33,7 @@ export function ProductCardChat({ products, onAction }: Props) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-foreground">{p.name}</p>
             <p className="text-xs font-bold text-primary">৳{p.price.toLocaleString()}</p>
+            <p className="text-[10px] text-muted-foreground">{(p.stock ?? 0) > 0 ? 'In stock' : 'Out of stock'}</p>
             {p.rating != null && <p className="text-[10px] text-muted-foreground">★ {p.rating.toFixed(1)}</p>}
             <div className="mt-1 flex gap-1">
               <button
