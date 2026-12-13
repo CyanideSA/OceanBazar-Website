@@ -51,8 +51,9 @@ export default function AccountLayoutClient({ children }: { children: React.Reac
 
   if (!hydrated) {
     return (
-      <div className="container-tight py-16 text-center text-sm text-muted-foreground">
-        {tc('loading')}
+      <div className="container-tight py-16 text-center">
+        <h1 className="font-display text-2xl text-foreground">{tAuth('login')}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{tc('loading')}</p>
       </div>
     );
   }

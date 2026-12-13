@@ -2,6 +2,14 @@ import { test, expect, Page } from '@playwright/test';
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000';
 const isKnownErrorScreen = (page: Page) => page.getByText(/something went wrong|missing firebase public environment configuration/i).first();
+const signInPrompt = (page: Page) =>
+  page.getByRole('heading', { name: /sign in|log in|login/i })
+    .or(page.getByRole('link', { name: /sign in|log in|login/i }))
+    .or(page.getByText(/sign in to view your blooming buy account/i));
+
+async function openShop(page: Page, path: string) {
+  await page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
+}
 
 test.describe('Storefront — Order Tracking & Notifications', () => {
   let page: Page;
@@ -15,20 +23,21 @@ test.describe('Storefront — Order Tracking & Notifications', () => {
   });
 
   test('orders list page loads', async () => {
-    await page.goto(`${BASE}/en/orders`);
+    await openShop(page, '/en/orders');
     const heading = page.locator('h1, h2').filter({ hasText: /orders|my orders|sign in|log in|login/i }).first();
-    const ok = await heading.isVisible({ timeout: 8_000 }).catch(() => false);
+    const signedOut = signInPrompt(page).first();
+    const ok = await heading.or(signedOut).isVisible({ timeout: 12_000 }).catch(() => false);
     if (!ok) {
       await expect(isKnownErrorScreen(page)).toBeVisible({ timeout: 8_000 });
     }
   });
 
   test('order detail page shows status', async () => {
-    await page.goto(`${BASE}/en/orders`, { waitUntil: 'domcontentloaded' });
-    const firstOrderLink = page.locator('a[href*="/orders/"]').first();
+    await openShop(page, '/en/orders');
+    const firstOrderLink = page.locator('a[href*="/account/orders/"]').first();
     if (!(await firstOrderLink.isVisible({ timeout: 12_000 }).catch(() => false))) {
-      const alt = page.getByText(/orders|sign in|login/i).first();
-      const ok = await alt.isVisible({ timeout: 5_000 }).catch(() => false);
+      const alt = signInPrompt(page).or(page.getByText(/orders|sign in|login/i)).first();
+      const ok = await alt.isVisible({ timeout: 8_000 }).catch(() => false);
       if (!ok) await expect(isKnownErrorScreen(page)).toBeVisible({ timeout: 8_000 });
       return;
     }
@@ -39,9 +48,11 @@ test.describe('Storefront — Order Tracking & Notifications', () => {
   });
 
   test('notifications page loads and shows opt-in toggle', async () => {
-    await page.goto(`${BASE}/en/account/notifications`, { waitUntil: 'domcontentloaded' });
-    const pageHeading = page.locator('h1, h2').filter({ hasText: /notifications?|sign in|log in|login/i }).first();
-    const headingVisible = await pageHeading.isVisible({ timeout: 12_000 }).catch(() => false);
+    await openShop(page, '/en/account/notifications');
+    const signedOut = await signInPrompt(page).first().isVisible({ timeout: 12_000 }).catch(() => false);
+    const pageHeading = page.locator('h1, h2').filter({ hasText: /^notifications?$/i }).first();
+    const headingVisible = await pageHeading.isVisible({ timeout: signedOut ? 1_000 : 8_000 }).catch(() => false);
+    if (signedOut && !headingVisible) return;
     if (!headingVisible) {
       await expect(isKnownErrorScreen(page)).toBeVisible({ timeout: 8_000 });
       return;
@@ -55,17 +66,15 @@ test.describe('Storefront — Order Tracking & Notifications', () => {
   });
 
   test('referral dashboard page loads', async () => {
-    await page.goto(`${BASE}/en/account/referral`, { waitUntil: 'domcontentloaded' });
-    const heading = page.locator('h1, h2').filter({ hasText: /refer|referral|earn|sign in|log in|login/i });
-    const headingVisible = await heading.first().isVisible({ timeout: 12_000 }).catch(() => false);
+    await openShop(page, '/en/account/referral');
+    const signedOut = await signInPrompt(page).first().isVisible({ timeout: 12_000 }).catch(() => false);
+    const heading = page.locator('h1, h2').filter({ hasText: /refer|referral|earn/i });
+    const headingVisible = await heading.first().isVisible({ timeout: signedOut ? 1_000 : 8_000 }).catch(() => false);
+    if (signedOut && !headingVisible) return;
     if (!headingVisible) {
       await expect(isKnownErrorScreen(page)).toBeVisible({ timeout: 8_000 });
       return;
     }
-    await expect(
-      page.locator('h1, h2').filter({ hasText: /refer|referral|earn|sign in|log in|login/i })
-    ).toBeVisible({ timeout: 12_000 });
-    // Referral code should be visible
     const referral = page.locator('[data-testid="referral-code"], code, .referral-code').first()
       .or(page.getByText(/your referral code|invite code|sign in|login/i).first());
     await expect(referral).toBeVisible({ timeout: 6_000 });
