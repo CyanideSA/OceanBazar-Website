@@ -9,7 +9,7 @@
  *   Gold    >= 50,000 BDT
  *
  * Cumulative slab redemption formula (the model stays; numeric inputs are admin-editable):
- *   Every `slabSize` OB points forms one slab.
+ *   Every `slabSize` Bloom Points forms one slab.
  *   Slab 1 = slabBaseValue BDT
  *   Slab N = slabBaseValue + (N-1)*slabIncrement BDT
  *   Partial slab (remainder < slabSize) earns proportional value.

@@ -323,7 +323,7 @@ export async function redeemPoints(
       userId,
       type: 'redeem',
       points: -pointsToRedeem,
-      note: `Redeemed ${pointsToRedeem} OB for ${result.bdtValue} BDT`,
+      note: `Redeemed ${pointsToRedeem} Bloom Points for ${result.bdtValue} BDT`,
     },
   });
 

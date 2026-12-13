@@ -393,7 +393,7 @@ function mountServices(router) {
     }
   });
 
-  // ── OB Points ─────────────────────────────────────────────────────────────
+  // ── Bloom Points ─────────────────────────────────────────────────────────────
   router.get('/:locale/account/points', requireAuth, async (req, res) => {
     let balance = null;
     let ledger = [];

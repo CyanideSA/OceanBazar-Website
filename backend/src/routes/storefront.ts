@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { getRedisClient } from '../cache/redisClient';
 import { prisma } from '../lib/prisma';
+import { requireAuth } from '../middleware/auth';
 
 import axios from 'axios';
 
@@ -56,10 +57,18 @@ router.get('/settings', async (_req: Request, res: Response) => {
     // Merge: DB fields take priority, then Java, then defaults
     const m = (key: string, fallback: any = '') => db[key] ?? java[key] ?? java[toCamel(key)] ?? fallback;
 
+    const popups = Array.isArray(m('storefrontPopups', [])) ? m('storefrontPopups', []) : [];
+    const activePopups = popups
+      .filter((p: { enabled?: boolean }) => p && p.enabled !== false)
+      .sort((a: { sortOrder?: number }, b: { sortOrder?: number }) => (Number(a?.sortOrder) || 0) - (Number(b?.sortOrder) || 0));
+
     const publicSettings = {
       heroSlides: m('heroSlides', []),
       testimonials: m('testimonials', []),
       trustBadges: m('trustBadges', []),
+      storefrontPopups: activePopups,
+      frequentlySearched: m('frequentlySearched', []),
+      homepageEdits: m('homepageEdits', []),
       featuredProductIds: m('featuredProductIds', []),
       bestDealsProductIds: m('bestDealsProductIds', []),
       newArrivalsProductIds: m('newArrivalsProductIds', []),
@@ -74,6 +83,9 @@ router.get('/settings', async (_req: Request, res: Response) => {
       logoDarkUrl: m('logoDarkUrl'),
       logoLightUrl: m('logoLightUrl'),
       faviconUrl: m('faviconUrl'),
+      contactAddress: m('contactAddress'),
+      onlinePaymentsEnabled: false,
+      paymentNotice: 'Cash on Delivery only — online payment methods are currently disabled',
     };
 
     // Cache for next requests
@@ -90,6 +102,9 @@ router.get('/settings', async (_req: Request, res: Response) => {
       heroSlides: [],
       testimonials: [],
       trustBadges: [],
+      storefrontPopups: [],
+      frequentlySearched: [],
+      homepageEdits: [],
       featuredProductIds: [],
       bestDealsProductIds: [],
       newArrivalsProductIds: [],
@@ -127,13 +142,11 @@ router.get('/coupons', async (_req: Request, res: Response) => {
 });
 
 /**
- * GET /api/storefront/notifications?userId=xxx
- * Returns user-facing notifications (requires userId query param).
+ * GET /api/storefront/notifications
+ * Authenticated customer notifications only. Query-string userId is ignored.
  */
-router.get('/notifications', async (req: Request, res: Response) => {
-  const userId = req.query.userId as string;
-  if (!userId) { res.json({ notifications: [] }); return; }
-
+router.get('/notifications', requireAuth, async (req: Request, res: Response) => {
+  const userId = req.user!.userId;
   try {
     const notifications = await prisma.notifications.findMany({
       where: {
@@ -149,6 +162,33 @@ router.get('/notifications', async (req: Request, res: Response) => {
     res.json({ notifications });
   } catch {
     res.json({ notifications: [] });
+  }
+});
+
+router.post('/notifications/:id/read', requireAuth, async (req: Request, res: Response) => {
+  const id = String(req.params.id || '');
+  const userId = req.user!.userId;
+  try {
+    await prisma.notifications.updateMany({
+      where: { id, OR: [{ user_id: userId }, { audience: 'all' }, { audience: 'customers' }] },
+      data: { read_status: true },
+    });
+    res.json({ ok: true });
+  } catch {
+    res.status(400).json({ error: 'Could not mark notification as read' });
+  }
+});
+
+router.post('/notifications/read-all', requireAuth, async (req: Request, res: Response) => {
+  const userId = req.user!.userId;
+  try {
+    await prisma.notifications.updateMany({
+      where: { user_id: userId, read_status: false },
+      data: { read_status: true },
+    });
+    res.json({ ok: true });
+  } catch {
+    res.status(400).json({ error: 'Could not mark notifications as read' });
   }
 });
 

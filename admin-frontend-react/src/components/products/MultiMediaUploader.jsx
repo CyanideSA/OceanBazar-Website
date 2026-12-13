@@ -52,7 +52,15 @@ export default function MultiMediaUploader({
     handleFiles(e.dataTransfer.files);
   };
 
-  const remove = (idx) => onChange(assets.filter((_, i) => i !== idx));
+  const remove = (idx) => onChange(assets.filter((_, i) => i !== idx).map((a, i) => ({ ...a, sortOrder: i })));
+  const setPrimary = (idx) => onChange(assets.map((a, i) => ({ ...a, isPrimary: i === idx })));
+  const move = (idx, dir) => {
+    const j = idx + dir;
+    if (j < 0 || j >= assets.length) return;
+    const next = [...assets];
+    [next[idx], next[j]] = [next[j], next[idx]];
+    onChange(next.map((a, i) => ({ ...a, sortOrder: i })));
+  };
 
   const onDragStart = (idx) => { dragIdx.current = idx; };
   const onDragOver = (e, idx) => {
@@ -127,8 +135,11 @@ export default function MultiMediaUploader({
                   onError={(e) => { e.target.style.background = "var(--crm-bg-hover)"; }}
                 />
               )}
-              <div className={`${isBanner ? "flex-shrink-0" : "absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"}`}>
-                <button type="button" onClick={() => remove(idx)}
+              <div className={`${isBanner ? "flex flex-col gap-1 flex-shrink-0" : "absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1"}`}>
+                <button type="button" onClick={(e) => { e.stopPropagation(); move(idx, -1); }} className="text-[10px] bg-white/90 text-black px-2 py-0.5 rounded">Up</button>
+                <button type="button" onClick={(e) => { e.stopPropagation(); move(idx, 1); }} className="text-[10px] bg-white/90 text-black px-2 py-0.5 rounded">Down</button>
+                <button type="button" onClick={(e) => { e.stopPropagation(); setPrimary(idx); }} className="text-[10px] bg-crm-primary text-white px-2 py-0.5 rounded">{asset.isPrimary ? "Primary" : "Set Primary"}</button>
+                <button type="button" onClick={(e) => { e.stopPropagation(); remove(idx); }}
                   className={`text-xs ${isBanner ? "text-crm-danger hover:text-crm-danger-hover p-1" : "bg-crm-danger text-white px-2 py-1 rounded font-semibold hover:bg-crm-danger-hover"}`}>
                   {isBanner ? <FiTrash2 size={14} /> : "Remove"}
                 </button>

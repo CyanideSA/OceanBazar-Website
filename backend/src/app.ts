@@ -383,7 +383,6 @@ io.on('connection', (socket) => {
   const ALLOWED_ADMIN_ROOMS = ['admin:chat', 'admin:crm', 'admin:orders', 'admin:returns'];
   socket.on('join', (room: string) => {
     // #region agent log
-    fetch('http://127.0.0.1:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'post-fix',hypothesisId:'CHAT-A',location:'backend/src/app.ts:socket-join',message:'Socket join request',data:{room,isAdmin:identity.isAdmin,userId:identity.userId},timestamp:Date.now()})}).catch(()=>{});
     // #endregion
     if (!identity.isAdmin) return;
     if (ALLOWED_ADMIN_ROOMS.includes(room)) socket.join(room);

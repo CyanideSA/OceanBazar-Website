@@ -9,7 +9,6 @@ import LanguageSelect from '@/components/shared/LanguageSelect';
 import PaymentLogos from '@/components/layout/PaymentLogos';
 import Logo from '@/components/shared/Logo';
 import LiveChatLink from '@/components/chat/LiveChatLink';
-import MessageUsLink from '@/components/shared/MessageUsLink';
 import { ThreadsIcon } from '@/components/shared/ThreadsIcon';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
 import {
@@ -110,12 +109,6 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                 >
                   {t('contactUs')}
                 </Link>
-                <MessageUsLink
-                  message="Hello Blooming Buy, I would like to place an order."
-                  className="flex h-11 items-center gap-1.5 rounded-full bg-[#075E54] px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#064e46]"
-                >
-                  WhatsApp
-                </MessageUsLink>
               </div>
               {(supportEmail || supportPhone) && (
                 <div className="mt-3 space-y-1.5 text-sm text-[#3d2a48]">
@@ -182,7 +175,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
           </div>
 
           <div className="mb-6 flex flex-wrap gap-2" aria-label={t('payWith')}>
-            {['Cash on Delivery', 'bKash', 'Nagad', 'Cards'].map((label) => (
+            {['Cash on Delivery', 'bKash · soon', 'Nagad · soon', 'Cards · soon'].map((label) => (
               <span key={label} className="bb-pay-chip">{label}</span>
             ))}
           </div>

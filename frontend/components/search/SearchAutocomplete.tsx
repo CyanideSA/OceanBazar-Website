@@ -130,7 +130,8 @@ export default function SearchAutocomplete({ className }: { className?: string }
       body: JSON.stringify({ query: term }),
       keepalive: true,
     }).catch(() => {});
-    router.push(`/${locale}/products?search=${encodeURIComponent(term)}`);
+    const q = encodeURIComponent(term);
+    router.push(`/${locale}/products?q=${q}&search=${q}`);
   }
 
   function fillQuery(term: string) {
@@ -153,12 +154,8 @@ export default function SearchAutocomplete({ className }: { className?: string }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)); }
     else if (e.key === 'Enter') {
       e.preventDefault();
-      if (activeIdx >= 0) {
-        const p = results[activeIdx];
-        if (p) { onPick(p.title); router.push(`/${locale}/product/${p.id}`); }
-      } else {
-        navigateToSearch(query.trim());
-      }
+      const term = query.trim();
+      if (term) navigateToSearch(term);
     }
   }
 

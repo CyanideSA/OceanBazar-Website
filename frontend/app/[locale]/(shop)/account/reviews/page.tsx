@@ -5,10 +5,55 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Star, CheckCircle2, Clock, AlertCircle, ImagePlus, X, ShieldCheck, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { reviewsApi } from '@/lib/api';
+import { ordersApi, productsApi, reviewsApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 const UPLOAD_URL = `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000'}/api/admin/upload`;
+
+function ProductPicker({ value, query, onQuery, onChange }: {
+  value: string;
+  query: string;
+  onQuery: (v: string) => void;
+  onChange: (id: string) => void;
+}) {
+  const { data: catalog } = useQuery({
+    queryKey: ['review-product-picker', query],
+    queryFn: () => productsApi.list({ search: query || undefined, limit: 20 }).then((r) => r.data as { products?: Array<{ id: string; title?: string; titleEn?: string }> }),
+  });
+  const { data: orders } = useQuery({
+    queryKey: ['review-order-products'],
+    queryFn: () => ordersApi.list(1).then((r) => r.data).catch(() => ({ orders: [] })),
+  });
+  const fromOrders = ((orders as { orders?: Array<{ items?: Array<{ productId?: string; productTitle?: string; title?: string }> }> })?.orders || [])
+    .flatMap((order) => order.items || [])
+    .filter((item) => item.productId);
+  const products = catalog?.products || [];
+  const options = [
+    ...fromOrders.map((item) => ({ id: String(item.productId), label: item.productTitle || item.title || String(item.productId) })),
+    ...products.map((p) => ({ id: p.id, label: p.title || p.titleEn || p.id })),
+  ].filter((opt, i, arr) => arr.findIndex((x) => x.id === opt.id) === i);
+
+  return (
+    <div className="mt-1 space-y-2">
+      <input
+        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        placeholder="Search products from the catalog or your orders"
+      />
+      <select
+        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">Select a product</option>
+        {options.map((opt) => (
+          <option key={opt.id} value={opt.id}>{opt.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 type MyReview = {
   id: string;
@@ -38,6 +83,7 @@ export default function AccountReviewsPage() {
 
   // Form state
   const [productId, setProductId]     = useState('');
+  const [productQuery, setProductQuery] = useState('');
   const [rating, setRating]           = useState(5);
   const [title, setTitle]             = useState('');
   const [body, setBody]               = useState('');
@@ -130,13 +176,8 @@ export default function AccountReviewsPage() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="sm:col-span-2">
-            <span className="text-xs font-medium text-muted-foreground">{t('productId')} *</span>
-            <input
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono"
-              value={productId}
-              onChange={(e) => setProductId(e.target.value)}
-              placeholder="Product ID (from order or product page)"
-            />
+            <span className="text-xs font-medium text-muted-foreground">Product *</span>
+            <ProductPicker value={productId} query={productQuery} onQuery={setProductQuery} onChange={setProductId} />
           </label>
 
           {/* Star rating */}
@@ -224,7 +265,7 @@ export default function AccountReviewsPage() {
               className="hidden"
               onChange={handleFileChange}
             />
-            <p className="mt-1 text-[10px] text-muted-foreground">JPG, PNG or WEBP · Max 5 images · Reviews with photos earn bonus OB Points</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">JPG, PNG or WEBP · Max 5 images · Reviews with photos earn bonus Bloom Points</p>
           </div>
         </div>
 

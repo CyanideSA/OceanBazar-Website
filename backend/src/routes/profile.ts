@@ -83,15 +83,24 @@ router.get('/', async (req: Request, res: Response) => {
 
 // PUT /api/profile
 router.put('/', async (req: Request, res: Response) => {
-  const { name, preferredLang, profileImage } = req.body as {
+  const { name, preferredLang, profileImage, phone } = req.body as {
     name?: string;
     preferredLang?: 'en' | 'bn';
     profileImage?: string | null;
+    phone?: string | null;
   };
 
-  const data: { name?: string; preferredLang?: 'en' | 'bn'; profileImage?: string | null } = {};
+  const data: { name?: string; preferredLang?: 'en' | 'bn'; profileImage?: string | null; phone?: string | null } = {};
   if (name !== undefined && String(name).trim()) data.name = String(name).trim();
   if (preferredLang === 'en' || preferredLang === 'bn') data.preferredLang = preferredLang;
+  if (phone !== undefined) {
+    const trimmed = phone == null ? '' : String(phone).trim();
+    if (trimmed && !/^[0-9+\-\s()]{6,20}$/.test(trimmed)) {
+      res.status(400).json({ error: 'Enter a valid phone number' });
+      return;
+    }
+    data.phone = trimmed || null;
+  }
 
   if (profileImage !== undefined) {
     if (profileImage === null || profileImage === '') {

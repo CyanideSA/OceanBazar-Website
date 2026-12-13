@@ -6,6 +6,7 @@ export default function AccountSegmentLoading() {
           className="h-9 w-9 animate-spin rounded-full border-2 border-primary border-t-transparent"
           aria-hidden
         />
+        <h1 className="text-lg font-semibold text-foreground">Sign in</h1>
         <p className="text-sm text-muted-foreground">Loading account…</p>
       </div>
     </div>

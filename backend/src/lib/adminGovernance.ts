@@ -211,8 +211,16 @@ export async function getSearchAnalytics(limit = 500, offset = 0) {
     SELECT COUNT(DISTINCT query)::bigint AS c FROM search_logs
   `;
   const recent = await prisma.$queryRaw<any[]>`
-    SELECT id, query, user_id, created_at FROM search_logs
+    SELECT id, query, user_id, created_at,
+      CASE WHEN user_id IS NULL OR user_id = '' THEN 'guest' ELSE 'member' END AS visitor_type
+    FROM search_logs
     ORDER BY created_at DESC LIMIT 50
+  `;
+  const split = await prisma.$queryRaw<{ guest_count: number; member_count: number }[]>`
+    SELECT
+      COUNT(*) FILTER (WHERE user_id IS NULL OR btrim(user_id) = '')::int AS guest_count,
+      COUNT(*) FILTER (WHERE user_id IS NOT NULL AND btrim(user_id) <> '')::int AS member_count
+    FROM search_logs
   `;
   const trend = await prisma.$queryRaw<Array<{ day: Date; searches: number }>>`
     SELECT DATE(created_at) AS day, COUNT(*)::int AS searches
@@ -247,6 +255,8 @@ export async function getSearchAnalytics(limit = 500, offset = 0) {
     terms: summary || [],
     totalDistinct: Number(total?.[0]?.c ?? 0),
     recent: recent || [],
+    guestSearches: Number(split?.[0]?.guest_count ?? 0),
+    memberSearches: Number(split?.[0]?.member_count ?? 0),
     trend: (trend || []).map((r) => ({
       day: r.day,
       searches: Number(r.searches ?? 0),

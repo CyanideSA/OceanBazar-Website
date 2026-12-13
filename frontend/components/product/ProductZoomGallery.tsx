@@ -28,6 +28,7 @@ export default function ProductZoomGallery({ images, title, activeIndex, onSelec
 
   /* Zoom state */
   const [zooming, setZooming]   = useState(false);
+  const [lightbox, setLightbox] = useState(false);
   /* lens position in page coords */
   const [lensPage, setLensPage] = useState({ x: 0, y: 0 });
   /* floating zoom box position in viewport */
@@ -133,11 +134,10 @@ export default function ProductZoomGallery({ images, title, activeIndex, onSelec
       <div
         className={cn(
           'relative aspect-square w-full overflow-hidden rounded-2xl border border-border bg-muted',
-          !isVideo && 'lg:cursor-crosshair'
+          !isVideo && src && 'cursor-zoom-in'
         )}
-        onMouseMove={onMouseMove}
+        onClick={() => { if (src && !isVideo) setLightbox(true); }}
         onMouseLeave={() => setZooming(false)}
-        onMouseEnter={measureImg}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
@@ -207,23 +207,27 @@ export default function ProductZoomGallery({ images, title, activeIndex, onSelec
         )}
       </div>
 
-      {/* ── Floating zoom box — fixed to viewport, desktop only ── */}
-      {zooming && src && !isVideo && (
+      {lightbox && src && !isVideo && (
         <div
-          className="pointer-events-none fixed z-[9999] hidden overflow-hidden rounded-xl border-2 border-primary/40 bg-background shadow-2xl lg:block"
-          style={{ width: ZOOM_BOX, height: ZOOM_BOX, left: floatPos.x, top: floatPos.y }}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          onClick={() => setLightbox(false)}
         >
+          <button
+            type="button"
+            className="absolute right-4 top-4 rounded-full bg-white/90 px-3 py-1 text-sm font-semibold text-black"
+            onClick={() => setLightbox(false)}
+          >
+            Close
+          </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={src}
-            alt=""
-            draggable={false}
-            style={{
-              width:     zoomed.w,
-              height:    zoomed.h,
-              transform: `translate(${zoomed.tx}px, ${zoomed.ty}px)`,
-              maxWidth:  'none',
-            }}
+            alt={title}
+            className="max-h-[88vh] max-w-[92vw] rounded-xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
           />
         </div>
       )}

@@ -37,6 +37,7 @@ const INITIAL_FORM = {
   categoryId: "", categoryName: "",
   brandId: "", brandName: "",
   descriptionEn: "",
+  descriptionBn: "",
   keyAttributes: [{ key: "", value: "" }],
   specifications: [],
   isFeatured: false, isBestRated: false, isTopTrending: false,
@@ -1003,6 +1004,7 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         titleEn: form.titleEn.trim(),
         titleBn: form.titleBn.trim() || form.titleEn.trim(),
         descriptionEn: form.descriptionEn || null,
+        descriptionBn: form.descriptionBn || null,
         brand: form.brandName || null,
         brandId: form.brandId || null,
         sku: form.sku || null,
@@ -1419,12 +1421,23 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         <div className="space-y-6">
           <div>
             <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider mb-2 block">
-              Product Description
+              English Description
             </label>
             <RichTextEditor
               value={form.descriptionEn}
               onChange={(html) => set("descriptionEn", html)}
-              placeholder="Write a rich product description using the toolbar above…"
+              placeholder="English description"
+              minHeight={220}
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider mb-2 block">
+              Bangla Description
+            </label>
+            <RichTextEditor
+              value={form.descriptionBn}
+              onChange={(html) => set("descriptionBn", html)}
+              placeholder="বাংলা বিবরণ"
               minHeight={220}
             />
           </div>

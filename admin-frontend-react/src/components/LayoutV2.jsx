@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
-  FiHome, FiBox, FiFolder, FiFilePlus, FiPackage, FiTruck, 
+  FiHome, FiBox, FiFolder, FiFilePlus, FiTruck, 
   FiUsers, FiCreditCard, FiCornerUpLeft, FiAlertCircle, 
   FiMessageSquare, FiTag, FiBarChart2, FiBriefcase, 
   FiBell, FiShield, FiSettings, FiMenu, FiX, FiChevronLeft, 
@@ -25,8 +25,6 @@ const NAV_GROUPS = [
     { key: "products", label: "Products", icon: FiBox, badgeKey: "products" },
     { key: "catalog", label: "Explorer", icon: FiFolder },
     { key: "tags", label: "Tags", icon: FiTag },
-    { key: "inventory", label: "Inventory", icon: FiPackage },
-    { key: "warehouses", label: "Warehouses", icon: FiHome },
     { key: "searchAnalytics", label: "Search Analytics", icon: FiSearch },
   ]},
   { title: "Commerce", items: [
@@ -49,7 +47,7 @@ const NAV_GROUPS = [
     { key: "chat", label: "Live Chat", icon: FiMessageSquare, badgeKey: "messages" },
     { key: "tickets", label: "Tickets", icon: FiHelpCircle },
     { key: "clientErrors", label: "Client Errors", icon: FiAlertCircle },
-    { key: "email", label: "Email (M365)", icon: FiMail },
+    { key: "email", label: "Email (Brevo SMTP)", icon: FiMail },
     { key: "meta", label: "Meta Suite", icon: FiImage },
     { key: "integrations", label: "Integrations", icon: FiLink },
     { key: "customerTimeline", label: "Customer Timeline", icon: FiUsers },

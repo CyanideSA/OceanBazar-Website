@@ -54,8 +54,9 @@ public class ProductQueryService {
         List<String> conditions = new ArrayList<>();
         Map<String, Object> params = new LinkedHashMap<>();
 
-        conditions.add("p.status = :activeStatus");
+        conditions.add("(p.status = :activeStatus OR p.status = :publishedStatus)");
         params.put("activeStatus", "active");
+        params.put("publishedStatus", "published");
 
         if (search != null && !search.isBlank()) {
             conditions.add("(LOWER(p.titleEn) LIKE :search OR LOWER(p.titleBn) LIKE :search)");
@@ -145,7 +146,14 @@ public class ProductQueryService {
         res.setProducts(products.stream().map(ProductMapper::toProductDto).toList());
         res.setTotal(total);
         res.setPage(page);
+        res.setLimit(safeLimit);
         res.setTotalPages(totalPages);
+        ProductDtos.PaginationDto pagination = new ProductDtos.PaginationDto();
+        pagination.setPage(page);
+        pagination.setLimit(safeLimit);
+        pagination.setTotal(total);
+        pagination.setPages(totalPages);
+        res.setPagination(pagination);
         return res;
     }
 
@@ -165,7 +173,8 @@ public class ProductQueryService {
 
     private boolean isPublicCatalogProduct(ProductEntity p) {
         if (p == null) return false;
-        return "active".equalsIgnoreCase(p.getStatus());
+        String status = p.getStatus();
+        return "active".equalsIgnoreCase(status) || "published".equalsIgnoreCase(status);
     }
 
     private ProductEntity resolveProduct(String rawId) {

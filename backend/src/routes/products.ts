@@ -130,7 +130,7 @@ async function resolveCollectionIds(collection: CollectionKey): Promise<string[]
   if (collection === 'featured') {
     const rows = await prisma.product.findMany({
       where: {
-        status: 'active',
+        status: { in: ['active', 'published'] },
         OR: [
           { isFeatured: true },
           { productTags: { some: { tags: { slug: COLLECTION_TAGS.featured } } } },
@@ -147,20 +147,20 @@ async function resolveCollectionIds(collection: CollectionKey): Promise<string[]
   if (collection === 'best-rated' || collection === 'best-seller') {
     const [rated, flagged, tagRows] = await Promise.all([
       prisma.product.findMany({
-        where: { status: 'active', ratingAvg: { gte: 4 }, reviewCount: { gte: 1 } },
+        where: { status: { in: ['active', 'published'] }, ratingAvg: { gte: 4 }, reviewCount: { gte: 1 } },
         select: { id: true },
         orderBy: [{ ratingAvg: 'desc' }, { reviewCount: 'desc' }],
         take: 300,
       }),
       prismaAny.product.findMany({
-        where: { status: 'active', isBestRated: true },
+        where: { status: { in: ['active', 'published'] }, isBestRated: true },
         select: { id: true },
         orderBy: { updatedAt: 'desc' },
         take: 200,
       }) as Promise<Array<{ id: string }>>,
       prisma.product.findMany({
         where: {
-          status: 'active',
+          status: { in: ['active', 'published'] },
           OR: [
             { productTags: { some: { tags: { slug: COLLECTION_TAGS['best-rated'] } } } },
             { productTags: { some: { tags: { slug: COLLECTION_TAGS['best-seller'] } } } },
@@ -188,7 +188,7 @@ async function resolveCollectionIds(collection: CollectionKey): Promise<string[]
       }) as Promise<Array<{ productId: string }>>,
       getOrderRanks(365),
       prisma.product.findMany({
-        where: { status: 'active', productTags: { some: { tags: { slug: COLLECTION_TAGS['most-sold'] } } } },
+        where: { status: { in: ['active', 'published'] }, productTags: { some: { tags: { slug: COLLECTION_TAGS['most-sold'] } } } },
         select: { id: true },
         take: 200,
       }),
@@ -206,7 +206,7 @@ async function resolveCollectionIds(collection: CollectionKey): Promise<string[]
     const [viewRanked, tagRows] = await Promise.all([
       getViewRanks(90),
       prisma.product.findMany({
-        where: { status: 'active', productTags: { some: { tags: { slug: COLLECTION_TAGS['top-trending'] } } } },
+        where: { status: { in: ['active', 'published'] }, productTags: { some: { tags: { slug: COLLECTION_TAGS['top-trending'] } } } },
         select: { id: true },
         take: 200,
       }),
@@ -221,7 +221,7 @@ async function resolveCollectionIds(collection: CollectionKey): Promise<string[]
       const fb = metricRows.map((r) => r.productId);
       if (fb.length) return fb.slice(0, 400);
       const fallback = await prisma.product.findMany({
-        where: { status: 'active' },
+        where: { status: { in: ['active', 'published'] } },
         select: { id: true },
         orderBy: { createdAt: 'desc' },
         take: 400,
@@ -236,14 +236,14 @@ async function resolveCollectionIds(collection: CollectionKey): Promise<string[]
   const keywords = ['beauty', 'cosmetic', 'hair', 'skin', 'makeup', 'clothing', 'accessories', 'fashion'];
   const [manual, auto] = await Promise.all([
     prisma.product.findMany({
-      where: { status: 'active', productTags: { some: { tags: { slug: tag } } } },
+      where: { status: { in: ['active', 'published'] }, productTags: { some: { tags: { slug: tag } } } },
       select: { id: true },
       orderBy: { updatedAt: 'desc' },
       take: 300,
     }),
     prisma.product.findMany({
       where: {
-        status: 'active',
+        status: { in: ['active', 'published'] },
         OR: keywords.map((kw) => ({ titleEn: { contains: kw, mode: 'insensitive' as const } })),
       },
       select: { id: true },
@@ -305,7 +305,7 @@ router.get('/', productCache, async (req: Request, res: Response) => {
       FROM product_pricing pp
       JOIN products p ON p.id = pp.product_id
       WHERE pp.customer_type = 'retail'
-        AND p.status = 'active'
+        AND p.status IN ('active', 'published')
         AND pp.price >= ${minP}
         AND pp.price <= ${maxP}
     `;
@@ -339,7 +339,7 @@ router.get('/', productCache, async (req: Request, res: Response) => {
   if (collectionKey) {
     const ids = await resolveCollectionIds(collectionKey);
     const baseWhere = {
-      status: 'active',
+      status: { in: ['active', 'published'] },
       ...(catIds ? { productCategories: { some: { categoryId: { in: catIds } } } } : {}),
       ...brandWhere,
       ...(excludeId ? { id: { not: excludeId } } : {}),
@@ -369,6 +369,7 @@ router.get('/', productCache, async (req: Request, res: Response) => {
 
       res.json({
         products: (products as ProductPayload[]).map((p: ProductPayload) => formatProduct(p, lang)),
+        total,
         pagination: { page: parseInt(page), limit: take, total, pages: Math.ceil(total / take) },
       });
       return;
@@ -403,13 +404,14 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     const paged = rows.slice(skip, skip + take);
     res.json({
       products: (paged as ProductPayload[]).map((p: ProductPayload) => formatProduct(p, lang)),
+      total,
       pagination: { page: parseInt(page), limit: take, total, pages: Math.ceil(total / take) },
     });
     return;
   }
 
   const where = {
-    status: 'active',
+    status: { in: ['active', 'published'] },
     ...(catIds ? { productCategories: { some: { categoryId: { in: catIds } } } } : {}),
     ...brandWhere,
     ...(excludeId ? { id: { not: excludeId } } : {}),
@@ -452,7 +454,7 @@ router.get('/top-brands', cacheResponse({ ttlSeconds: 900, keyPrefix: 'bff:top-b
     const brands = await prisma.brand.findMany({
       where: {
         active: true,
-        products: { some: { status: 'active' } },
+        products: { some: { status: { in: ['active', 'published'] } } },
       },
       orderBy: [{ sortOrder: 'asc' }, { nameEn: 'asc' }],
       take: 40,
@@ -493,7 +495,7 @@ router.get('/filters', cacheResponse({ ttlSeconds: 600, keyPrefix: 'bff:product-
           nameBn: true,
           slug: true,
           logoUrl: true,
-          _count: { select: { products: { where: { status: 'active' } } } },
+          _count: { select: { products: { where: { status: { in: ['active', 'published'] } } } } },
         },
       }),
 
@@ -505,7 +507,7 @@ router.get('/filters', cacheResponse({ ttlSeconds: 600, keyPrefix: 'bff:product-
         FROM product_pricing pp
         JOIN products p ON p.id = pp.product_id
         WHERE pp.customer_type = 'retail'
-          AND p.status = 'active'
+          AND p.status IN ('active', 'published')
       `,
 
       // 4. Rating distribution
@@ -520,7 +522,7 @@ router.get('/filters', cacheResponse({ ttlSeconds: 600, keyPrefix: 'bff:product-
           END AS bucket,
           COUNT(*)::bigint AS count
         FROM products
-        WHERE status = 'active' AND rating_avg IS NOT NULL
+        WHERE status IN ('active', 'published') AND rating_avg IS NOT NULL
         GROUP BY bucket
         ORDER BY bucket DESC
       `,
@@ -656,7 +658,7 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
     resolvedId = pidOrSlug;
   }
   const productById = await prisma.product.findFirst({
-    where: { id: resolvedId, status: 'active' },
+    where: { id: resolvedId, status: { in: ['active', 'published'] } },
     include: { productAssets: true, pricing: true, variants: true, productCategories: { include: { category: true } }, brandRelation: true, productTags: { include: { tags: true } }, metrics: true },
   });
   let product = productById;
@@ -667,7 +669,7 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
       `;
       if (slugRow[0]?.id) {
         product = await prisma.product.findFirst({
-          where: { id: slugRow[0].id, status: 'active' },
+          where: { id: slugRow[0].id, status: { in: ['active', 'published'] } },
           include: { productAssets: true, pricing: true, variants: true, productCategories: { include: { category: true } }, brandRelation: true, productTags: { include: { tags: true } }, metrics: true },
         });
       }
@@ -773,7 +775,9 @@ function parseReviewsSnapshot(raw: unknown): Array<{
 
 export function formatProduct(p: ProductPayload, lang: string, opts?: { orderCount?: number }) {
   const title = lang === 'bn' ? p.titleBn : p.titleEn;
-  const description = lang === 'bn' ? p.descriptionBn : p.descriptionEn;
+  const description = lang === 'bn'
+    ? (p.descriptionBn || p.descriptionEn)
+    : (p.descriptionEn || p.descriptionBn);
   const sortedImages = [...p.productAssets].sort((a, b) => a.sortOrder - b.sortOrder);
   const primaryImage = sortedImages.find((i) => i.isPrimary) ?? sortedImages[0];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

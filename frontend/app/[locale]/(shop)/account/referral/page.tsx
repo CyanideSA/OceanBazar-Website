@@ -49,7 +49,7 @@ export default function ReferralPage() {
         </div>
         <div>
           <h1 className="text-2xl font-bold text-foreground">Refer & Earn</h1>
-          <p className="text-sm text-muted-foreground">Invite friends and earn OB Points for every signup</p>
+          <p className="text-sm text-muted-foreground">Invite friends and earn Bloom Points for every signup</p>
         </div>
       </div>
 
@@ -58,7 +58,7 @@ export default function ReferralPage() {
         <h2 className="mb-4 text-sm font-bold uppercase tracking-wider text-muted-foreground">How it works</h2>
         <div className="grid grid-cols-3 gap-4 text-center">
           {[
-            { step: '1', icon: '🔗', title: 'Share your link', desc: 'Send to friends via WhatsApp, Facebook, etc.' },
+            { step: '1', icon: '🔗', title: 'Share your link', desc: 'Send your Blooming Buy link to friends.' },
             { step: '2', icon: '👤', title: 'Friend signs up', desc: 'They register using your referral code' },
             { step: '3', icon: '🎁', title: 'Earn 200 points', desc: 'Get credited automatically on their signup' },
           ].map((item) => (
@@ -109,8 +109,7 @@ export default function ReferralPage() {
         {/* Share quick-access */}
         <div className="flex flex-wrap gap-2 pt-1">
           {[
-            { label: 'WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(`Join Blooming Buy using my referral link and get exclusive deals! ${stats.shareUrl}`)}`, color: 'bg-green-500' },
-            { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(stats.shareUrl)}`, color: 'bg-blue-600' },
+            { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(stats.shareUrl || '')}`, color: 'bg-blue-600' },
             { label: 'Copy link', href: '#', color: 'bg-primary', onClick: () => copy(stats.shareUrl, 'url') },
           ].map((btn) => (
             <a
@@ -175,7 +174,7 @@ export default function ReferralPage() {
         <div className="rounded-2xl border border-dashed border-border p-8 text-center">
           <p className="text-4xl mb-3">🌊</p>
           <p className="font-semibold text-foreground">No referrals yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">Share your link above and start earning OB Points!</p>
+          <p className="mt-1 text-sm text-muted-foreground">Share your link above and start earning Bloom Points!</p>
         </div>
       )}
 
@@ -183,7 +182,7 @@ export default function ReferralPage() {
       <div className="rounded-xl bg-muted/50 p-4 text-xs text-muted-foreground">
         <p className="font-semibold text-foreground mb-1">💡 Referral Rewards</p>
         <ul className="space-y-0.5">
-          <li>• You earn <strong>200 OB Points</strong> when a friend signs up with your code</li>
+          <li>• You earn <strong>200 Bloom Points</strong> when a friend signs up with your code</li>
           <li>• Referral points expire after 365 days if unused</li>
           <li>• Both you and your friend benefit — they get access to exclusive deals</li>
         </ul>

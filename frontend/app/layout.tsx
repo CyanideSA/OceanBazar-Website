@@ -69,28 +69,19 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-// #region agent log
-// Early (pre-hydration) global error capture for debug session 078c95.
-// Runs before any chunk so it catches the real exception that blocks hydration
-// on old devices. ES5-only for old WebKit. Beacons to prod /api/client-errors.
+// Real runtime crashes only — no debug-session beacons.
 const EARLY_ERROR_CAPTURE = `(function(){
   try {
     var sent = 0;
-    function beacon(hyp, msg, extra){
-      if (sent >= 6) return; sent++;
+    function beacon(kind, msg, extra){
+      if (sent >= 4) return; sent++;
       try {
-        var snap = { sessionId:'078c95', runId:'early-capture', hypothesisId:hyp,
-          location:'layout.tsx:early', message:msg,
-          data: { ua:(navigator.userAgent||'').slice(0,180), href:location.href,
-            path:location.pathname, chunks: (function(){ try {
-              var s=document.querySelectorAll('script[src*="_next/static/chunks/"]'); var a=[];
-              for (var i=0;i<s.length && a.length<6;i++){ var m=(s[i].src||'').split('/chunks/')[1]; if(m)a.push(m); }
-              return a; } catch(e){ return null; } })(),
-            online: (navigator.onLine!==undefined?navigator.onLine:null),
-            conn: (navigator.connection&&navigator.connection.effectiveType)||null,
-            extra: extra||null }, timestamp: Date.now() };
-        var body = JSON.stringify({ message:'[debug-078c95] '+msg, url:location.href,
-          userAgent:navigator.userAgent, snapshot:snap });
+        var body = JSON.stringify({
+          message: String(msg || kind).slice(0, 300),
+          url: location.href,
+          userAgent: navigator.userAgent,
+          snapshot: { kind: kind, extra: extra || null }
+        });
         if (navigator.sendBeacon) { navigator.sendBeacon('/api/client-errors', new Blob([body],{type:'application/json'})); return; }
         var x = new XMLHttpRequest(); x.open('POST','/api/client-errors',true);
         x.setRequestHeader('Content-Type','application/json'); x.send(body);
@@ -98,29 +89,20 @@ const EARLY_ERROR_CAPTURE = `(function(){
     }
     window.addEventListener('error', function(ev){
       var t = ev && ev.target;
-      if (t && (t.tagName==='SCRIPT'||t.tagName==='LINK')) {
-        beacon('H14','resource load error',{ src:(t.src||t.href||'').slice(0,160), tag:t.tagName });
-      } else {
-        beacon('H13','window error',{ msg:String((ev&&ev.message)||'').slice(0,220),
-          file:String((ev&&ev.filename)||'').slice(0,140), line:(ev&&ev.lineno)||null, col:(ev&&ev.colno)||null,
-          stack:String((ev&&ev.error&&ev.error.stack)||'').slice(0,400) });
-      }
-    }, true);
+      if (t && (t.tagName==='SCRIPT'||t.tagName==='LINK')) return;
+      beacon('window-error', (ev&&ev.message)||'window error', {
+        file: String((ev&&ev.filename)||'').slice(0,140),
+        line: (ev&&ev.lineno)||null
+      });
+    });
     window.addEventListener('unhandledrejection', function(ev){
       var r = ev && ev.reason;
-      beacon('H13','unhandledrejection',{ msg:String((r&&r.message)||r||'').slice(0,220),
-        stack:String((r&&r.stack)||'').slice(0,400) });
+      beacon('unhandledrejection', (r&&r.message)||r||'unhandledrejection', {
+        stack: String((r&&r.stack)||'').slice(0,400)
+      });
     });
-    window.addEventListener('pageshow', function(ev){
-      if (ev && ev.persisted) beacon('H15','bfcache restore (persisted)',{});
-    });
-    // Hydration watchdog: if the shop shell never marks itself hydrated, report it.
-    setTimeout(function(){
-      if (!window.__ob_hydrated) beacon('H16','no-hydration after 8s',{});
-    }, 8000);
   } catch(e){}
 })();`;
-// #endregion
 
 /**
  * ES5: only auto-send truly old iOS (≤15) to Lite — same rule as nginx.
@@ -136,21 +118,6 @@ const LITE_DEVICE_HINT = `(function(){
     var ua = navigator.userAgent || '';
     var oldIos = /iP(hone|od|ad).*OS (1[0-5])_/.test(ua);
     var mem = navigator.deviceMemory;
-    var cores = navigator.hardwareConcurrency;
-    // #region agent log
-    try {
-      var snap = { sessionId:'078c95', runId:'lite-redirect-fix', hypothesisId:'H2',
-        location:'layout.tsx:LITE_DEVICE_HINT', message:'device hint evaluate',
-        data:{ view: view || null, oldIos: oldIos, mem: (typeof mem==='number'?mem:null),
-          cores: (typeof cores==='number'?cores:null), willRedirect: !!oldIos,
-          ua: ua.slice(0,140) }, timestamp: Date.now() };
-      var body = JSON.stringify({ message:'[debug-078c95] device hint evaluate',
-        url: location.href, userAgent: ua, snapshot: snap });
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon('/api/client-errors', new Blob([body],{type:'application/json'}));
-      }
-    } catch (e1) {}
-    // #endregion
     if (!oldIos) return;
     // Account and order pages exist only on the full site; the lite build 404s on
     // them, so never divert those routes to lite.
@@ -167,6 +134,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="bn" suppressHydrationWarning className={`${poppins.variable} ${playfair.variable} ${hindSiliguri.variable}`}>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{localStorage.removeItem('theme');document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}catch(e){}`,
+          }}
+        />
         <GtmHeadScript />
         <script dangerouslySetInnerHTML={{ __html: LITE_DEVICE_HINT }} />
         {/* #region agent log */}

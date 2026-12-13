@@ -40,7 +40,7 @@ export default function CheckoutObPointsPanel() {
         </div>
         {balanceData && (
           <span className="text-sm text-muted-foreground">
-            {tp('balance')}: <strong className="text-foreground">{balance.toLocaleString()} OB</strong>
+            {tp('balance')}: <strong className="text-foreground">{balance.toLocaleString()} Bloom Points</strong>
           </span>
         )}
       </div>
@@ -49,7 +49,7 @@ export default function CheckoutObPointsPanel() {
         <div className="flex items-center justify-between rounded-xl bg-primary/10 px-4 py-3">
           <div>
             <p className="font-medium text-foreground">
-              {appliedObPoints.points.toLocaleString()} OB → −{tc('taka')}
+              {appliedObPoints.points.toLocaleString()} Bloom Points → −{tc('taka')}
               {appliedObPoints.bdtDiscount.toLocaleString()}
             </p>
             <p className="text-xs text-muted-foreground">{t('obAppliedHint')}</p>
@@ -71,7 +71,7 @@ export default function CheckoutObPointsPanel() {
         <>
           {obPointsVariant === 'B' && recommended && (
             <div className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-foreground">
-              Recommended: use {recommended.points.toLocaleString()} OB and save {tc('taka')}
+              Recommended: use {recommended.points.toLocaleString()} Bloom Points and save {tc('taka')}
               {recommended.bdtValue.toLocaleString()} today.
             </div>
           )}
@@ -93,7 +93,7 @@ export default function CheckoutObPointsPanel() {
                     : 'cursor-not-allowed border-border opacity-50'
                 )}
               >
-                <p className="font-semibold text-foreground">{opt.points.toLocaleString()} OB</p>
+                <p className="font-semibold text-foreground">{opt.points.toLocaleString()} Bloom Points</p>
                 <p className="text-emerald-600 dark:text-emerald-400">
                   −{tc('taka')}
                   {opt.bdtValue.toLocaleString()}

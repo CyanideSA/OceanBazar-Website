@@ -28,9 +28,9 @@ export default function PaymentMethodSelector({ orderTotal, selected, onSelect }
     {
       id: 'sslcommerz',
       label: t('payNow'),
-      sublabel: t('payNowSub'),
+      sublabel: 'Cash on Delivery only — online payment methods are currently disabled',
       icon: CreditCard,
-      disabled: false,
+      disabled: true,
     },
     {
       id: 'cod',

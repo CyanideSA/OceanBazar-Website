@@ -20,12 +20,14 @@ function toNum(v: unknown): number {
 
 async function searchProducts(query: string, budget?: number, limit = 5): Promise<ProductCardContent[]> {
   const terms = query.split(/\s+/).filter((t) => t.length > 2).slice(0, 5);
-  const where: Record<string, unknown> = { status: 'active', stock: { gt: 0 } };
+    const where: Record<string, unknown> = { status: { in: ['active', 'published'] } };
   if (terms.length) {
     where.OR = terms.flatMap((t) => [
       { titleEn: { contains: t, mode: 'insensitive' } },
       { titleBn: { contains: t, mode: 'insensitive' } },
       { brand: { contains: t, mode: 'insensitive' } },
+      { productCategories: { some: { category: { nameEn: { contains: t, mode: 'insensitive' } } } } },
+      { productCategories: { some: { category: { nameBn: { contains: t, mode: 'insensitive' } } } } },
     ]);
   }
   const products = await prisma.product.findMany({
@@ -101,29 +103,70 @@ function orderTimeline(status: string) {
   }));
 }
 
-async function trackOrder(userId: string, entities: ExtractedEntities, isAuth: boolean): Promise<EngineResult> {
-  if (!isAuth) {
+async function trackOrder(userId: string, entities: ExtractedEntities, isAuth: boolean, rawText = '', remembered = ''): Promise<EngineResult> {
+  const typed = `${entities.orderNumber || ''} ${rawText || ''} ${remembered || ''}`;
+  const token = typed.match(/\b(?:OB|BB)-?[A-Z0-9]{4,16}\b/i)?.[0]?.toUpperCase() || '';
+  if (!token) {
+    if (isAuth) {
+      const recent = await prisma.order.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: { orderNumber: true, status: true },
+      });
+      const replies = recent.map((o) => o.orderNumber);
+      const list = recent.length
+        ? recent.map((o) => `• **${o.orderNumber}** — ${o.status}`).join('\n')
+        : 'You do not have any orders yet.';
+      return {
+        messages: [buildTextMessage(
+          `${list}\n\nTap an order above or type an order number and I will look it up.`,
+          { quickReplies: replies.length ? replies : ['Browse Products'] },
+        )],
+        contextPatch: { flow: 'order_tracking', step: 1, slots: {} },
+        escalate: false,
+      };
+    }
     return {
-      messages: [buildTextMessage('Please log in to track your orders.', { quickReplies: ['Login help'] })],
-      contextPatch: { flow: 'order_tracking', step: 0, slots: {} },
+      messages: [buildTextMessage(
+        'I can look up an order for you. Please reply with your **order number** and the **phone number** used at checkout.',
+        { quickReplies: ['Payment Help', 'Talk to Human'] },
+      )],
+      contextPatch: { flow: 'order_tracking', step: 1, slots: {} },
       escalate: false,
     };
   }
-  const orderNumber = entities.orderNumber;
-  const order = orderNumber
-    ? await prisma.order.findFirst({ where: { userId, orderNumber: orderNumber.toUpperCase() } })
-    : await prisma.order.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } });
+
+  const order = await prisma.order.findFirst({
+    where: { orderNumber: { in: [token, token.replace(/^BB-/, 'OB-'), token.replace(/^OB-/, '')] } },
+    include: { user: { select: { id: true, phone: true, email: true } } },
+  });
   if (!order) {
     return {
-      messages: [buildTextMessage('I could not find that order. Share your order number (e.g. OB-A3F2B1C9).', { quickReplies: ['Talk to Human'] })],
+      messages: [buildTextMessage(`I could not find order **${token}**. Check the number and try again.`, { quickReplies: ['Talk to Human'] })],
       contextPatch: { flow: 'order_tracking', step: 1, slots: {} },
+      escalate: false,
+    };
+  }
+  const phoneInText = (`${rawText} ${remembered}`.match(/(?:\+?88)?01[0-9]{9}/) || [])[0] || '';
+  const ownerOk = isAuth && order.user?.id === userId;
+  const phoneOk = Boolean(phoneInText && order.user?.phone && order.user.phone.replace(/\D/g, '').endsWith(phoneInText.replace(/\D/g, '').slice(-10)));
+  if (!ownerOk && !phoneOk) {
+    return {
+      messages: [buildTextMessage(
+        isAuth
+          ? 'That order is not on this account. Reply with the phone number used at checkout if you are checking a guest order.'
+          : `Thanks. I have **${token}**. Please reply with the **phone number** used at checkout so I can confirm it is yours.`,
+        { quickReplies: ['Talk to Human'] },
+      )],
+      contextPatch: { flow: 'order_tracking', step: 1, slots: { orderNumber: token } },
       escalate: false,
     };
   }
   return {
     messages: [
       buildTypedMessage(
-        `Here is your order **${order.orderNumber}** — status: **${order.status}**.`,
+        `Order **${order.orderNumber}** is **${order.status}**.`,
         'order_card',
         {
           id: order.id,
@@ -136,7 +179,7 @@ async function trackOrder(userId: string, entities: ExtractedEntities, isAuth: b
         { quickReplies: ['Return Item', 'Talk to Human'] },
       ),
     ],
-    contextPatch: { flow: null, step: 0, slots: { orderId: order.id } },
+    contextPatch: { flow: null, step: 0, slots: { orderId: order.id, orderNumber: order.orderNumber } },
     escalate: false,
     clearFlow: true,
   };
@@ -151,14 +194,52 @@ async function handleReturnRefund(
 ): Promise<EngineResult> {
   if (!isAuth) {
     return {
-      messages: [buildTextMessage('Log in first so I can process your return or refund.', { quickReplies: ['Login help'] })],
-      contextPatch: { flow: 'return_refund', step: 0, slots: {} },
+      messages: [buildTextMessage(
+        'Returns are accepted within **7 days** of delivery. Reply with your **order number**, or open the returns page to start one.',
+        { quickReplies: ['Track Order', 'Talk to Human'] },
+      ), buildTypedMessage('Start a return', 'system_action', { action: 'open_returns', label: 'Open returns', url: '/en/returns' })],
+      contextPatch: { flow: 'return_refund', step: 1, slots: {} },
       escalate: false,
     };
   }
-  if (ctx.step === 0) {
+  if (ctx.step === 0 || !ctx.slots.orderId) {
+    const token = text.match(/\b(?:OB|BB)-?[A-Z0-9]{4,16}\b/i)?.[0]?.toUpperCase() || '';
+    if (token) {
+      const picked = await prisma.order.findFirst({ where: { userId, orderNumber: { in: [token, token.replace(/^BB-/, 'OB-')] } } });
+      if (!picked) {
+        return {
+          messages: [buildTextMessage(`I could not find **${token}** on this account.`, { quickReplies: ['Talk to Human'] })],
+          contextPatch: { flow: 'return_refund', step: 1, slots: {} },
+          escalate: false,
+        };
+      }
+      return {
+        messages: [buildTextMessage(`Starting a return for **${picked.orderNumber}**. What is the reason?`, { quickReplies: ['Damaged item', 'Wrong item', 'Changed mind'] })],
+        contextPatch: { flow: 'return_refund', step: 2, slots: { orderId: picked.id, orderNumber: picked.orderNumber } },
+        escalate: false,
+      };
+    }
+    const recent = await prisma.order.findMany({
+      where: { userId, status: { in: ['delivered', 'shipped', 'completed'] } },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: { orderNumber: true, status: true },
+    });
+    if (!recent.length) {
+      return {
+        messages: [
+          buildTextMessage('No delivered order is eligible for return yet. Returns are accepted within **7 days** of delivery.', { quickReplies: ['Track Order', 'Talk to Human'] }),
+          buildTypedMessage('Open returns', 'system_action', { action: 'open_returns', label: 'Open returns', url: '/en/returns' }),
+        ],
+        contextPatch: { flow: null, step: 0, slots: {} },
+        escalate: false,
+      };
+    }
     return {
-      messages: [buildTextMessage('What is the reason for your return or refund?', { quickReplies: ['Damaged item', 'Wrong item', 'Changed mind'] })],
+      messages: [buildTextMessage(
+        `Pick an order to return:\n${recent.map((o) => `• **${o.orderNumber}** — ${o.status}`).join('\n')}`,
+        { quickReplies: recent.map((o) => o.orderNumber) },
+      )],
       contextPatch: { flow: 'return_refund', step: 1, slots: {} },
       escalate: false,
     };
@@ -292,26 +373,36 @@ export async function runIntentHandler(opts: {
   if (intent === 'cart_management') {
     if (!isAuthenticated) {
       return {
-        messages: [buildTextMessage('Log in to view and manage your cart.', { quickReplies: ['Login help', 'Signup'] })],
-        contextPatch: { flow: 'cart', step: 0, slots: {} },
+        messages: [buildTypedMessage(
+          'Your cart is saved in this browser. Open checkout to review items, quantities, and the total. Sign in if you want me to read the saved cart here.',
+          'system_action',
+          { action: 'open_cart', label: 'View cart & checkout', url: '/en/checkout' },
+          { quickReplies: ['Browse Products'] },
+        )],
+        contextPatch: { flow: null, step: 0, slots: {} },
         escalate: false,
       };
     }
     const summary = await getCartSummary(userId);
     if (!summary) {
+      const picks = await searchProducts('', undefined, 3);
       return {
-        messages: [buildTextMessage('Your cart is empty. Want me to find products?', { quickReplies: ['Browse Products'] })],
+        messages: [
+          buildTextMessage('Your cart is empty. Here are a few picks to start with.', { quickReplies: ['Browse Products'] }),
+          ...(picks.length ? [buildTypedMessage('Top picks', 'product_card', picks)] : []),
+        ],
         contextPatch: { flow: null, step: 0, slots: {} },
         escalate: false,
       };
     }
+    const lines = summary.lines.map((l) => `• ${l.title} × ${l.quantity} — ৳${l.unitPrice}`).join('\n');
     return {
       messages: [
         buildTypedMessage(
-          `Your cart has **${summary.itemCount}** item(s) — total **৳${summary.total.toFixed(0)}**.`,
+          `Your cart:\n${lines}\n\n**Subtotal ৳${summary.total.toFixed(0)}**`,
           'system_action',
-          { action: 'view_cart', label: 'View cart', url: '/en/cart', payload: { lines: summary.lines, total: summary.total } },
-          { quickReplies: ['Proceed to checkout', 'Browse Products'] },
+          { action: 'checkout', label: 'Checkout', url: '/en/checkout', payload: { lines: summary.lines, total: summary.total } },
+          { quickReplies: ['Browse Products'] },
         ),
       ],
       contextPatch: { flow: 'cart', step: 0, slots: {} },
@@ -323,7 +414,7 @@ export async function runIntentHandler(opts: {
     if (!isAuthenticated) {
       return { messages: [buildTextMessage('Please log in to checkout.', { quickReplies: ['Login help'] })], contextPatch: { flow: 'checkout', step: 0, slots: {} }, escalate: false };
     }
-    const steps = ['Confirm shipping address', 'Choose shipping method', 'Select payment (bKash, Nagad, COD, Card)', 'Review and place order'];
+    const steps = ['Confirm shipping address', 'Cash on Delivery is the payment method', 'Review and place order'];
     const step = Math.min(ctx.step, steps.length - 1);
     if (step >= steps.length - 1) {
       return {
@@ -342,7 +433,7 @@ export async function runIntentHandler(opts: {
     };
   }
 
-  if (intent === 'order_tracking') return trackOrder(userId, entities, isAuthenticated);
+  if (intent === 'order_tracking') return trackOrder(userId, entities, isAuthenticated, text, String(ctx.slots.orderNumber || ''));
   if (intent === 'return_request' || intent === 'refund_request') return handleReturnRefund(userId, isAuthenticated, ctx, text, intent);
 
   if (intent === 'cancel_order') {
@@ -444,7 +535,7 @@ export async function runIntentHandler(opts: {
   if (intent === 'faq_handling') {
     const faqReplies: Record<string, string> = {
       shipping: 'Standard delivery: Dhaka 1-3 days, outside Dhaka 3-5 days. Free shipping over ৳1,500.',
-      payment: 'We accept bKash, Nagad, cards via SSLCommerz, and Cash on Delivery.',
+      payment: 'Blooming Buy currently accepts **Cash on Delivery** only. Online payment methods are coming soon.',
       cod: 'COD is available for orders under ৳5,000.',
       coupon: 'Apply coupon codes at checkout in the promo box.',
     };
@@ -495,24 +586,23 @@ export async function runActionHandler(opts: {
   }
 
   if (action === 'track_order') {
-    return trackOrder(userId, { orderNumber: payload?.orderNumber as string | undefined }, isAuthenticated);
+    return trackOrder(userId, { orderNumber: payload?.orderNumber as string | undefined }, isAuthenticated, String(payload?.orderNumber || ''));
   }
 
   if (action === 'browse_products') {
-    const cards = await searchProducts('', undefined, 4);
-    // #region agent log
-    fetch('http://127.0.0.1:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'post-fix',hypothesisId:'BOT-A',location:'backend/src/services/chat/handlers.ts:browse_products',message:'Browse products action executed',data:{cardCount:cards.length,firstCard:cards[0]?.name??null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
-    if (!cards.length) {
-      return {
-        messages: [buildTextMessage('No products are available right now. Please try again later or talk to our team.', { quickReplies: DEFAULT_QUICK_REPLIES })],
-        contextPatch: {},
-        escalate: false,
-      };
-    }
+    const cats = await prisma.category.findMany({
+      where: { parentId: null },
+      orderBy: { sortOrder: 'asc' },
+      take: 6,
+      select: { nameEn: true },
+    });
+    const suggestions = cats.map((c) => c.nameEn).filter(Boolean);
     return {
-      messages: [buildTypedMessage('Popular picks for you:', 'product_card', cards, { quickReplies: ['Add to cart'] })],
-      contextPatch: {},
+      messages: [buildTextMessage(
+        'What are you looking for? Type a word like **serum**, **nails**, or **cream**, or tap a category.',
+        { quickReplies: suggestions.length ? suggestions : ['Serum', 'Nails', 'Cream'] },
+      )],
+      contextPatch: { flow: 'product_discovery', step: 1, slots: {} },
       escalate: false,
     };
   }

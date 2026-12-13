@@ -15,7 +15,7 @@ const EXPERIMENTS = [
   ['checkout-cta-v1', 'Checkout CTA', 1, 'checkout', 'payment_success', 'Place Order', 'Pay securely'],
   ['payment-order-v1', 'Payment method order', 1, 'checkout', 'payment_success', 'COD first', 'Online payment first'],
   ['price-display-v1', 'Product price display', 1, 'product', 'add_to_cart', 'Compact price', 'Savings emphasis'],
-  ['ob-points-v1', 'OB Points redemption', 1, 'checkout', 'order_placed', 'Optional panel', 'Suggested savings'],
+  ['ob-points-v1', 'Bloom Points redemption', 1, 'checkout', 'order_placed', 'Optional panel', 'Suggested savings'],
   ['hero-banner-v1', 'Homepage hero', 2, 'homepage', 'add_to_cart', 'Carousel', 'Focused authenticity'],
   ['shipping-badge-v1', 'Shipping promise', 2, 'storefront', 'begin_checkout', 'Free Shipping', 'Dhaka delivery promise'],
   ['flash-urgency-v1', 'Flash sale urgency', 2, 'flash_sale', 'add_to_cart', 'Standard countdown', 'Stock urgency'],

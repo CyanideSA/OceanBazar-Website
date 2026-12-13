@@ -72,10 +72,6 @@ export default function SecurityCenterPage() {
             <p className="text-crm-text-bright mt-1 capitalize">{profile.authProvider || "local"}</p>
           </div>
           <div>
-            <p className="text-xs text-crm-text-dim uppercase font-bold">Microsoft 365 linked</p>
-            <p className="text-crm-text-bright mt-1">{profile.microsoftLinked ? "Yes" : "No"}</p>
-          </div>
-          <div>
             <p className="text-xs text-crm-text-dim uppercase font-bold">Google linked</p>
             <p className="text-crm-text-bright mt-1">{profile.googleLinked ? "Yes" : "No"}</p>
           </div>

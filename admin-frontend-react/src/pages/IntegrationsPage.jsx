@@ -101,7 +101,7 @@ export default function IntegrationsPage() {
           <h2 className="text-2xl font-bold text-crm-text-bright flex items-center gap-2">
             <FiLink className="text-crm-primary" /> Integrations Hub
           </h2>
-          <p className="text-sm text-crm-text-dim mt-1">Microsoft 365, Meta, Google, and WhatsApp connection status</p>
+          <p className="text-sm text-crm-text-dim mt-1">Meta, Google, and Brevo SMTP connection status</p>
         </div>
         <button type="button" className="crm-btn crm-btn-secondary h-10" onClick={load} disabled={loading}>
           <FiRefreshCw className={loading ? "animate-spin" : ""} /> Refresh
@@ -110,21 +110,11 @@ export default function IntegrationsPage() {
 
       {status && (
         <div className="crm-card p-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <StatusPill ok={status.graphMail} label="M365 Graph Mail" />
+          <StatusPill ok={status.brevoSmtp || status.smtpConfigured} label="Brevo SMTP" />
           <StatusPill ok={status.meta} label="Meta Business Suite" />
-          <StatusPill ok={status.whatsapp} label="WhatsApp Cloud API" />
           <StatusPill ok={status.googleInsights} label="GA4 + Search Console" />
           <StatusPill ok={status.googleMerchant} label="Google Merchant Center" />
           <StatusPill ok={status.recaptcha} label="reCAPTCHA (server verify)" />
-          <StatusPill ok={status.teamsWebhook} label="Teams webhook alerts" />
-        </div>
-      )}
-
-      {status?.whatsappTemplates && (
-        <div className="crm-card p-5 space-y-2">
-          <h3 className="font-bold text-crm-text-bright flex items-center gap-2"><FiMessageCircle /> WhatsApp templates</h3>
-          <p className="text-sm text-crm-text-dim">Order: <code>{status.whatsappTemplates.order || "not set"}</code></p>
-          <p className="text-sm text-crm-text-dim">Shipping: <code>{status.whatsappTemplates.shipping || "not set"}</code></p>
         </div>
       )}
 
@@ -137,37 +127,6 @@ export default function IntegrationsPage() {
           </button>
         </div>
 
-        <div className="crm-card p-5 space-y-3">
-          <h3 className="font-bold flex items-center gap-2"><FiUsers /> M365 directory</h3>
-          <p className="text-sm text-crm-text-dim">{directory.length ? `${directory.length} org users loaded` : "Requires Graph User.Read.All"}</p>
-          <div className="max-h-40 overflow-y-auto text-xs space-y-1">
-            {directory.slice(0, 15).map((u) => (
-              <div key={u.id} className="flex justify-between border-b border-crm-border/50 py-1">
-                <span>{u.displayName}</span>
-                <span className="text-crm-text-muted">{u.mail || u.userPrincipalName}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-4">
-        <div className="crm-card p-5 space-y-3">
-          <h3 className="font-bold flex items-center gap-2"><FiCalendar /> M365 calendar</h3>
-          <input className="crm-input" placeholder="Subject" value={calendarForm.subject} onChange={(e) => setCalendarForm((f) => ({ ...f, subject: e.target.value }))} />
-          <textarea className="crm-input" rows={2} placeholder="Body" value={calendarForm.body} onChange={(e) => setCalendarForm((f) => ({ ...f, body: e.target.value }))} />
-          <input className="crm-input" type="datetime-local" value={calendarForm.start} onChange={(e) => setCalendarForm((f) => ({ ...f, start: e.target.value }))} />
-          <input className="crm-input" type="datetime-local" value={calendarForm.end} onChange={(e) => setCalendarForm((f) => ({ ...f, end: e.target.value }))} />
-          <input className="crm-input" placeholder="Attendees (comma-separated emails)" value={calendarForm.attendees} onChange={(e) => setCalendarForm((f) => ({ ...f, attendees: e.target.value }))} />
-          <button type="button" className="crm-btn crm-btn-primary" disabled={!status?.graphMail} onClick={createEvent}>Create event</button>
-        </div>
-
-        <div className="crm-card p-5 space-y-3">
-          <h3 className="font-bold flex items-center gap-2"><FiUpload /> OneDrive upload</h3>
-          <input className="crm-input" placeholder="Folder path" value={driveFolder} onChange={(e) => setDriveFolder(e.target.value)} />
-          <input type="file" className="crm-input text-sm" onChange={(e) => setDriveFile(e.target.files?.[0] || null)} />
-          <button type="button" className="crm-btn crm-btn-primary" disabled={!status?.graphMail || !driveFile} onClick={uploadDrive}>Upload file</button>
-        </div>
       </div>
     </div>
   );

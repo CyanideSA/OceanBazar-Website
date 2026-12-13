@@ -41,9 +41,10 @@ export default function AccountOrdersPage() {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
         <ShoppingBag className="mb-4 h-16 w-16 text-muted-foreground/30" />
-        <p className="text-lg font-semibold text-foreground">{tc('error')}</p>
+        <h1 className="text-lg font-semibold text-foreground">Sign in</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Sign in to view your orders.</p>
         <Link href={`/${locale}/auth/login`} className="mt-4 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground hover:brightness-110">
-          {tc('back')}
+          Sign in
         </Link>
       </div>
     );

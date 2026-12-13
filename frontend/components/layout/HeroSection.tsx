@@ -32,7 +32,9 @@ interface HeroOverlay {
 }
 
 interface HeroSlide {
-  imageUrl: string;
+  imageUrl?: string;
+  videoUrl?: string;
+  mediaType?: 'image' | 'video' | string;
   title?: string;
   subtitle?: string;
   ctaText?: string;
@@ -209,7 +211,7 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
   const { data: settings } = useQuery({
     queryKey: ['storefront-settings'],
     queryFn: () => storefrontApi.settings().then((r) => r.data),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 15_000,
     retry: 1,
   });
 
@@ -364,7 +366,28 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
               aria-hidden={mounted ? i !== current : i !== 0}
             >
               <div aria-hidden style={{ width: '100%', paddingTop: `${ADMIN_ASPECT_PADDING_PCT}%` }} />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {(s.mediaType === 'video' || s.videoUrl) && (s.videoUrl || s.imageUrl) ? (
+                <video
+                  src={s.videoUrl || s.imageUrl}
+                  poster={s.imageUrl && s.videoUrl ? s.imageUrl : undefined}
+                  className="ob-hero-img"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    objectPosition: 'center center',
+                    background: '#2E0A71',
+                  }}
+                />
+              ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={s.imageUrl}
                 alt={s.title || `Banner ${i + 1}`}
@@ -375,8 +398,9 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
                   left: 0,
                   width: '100%',
                   height: '100%',
-                  objectFit: 'cover',
+                  objectFit: 'contain',
                   objectPosition: 'center center',
+                  background: '#FAF8F4',
                 }}
                 loading={i === 0 ? 'eager' : 'eager'}
                 decoding="async"
@@ -384,6 +408,7 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
                   (e.target as HTMLImageElement).style.visibility = 'hidden';
                 }}
               />
+              )}
               <div
                 aria-hidden
                 style={{
