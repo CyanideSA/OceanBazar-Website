@@ -10,8 +10,9 @@ import { hasPermission } from "../auth/permissionMatrix";
 import { useToast } from "../components/ToastProvider";
 import {
   HeroSlidesRowEditor, TestimonialsRowEditor, WelcomePopupsRowEditor,
-  TrustBadgesRowEditor, FrequentlySearchedRowEditor, HomepageEditsRowEditor,
+  FrequentlySearchedRowEditor, HomepageEditsRowEditor,
 } from "../components/SiteContentRowEditors";
+import TrustBadgesPanel from "../components/trust-badges/TrustBadgesPanel";
 
 const TABS = [
   { key: "general", label: "General & Contact", icon: FiGlobe },
@@ -69,7 +70,11 @@ export default function GlobalSettingsPage() {
         frequentJson: JSON.stringify(d.frequentlySearched || [], null, 2),
         editsJson: JSON.stringify(d.homepageEdits || [], null, 2),
         defaultBannerRotationMs: Number(d.defaultBannerRotationMs) || 6000,
-        testimonialCarouselMs: Number(d.testimonialCarouselMs) || 0
+        testimonialCarouselMs: (() => {
+          const n = Number(d.testimonialCarouselMs);
+          if (!Number.isFinite(n) || n <= 0) return 6000;
+          return Math.max(2500, n);
+        })()
       });
       setGw({
         sslcommerzStoreId: d.sslcommerzStoreId || "",
@@ -369,7 +374,7 @@ export default function GlobalSettingsPage() {
                   <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2 flex items-center gap-2">
                     <FiAward /> Trust Badges
                   </h3>
-                  <TrustBadgesRowEditor jsonString={sf.trustBadgesJson} onJsonChange={next => setSf({...sf, trustBadgesJson: next})} disabled={!canEdit} />
+                  <TrustBadgesPanel disabled={!canEdit} />
                 </div>
 
                 <div className="space-y-4">

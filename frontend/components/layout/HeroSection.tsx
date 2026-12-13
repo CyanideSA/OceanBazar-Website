@@ -10,30 +10,42 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
-import { useQuery } from '@tanstack/react-query';
 import { ShoppingBag, Package, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import MessageUsLink from '@/components/shared/MessageUsLink';
 import Logo from '@/components/shared/Logo';
-import { storefrontApi } from '@/lib/api';
+import LiveChatLink from '@/components/chat/LiveChatLink';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { AB_TESTS, useAbVariant, trackAbEvent } from '@/lib/abTest';
 
-interface HeroOverlay {
-  id?: string;
-  type: 'text' | 'button';
+interface HeroOverlayBox {
   text?: string;
+  textEn?: string;
+  textBn?: string;
   linkUrl?: string;
+  style?: string;
   fontFamily?: string;
   fontSize?: number;
   fontWeight?: number;
   color?: string;
   bgColor?: string;
+  borderRadius?: number | string;
   x?: number;
   y?: number;
+  anchor?: string;
+  align?: string;
+  maxWidthPct?: number | string;
+}
+
+interface HeroOverlay extends HeroOverlayBox {
+  id?: string;
+  type: 'text' | 'button';
+  mobile?: HeroOverlayBox;
 }
 
 interface HeroSlide {
   imageUrl?: string;
   videoUrl?: string;
+  mobileImageUrl?: string;
+  mobileVideoUrl?: string;
   mediaType?: 'image' | 'video' | string;
   title?: string;
   subtitle?: string;
@@ -41,6 +53,14 @@ interface HeroSlide {
   ctaLink?: string;
   linkUrl?: string;
   overlays?: HeroOverlay[];
+  aspectRatio?: string;
+  mobileAspectRatio?: string;
+  focalX?: number;
+  focalY?: number;
+  fit?: 'cover' | 'contain' | string;
+  bgColor?: string;
+  enabled?: boolean;
+  sortOrder?: number;
 }
 
 type HeroInitial = {
@@ -48,9 +68,19 @@ type HeroInitial = {
   defaultBannerRotationMs?: number;
 };
 
-/** Must match admin CRM canvas (`aspect-[16/7]` + `object-cover`) so overlay % land on the same pixels. */
-const ADMIN_CANVAS_ASPECT = 16 / 7;
-const ADMIN_ASPECT_PADDING_PCT = (7 / 16) * 100;
+/** Default slide frame = 1920×720 (8:3). Per-slide aspectRatio overrides. */
+const DEFAULT_ASPECT = '8/3';
+const DEFAULT_MOBILE_ASPECT = '4/5';
+
+function parseAspectRatio(raw: string | undefined, fallback: string): { w: number; h: number; paddingPct: number } {
+  const src = String(raw || fallback).trim();
+  const m = src.match(/^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$/);
+  const w = m ? Number(m[1]) : 8;
+  const h = m ? Number(m[2]) : 3;
+  const safeW = w > 0 ? w : 8;
+  const safeH = h > 0 ? h : 3;
+  return { w: safeW, h: safeH, paddingPct: (safeH / safeW) * 100 };
+}
 
 function ensureGoogleFonts(families: string[]) {
   if (typeof document === 'undefined') return;
@@ -124,6 +154,114 @@ function overlayScale(frameWidth: number): number {
   return Math.min(1, Math.max(0.55, w / 900));
 }
 
+function anchorTransform(anchor?: string): string | undefined {
+  const key = String(anchor || 'top-left').toLowerCase().replace(/[\s_]+/g, '-');
+  const map: Record<string, string> = {
+    'top-left': '',
+    tl: '',
+    'top-center': 'translate(-50%, 0)',
+    tc: 'translate(-50%, 0)',
+    'top-right': 'translate(-100%, 0)',
+    tr: 'translate(-100%, 0)',
+    'center-left': 'translate(0, -50%)',
+    'middle-left': 'translate(0, -50%)',
+    cl: 'translate(0, -50%)',
+    center: 'translate(-50%, -50%)',
+    middle: 'translate(-50%, -50%)',
+    cc: 'translate(-50%, -50%)',
+    'center-right': 'translate(-100%, -50%)',
+    'middle-right': 'translate(-100%, -50%)',
+    cr: 'translate(-100%, -50%)',
+    'bottom-left': 'translate(0, -100%)',
+    bl: 'translate(0, -100%)',
+    'bottom-center': 'translate(-50%, -100%)',
+    bc: 'translate(-50%, -100%)',
+    'bottom-right': 'translate(-100%, -100%)',
+    br: 'translate(-100%, -100%)',
+  };
+  return map[key] || undefined;
+}
+
+function overlayCopy(ov: HeroOverlay, locale: string): string {
+  const isBn = locale === 'bn' || locale.startsWith('bn-');
+  if (isBn) {
+    const bn = ov.textBn?.trim();
+    if (bn) return ov.textBn || bn;
+    return ov.text || ov.textEn || '';
+  }
+  const en = ov.textEn?.trim();
+  if (en) return ov.textEn || en;
+  return ov.text || '';
+}
+
+function resolveOverlay(ov: HeroOverlay, isMobile: boolean): HeroOverlay {
+  if (!isMobile || !ov.mobile || typeof ov.mobile !== 'object') return ov;
+  return {
+    ...ov,
+    ...ov.mobile,
+    id: ov.id,
+    type: ov.type,
+    mobile: undefined,
+  };
+}
+
+function maxWidthOf(ov: HeroOverlay): string | undefined {
+  if (ov.maxWidthPct == null || ov.maxWidthPct === '') {
+    return ov.type === 'button' ? undefined : '90%';
+  }
+  const width = Number(ov.maxWidthPct);
+  if (!Number.isFinite(width)) return ov.type === 'button' ? undefined : '90%';
+  return `${Math.min(100, Math.max(8, width))}%`;
+}
+
+function lightInk(color?: string): boolean {
+  const raw = (color || '#ffffff').trim();
+  const match = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!match) return true;
+  let hex = match[1];
+  if (hex.length === 3) hex = hex.split('').map((ch) => ch + ch).join('');
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.72;
+}
+
+function textAlignOf(align: string | undefined, type: HeroOverlay['type']): CSSProperties['textAlign'] {
+  if (align === 'left' || align === 'center' || align === 'right' || align === 'start' || align === 'end') return align;
+  return type === 'button' ? 'center' : 'left';
+}
+
+function buttonChrome(ov: HeroOverlay, padY: number, padX: number): CSSProperties {
+  const styleName = String(ov.style || 'solid').toLowerCase();
+  const color = ov.color || '#4B004B';
+  const bg = ov.bgColor || '#ffffff';
+  const explicit = ov.borderRadius != null && ov.borderRadius !== '';
+  const radius = explicit ? Number(ov.borderRadius) : styleName === 'pill' ? 999 : 12;
+  const borderRadius = Number.isFinite(radius) ? radius : 12;
+  const base: CSSProperties = {
+    display: 'inline-block',
+    borderRadius,
+    padding: `${padY}px ${padX}px`,
+    textDecoration: 'none',
+    textAlign: textAlignOf(ov.align, 'button'),
+    zIndex: 11,
+  };
+  if (styleName === 'outline') {
+    return { ...base, background: 'transparent', color, border: `2px solid ${color}`, boxShadow: 'none' };
+  }
+  if (styleName === 'ghost') {
+    return { ...base, background: 'transparent', color, border: 'none', boxShadow: 'none' };
+  }
+  return {
+    ...base,
+    background: bg,
+    color,
+    border: 'none',
+    borderRadius: styleName === 'pill' && !explicit ? 999 : borderRadius,
+    boxShadow: '0 4px 14px rgba(75, 0, 75, 0.18)',
+  };
+}
+
 function SlideOverlays({
   slide,
   locale,
@@ -135,13 +273,16 @@ function SlideOverlays({
 }) {
   const overlays = legacyOverlays(slide);
   const scale = overlayScale(frameWidth);
+  const isMobile = frameWidth < 640;
 
   return (
     <div
       className="ob-hero-overlays"
       style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10 }}
     >
-      {overlays.map((ov, i) => {
+      {overlays.map((raw, i) => {
+        const ov = resolveOverlay(raw, isMobile);
+        const label = overlayCopy(ov, locale);
         const fontPx = Math.max(11, Math.round((Number(ov.fontSize) || 16) * scale));
         const padY = Math.max(6, Math.round(10 * scale));
         const padX = Math.max(12, Math.round(20 * scale));
@@ -149,13 +290,15 @@ function SlideOverlays({
           position: 'absolute',
           left: `${Number(ov.x) || 0}%`,
           top: `${Number(ov.y) || 0}%`,
+          transform: anchorTransform(ov.anchor),
           fontFamily: `"${ov.fontFamily || 'Inter'}", system-ui, -apple-system, sans-serif`,
           fontSize: `${fontPx}px`,
           fontWeight: Number(ov.fontWeight) || 600,
           color: ov.color || '#fff',
-          maxWidth: '90%',
+          maxWidth: maxWidthOf(ov),
           lineHeight: 1.25,
-          textShadow: ov.type === 'text' ? '0 1px 3px rgba(0,0,0,0.45)' : undefined,
+          textAlign: textAlignOf(ov.align, ov.type),
+          textShadow: ov.type === 'text' && lightInk(ov.color) ? '0 1px 3px rgba(0,0,0,0.45)' : undefined,
         };
         if (ov.type === 'button') {
           const href = ov.linkUrl || `/${locale}/products`;
@@ -164,19 +307,9 @@ function SlideOverlays({
               key={ov.id || `btn-${i}`}
               href={href}
               className="ob-hero-overlay-btn"
-              style={{
-                ...style,
-                display: 'inline-block',
-                background: ov.bgColor || '#ffffff',
-                color: ov.color || '#0a5d61',
-                borderRadius: 12,
-                padding: `${padY}px ${padX}px`,
-                textDecoration: 'none',
-                boxShadow: '0 4px 14px rgba(0,0,0,0.2)',
-                zIndex: 11,
-              }}
+              style={{ ...style, ...buttonChrome(ov, padY, padX) }}
             >
-              {ov.text || 'Shop Now'}
+              {label || 'Shop Now'}
             </a>
           );
         }
@@ -186,7 +319,7 @@ function SlideOverlays({
             className="ob-hero-overlay-text"
             style={{ ...style, zIndex: 11, whiteSpace: 'pre-wrap' }}
           >
-            {ov.text}
+            {label}
           </div>
         );
       })}
@@ -208,26 +341,32 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
     setMounted(true);
   }, []);
 
-  const { data: settings } = useQuery({
-    queryKey: ['storefront-settings'],
-    queryFn: () => storefrontApi.settings().then((r) => r.data),
-    staleTime: 15_000,
-    retry: 1,
-  });
+  const { settings } = useStorefrontSettings(
+    initial?.heroSlides?.length
+      ? { heroSlides: initial.heroSlides, defaultBannerRotationMs: initial.defaultBannerRotationMs }
+      : undefined,
+  );
 
-  const slides: HeroSlide[] = (settings?.heroSlides?.length
-    ? settings.heroSlides
-    : initial?.heroSlides?.length
-      ? initial.heroSlides
-      : []) as HeroSlide[];
+  const slides: HeroSlide[] = useMemo(() => {
+    const raw = (settings?.heroSlides?.length
+      ? settings.heroSlides
+      : initial?.heroSlides?.length
+        ? initial.heroSlides
+        : []) as HeroSlide[];
+    return [...raw]
+      .filter((s) => s && s.enabled !== false && (s.imageUrl || s.videoUrl || s.mobileImageUrl || s.mobileVideoUrl))
+      .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
+  }, [settings?.heroSlides, initial?.heroSlides]);
   const rotationMs = settings?.defaultBannerRotationMs || initial?.defaultBannerRotationMs || 6000;
   const hasSlides = slides.length > 0;
+  const isNarrow = frameWidth > 0 && frameWidth < 640;
 
   const fontFamilies = useMemo(() => {
     const fams: string[] = [];
     for (const s of slides) {
       for (const o of legacyOverlays(s)) {
         if (o.fontFamily) fams.push(o.fontFamily);
+        if (o.mobile?.fontFamily) fams.push(o.mobile.fontFamily);
       }
     }
     return fams;
@@ -323,18 +462,18 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
 
     return (
       <section
-        className="ob-hero-section relative w-full overflow-hidden bg-slate-950"
+        className="ob-hero-section relative w-full overflow-hidden"
         data-ob-hero-slides={String(slides.length)}
         data-ob-hero-ssr={String(Boolean(initial?.heroSlides?.length))}
-        data-ob-hero-fit="cover-16-7"
+        data-ob-hero-fit="cover-8-3"
         data-ob-hero-js={mounted ? '1' : '0'}
         data-ob-hero-variant={heroVariant}
-        style={{ position: 'relative', width: '100%', backgroundColor: '#020617' }}
+        style={{ position: 'relative', width: '100%', backgroundColor: '#FAF8F4' }}
       >
         {/*
-          Scroll-snap track: swipe works on iPhone 7 even if React hydration is slow/broken.
-          Each slide uses the same 16/7 + object-cover canvas as the admin CRM editor
-          so overlay x/y % match the designed hotspot.
+          Scroll-snap track: swipe works even if React hydration is slow.
+          Frame uses per-slide aspectRatio (default 8/3 = 1920×720) with object-fit cover
+          so overlays % match the admin canvas and there are no letterbox bars.
         */}
         <div
           ref={trackRef}
@@ -348,9 +487,29 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
             WebkitOverflowScrolling: 'touch',
             scrollbarWidth: 'none',
             msOverflowStyle: 'none',
+            maxHeight: '78vh',
           }}
         >
-          {slides.map((s, i) => (
+          {slides.map((s, i) => {
+            const aspect = parseAspectRatio(
+              isNarrow ? s.mobileAspectRatio || s.aspectRatio || DEFAULT_MOBILE_ASPECT : s.aspectRatio || DEFAULT_ASPECT,
+              isNarrow ? DEFAULT_MOBILE_ASPECT : DEFAULT_ASPECT,
+            );
+            const fit = (s.fit === 'contain' ? 'contain' : 'cover') as 'cover' | 'contain';
+            const fx = Number.isFinite(Number(s.focalX)) ? Number(s.focalX) : 50;
+            const fy = Number.isFinite(Number(s.focalY)) ? Number(s.focalY) : 50;
+            const bg = s.bgColor || '#FAF8F4';
+            const desktopImg = s.imageUrl;
+            const mobileImg = s.mobileImageUrl || s.imageUrl;
+            const desktopVid = s.videoUrl;
+            const mobileVid = s.mobileVideoUrl || s.videoUrl;
+            const useVideo = Boolean(
+              (s.mediaType === 'video' || desktopVid || mobileVid) && (isNarrow ? mobileVid || desktopVid : desktopVid || mobileVid),
+            );
+            const videoSrc = isNarrow ? mobileVid || desktopVid : desktopVid || mobileVid;
+            const imageSrc = isNarrow ? mobileImg || desktopImg : desktopImg || mobileImg;
+
+            return (
             <div
               key={i}
               className="ob-hero-slide"
@@ -361,53 +520,62 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
                 maxWidth: '100%',
                 scrollSnapAlign: 'start',
                 scrollSnapStop: 'always',
-                backgroundColor: '#020617',
+                backgroundColor: bg,
+                aspectRatio: `${aspect.w} / ${aspect.h}`,
+                maxHeight: '78vh',
               }}
               aria-hidden={mounted ? i !== current : i !== 0}
             >
-              <div aria-hidden style={{ width: '100%', paddingTop: `${ADMIN_ASPECT_PADDING_PCT}%` }} />
-              {(s.mediaType === 'video' || s.videoUrl) && (s.videoUrl || s.imageUrl) ? (
+              <div aria-hidden style={{ width: '100%', paddingTop: `${aspect.paddingPct}%` }} />
+              {useVideo && videoSrc ? (
                 <video
-                  src={s.videoUrl || s.imageUrl}
-                  poster={s.imageUrl && s.videoUrl ? s.imageUrl : undefined}
+                  src={videoSrc}
+                  poster={imageSrc || undefined}
                   className="ob-hero-img"
                   autoPlay
                   muted
                   loop
                   playsInline
+                  preload="metadata"
                   style={{
                     position: 'absolute',
                     top: 0,
                     left: 0,
                     width: '100%',
                     height: '100%',
-                    objectFit: 'contain',
-                    objectPosition: 'center center',
-                    background: '#2E0A71',
+                    objectFit: fit,
+                    objectPosition: `${fx}% ${fy}%`,
+                    background: bg,
                   }}
                 />
               ) : (
               /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={s.imageUrl}
-                alt={s.title || `Banner ${i + 1}`}
-                className="ob-hero-img"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  objectPosition: 'center center',
-                  background: '#FAF8F4',
-                }}
-                loading={i === 0 ? 'eager' : 'eager'}
-                decoding="async"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.visibility = 'hidden';
-                }}
-              />
+              <picture>
+                {s.mobileImageUrl ? (
+                  <source media="(max-width:640px)" srcSet={s.mobileImageUrl} />
+                ) : null}
+                <img
+                  src={imageSrc}
+                  alt={s.title || `Banner ${i + 1}`}
+                  className="ob-hero-img"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: fit,
+                    objectPosition: `${fx}% ${fy}%`,
+                    background: bg,
+                  }}
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={i === 0 ? 'high' : 'auto'}
+                  decoding="async"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.visibility = 'hidden';
+                  }}
+                />
+              </picture>
               )}
               <div
                 aria-hidden
@@ -417,7 +585,7 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
                   right: 0,
                   bottom: 0,
                   left: 0,
-                  background: 'linear-gradient(to top, rgba(0,0,0,0.28), transparent 50%)',
+                  background: 'linear-gradient(to top, rgba(0,0,0,0.22), transparent 50%)',
                   pointerEvents: 'none',
                 }}
               />
@@ -425,7 +593,8 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
                 <SlideOverlays slide={s} locale={locale} frameWidth={frameWidth} />
               ) : null}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <style>{`
@@ -534,17 +703,16 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
               {t('shopNow')}
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <MessageUsLink
-              message="Hello Blooming Buy, I would like to place an order."
+            <LiveChatLink
               className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full border border-primary/25 bg-white/80 px-6 py-3.5 text-sm font-semibold text-foreground shadow-soft transition hover:border-primary/50 sm:w-auto"
             >
               {t('messageUs')}
-            </MessageUsLink>
+            </LiveChatLink>
           </div>
           <div className="mt-5 flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
             <span className="rounded-full bg-white/70 px-3 py-1 shadow-soft">Nails</span>
             <span className="rounded-full bg-white/70 px-3 py-1 shadow-soft">Tops</span>
-            <span className="rounded-full bg-white/70 px-3 py-1 shadow-soft">Masks</span>
+            <span className="rounded-full bg-white/70 px-3 py-1 shadow-soft">Sheet masks / শিট মাস্ক</span>
             <Link href={`/${locale}/wholesale`} className="inline-flex items-center gap-1 px-2 py-1 font-semibold text-primary">
               <Package className="h-3.5 w-3.5" />
               {t('wholesaleHub')}

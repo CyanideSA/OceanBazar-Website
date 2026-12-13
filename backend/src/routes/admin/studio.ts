@@ -8,7 +8,7 @@ import { requireAdmin, requireRole } from '../../middleware/auth';
 import { routeParam } from '../../utils/params';
 import { uploadImage, uploadMedia } from '../../services/cloudinaryService';
 import { generateEntityId, generateSlug } from '../../utils/hexId';
-import { invalidateCache } from '../../cache/cacheMiddleware';
+import { invalidateCache, invalidateStorefrontCatalogCache } from '../../cache/cacheMiddleware';
 import sanitizeHtml from 'sanitize-html';
 import { appendFileSync } from 'fs';
 import { join } from 'path';
@@ -37,6 +37,12 @@ const memUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 
 const router = Router();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const prismaAny = prisma as any;
+
+/** Prisma rejects plain `null` for Json? — use DbNull instead. */
+function jsonOrDbNull(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  if (value === null || value === undefined) return Prisma.DbNull;
+  return value as Prisma.InputJsonValue;
+}
 
 router.use(requireAdmin);
 
@@ -180,6 +186,7 @@ router.get('/products/:id', async (req: Request, res: Response) => {
 // ─── Product update (full: pricing + images + flags) ─────────────────────────
 
 router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  try {
   const id = routeParam(req.params.id);
   const b = req.body as {
     titleEn?: string;
@@ -199,8 +206,12 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
     isFeatured?: boolean;
     isBestSeller?: boolean;
     isBestRated?: boolean;
-    specifications?: string | null;
-    attributesExtra?: string | null;
+    seoTitle?: string | null;
+    seoDescription?: string | null;
+    weight?: number | null;
+    weightUnit?: string | null;
+    specifications?: string | unknown[] | Record<string, unknown> | null;
+    attributesExtra?: string | unknown[] | Record<string, unknown> | null;
     retail?: {
       price: number;
       compareAt?: number | null;
@@ -224,6 +235,7 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
       tierBands?: unknown;
     } | null;
     productAssets?: Array<{
+      id?: number;
       url: string;
       publicId?: string;
       assetType?: 'image' | 'video';
@@ -231,6 +243,9 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
       sortOrder?: number;
       altEn?: string | null;
       altBn?: string | null;
+      colorKey?: string | null;
+      fileSize?: number | null;
+      mimeType?: string | null;
     }>;
   };
 
@@ -259,8 +274,12 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
         ...(b.isFeatured !== undefined && { isFeatured: b.isFeatured }),
         ...(b.isBestSeller !== undefined && { isBestSeller: b.isBestSeller }),
         ...(b.isBestRated !== undefined && { isBestRated: b.isBestRated }),
-        ...(b.specifications !== undefined && { specifications: b.specifications }),
-        ...(b.attributesExtra !== undefined && { attributesExtra: b.attributesExtra }),
+        ...(b.seoTitle !== undefined && { seoTitle: b.seoTitle }),
+        ...(b.seoDescription !== undefined && { seoDescription: b.seoDescription }),
+        ...(b.weight !== undefined && { weight: b.weight }),
+        ...(b.weightUnit !== undefined && { weightUnit: b.weightUnit }),
+        ...(b.specifications !== undefined && { specifications: b.specifications as Prisma.InputJsonValue }),
+        ...(b.attributesExtra !== undefined && { attributesExtra: b.attributesExtra as Prisma.InputJsonValue }),
       },
     });
 
@@ -287,6 +306,9 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
             sortOrder: img.sortOrder ?? i,
             altEn: img.altEn ?? null,
             altBn: img.altBn ?? null,
+            colorKey: img.colorKey ?? null,
+            fileSize: img.fileSize != null ? BigInt(img.fileSize) : null,
+            mimeType: img.mimeType ?? null,
           })),
         });
       }
@@ -352,7 +374,22 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
     where: { id },
     include: { pricing: true, productAssets: { orderBy: { sortOrder: 'asc' } }, productCategories: { include: { category: true } } },
   });
+  void invalidateStorefrontCatalogCache();
   res.json({ product });
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    const message = err instanceof Error ? err.message : 'Product update failed';
+    console.error('[studio] PUT /products/:id failed:', code, message);
+    if (code === 'P2022' || code === 'P2021') {
+      res.status(500).json({ error: message, code, hint: 'run migrations' });
+      return;
+    }
+    if (code === 'P2002' || code === 'P2003') {
+      res.status(409).json({ error: message, code });
+      return;
+    }
+    res.status(500).json({ error: message, code });
+  }
 });
 
 // ─── Move product (drag-drop category change) ────────────────────────────────
@@ -666,6 +703,77 @@ router.put('/products/:id/tags', requireRole('super_admin', 'admin'), async (req
   res.json({ ok: true });
 });
 
+// ─── Product trust badges ────────────────────────────────────────────────────
+
+function productIdParam(req: Request): string {
+  const raw = routeParam(req.params.id).trim();
+  return /^[0-9a-f]{8}$/i.test(raw) ? raw.toUpperCase() : raw;
+}
+
+router.get('/products/:id/trust-badges', async (req: Request, res: Response) => {
+  try {
+    const productId = productIdParam(req);
+    const links = await prismaAny.productTrustBadge.findMany({
+      where: { productId },
+      orderBy: { sortOrder: 'asc' },
+      include: { badge: true },
+    });
+    const badges = links
+      .map((link: { badge?: Record<string, unknown> | null; sortOrder?: number }) => link.badge)
+      .filter(Boolean);
+    res.json({
+      badges,
+      badgeIds: links.map((link: { badgeId: string }) => link.badgeId),
+    });
+  } catch (err: any) {
+    console.error('[studio] GET /products/:id/trust-badges failed:', err);
+    res.status(500).json({ error: err?.message || 'Failed to load product trust badges' });
+  }
+});
+
+router.put('/products/:id/trust-badges', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  try {
+    const productId = productIdParam(req);
+    const badgeIds = Array.isArray(req.body?.badgeIds)
+      ? [...new Set((req.body.badgeIds as unknown[]).map((id) => String(id || '').trim()).filter(Boolean))]
+      : null;
+    if (!badgeIds) {
+      res.status(400).json({ error: 'badgeIds must be an array' });
+      return;
+    }
+    const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
+    if (!product) {
+      res.status(404).json({ error: 'Product not found' });
+      return;
+    }
+    if (badgeIds.length) {
+      const found = await prismaAny.trustBadge.findMany({
+        where: { id: { in: badgeIds } },
+        select: { id: true },
+      });
+      const foundSet = new Set(found.map((b: { id: string }) => b.id));
+      const missing = badgeIds.filter((id) => !foundSet.has(id));
+      if (missing.length) {
+        res.status(400).json({ error: 'Unknown trust badges', missing });
+        return;
+      }
+    }
+    await prismaAny.$transaction([
+      prismaAny.productTrustBadge.deleteMany({ where: { productId } }),
+      ...(badgeIds.length
+        ? [prismaAny.productTrustBadge.createMany({
+            data: badgeIds.map((badgeId, sortOrder) => ({ productId, badgeId, sortOrder })),
+            skipDuplicates: true,
+          })]
+        : []),
+    ]);
+    res.json({ ok: true, badgeIds });
+  } catch (err: any) {
+    console.error('[studio] PUT /products/:id/trust-badges failed:', err);
+    res.status(500).json({ error: err?.message || 'Failed to update product trust badges' });
+  }
+});
+
 // ─── Product Variants ────────────────────────────────────────────────────────
 
 router.get('/products/:id/variants', async (req: Request, res: Response) => {
@@ -716,8 +824,162 @@ router.put('/products/:id/variants/:variantId', requireRole('super_admin', 'admi
 });
 
 router.delete('/products/:id/variants/:variantId', requireRole('super_admin'), async (req: Request, res: Response) => {
-  await prisma.productVariant.delete({ where: { id: routeParam(req.params.variantId) } });
-  res.json({ ok: true });
+  try {
+    const variantId = routeParam(req.params.variantId);
+    const orderRef = await prisma.orderItem.count({ where: { variantId } });
+    if (orderRef > 0) {
+      await prisma.productVariant.update({ where: { id: variantId }, data: { isActive: false } });
+      res.json({ ok: true, softDeleted: true });
+      return;
+    }
+    await prisma.productVariant.delete({ where: { id: variantId } });
+    void invalidateStorefrontCatalogCache();
+    res.json({ ok: true });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Variant delete failed';
+    res.status(500).json({ error: message });
+  }
+});
+
+/** Atomic replace used by adminApi.replaceProductVariants */
+router.put('/products/:id/variants', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  try {
+    const productId = routeParam(req.params.id);
+    const body = req.body as { variants?: Array<Record<string, unknown>> };
+    const incoming = Array.isArray(body.variants) ? body.variants : Array.isArray(req.body) ? (req.body as Array<Record<string, unknown>>) : [];
+
+    const existing = await prisma.productVariant.findMany({ where: { productId } });
+    const keepIds = new Set(
+      incoming
+        .map((v) => (typeof v.id === 'string' ? v.id : null))
+        .filter((id): id is string => Boolean(id)),
+    );
+
+    await prisma.$transaction(async (tx) => {
+      for (const row of existing) {
+        if (keepIds.has(row.id)) continue;
+        const orderRef = await tx.orderItem.count({ where: { variantId: row.id } });
+        if (orderRef > 0) {
+          await tx.productVariant.update({ where: { id: row.id }, data: { isActive: false } });
+        } else {
+          await tx.productVariant.delete({ where: { id: row.id } });
+        }
+      }
+
+      for (let i = 0; i < incoming.length; i++) {
+        const v = incoming[i];
+        const id = typeof v.id === 'string' && v.id.length ? v.id : generateEntityId();
+        const data = {
+          sku: (v.sku as string | null) ?? null,
+          nameEn: String(v.nameEn ?? v.name_en ?? ''),
+          nameBn: String(v.nameBn ?? v.name_bn ?? v.nameEn ?? v.name_en ?? ''),
+          attributes: (v.attributes ?? {}) as object,
+          priceOverride: (v.priceOverride ?? v.price_override ?? null) as number | null,
+          compareAtPrice: (v.compareAtPrice ?? v.compare_at_price ?? null) as number | null,
+          optionValueIds: jsonOrDbNull(v.optionValueIds ?? v.option_value_ids ?? null),
+          assetIds: jsonOrDbNull(v.assetIds ?? v.asset_ids ?? null),
+          stock: Number(v.stock ?? 0),
+          weight: (v.weight ?? null) as number | null,
+          isActive: v.isActive !== undefined ? Boolean(v.isActive) : v.is_active !== undefined ? Boolean(v.is_active) : true,
+          sortOrder: Number(v.sortOrder ?? v.sort_order ?? i),
+        };
+        await tx.productVariant.upsert({
+          where: { id },
+          create: { id, productId, ...data },
+          update: data,
+        });
+      }
+    });
+
+    const variants = await prisma.productVariant.findMany({
+      where: { productId },
+      orderBy: { sortOrder: 'asc' },
+    });
+    void invalidateStorefrontCatalogCache();
+    res.json({ variants });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Variants replace failed';
+    console.error('[studio] PUT /products/:id/variants failed:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// ─── Product Options (atomic replace) ────────────────────────────────────────
+
+router.get('/products/:id/options', async (req: Request, res: Response) => {
+  try {
+    const productId = routeParam(req.params.id);
+    const options = await prisma.productOption.findMany({
+      where: { productId },
+      include: { values: { orderBy: { sortOrder: 'asc' } } },
+      orderBy: { sortOrder: 'asc' },
+    });
+    res.json({ options });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to load options';
+    res.status(500).json({ error: message });
+  }
+});
+
+router.put('/products/:id/options', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  try {
+    const productId = routeParam(req.params.id);
+    const body = req.body as { options?: Array<Record<string, unknown>> };
+    const incoming = Array.isArray(body.options) ? body.options : [];
+
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.productOption.findMany({
+        where: { productId },
+        select: { id: true },
+      });
+      if (existing.length) {
+        await tx.productOptionValue.deleteMany({ where: { optionId: { in: existing.map((o) => o.id) } } });
+        await tx.productOption.deleteMany({ where: { productId } });
+      }
+
+      for (let i = 0; i < incoming.length; i++) {
+        const opt = incoming[i];
+        const optionId = typeof opt.id === 'string' && opt.id.length ? opt.id : `po_${generateEntityId()}`;
+        await tx.productOption.create({
+          data: {
+            id: optionId,
+            productId,
+            nameEn: String(opt.nameEn ?? opt.name_en ?? ''),
+            nameBn: (opt.nameBn ?? opt.name_bn ?? null) as string | null,
+            kind: String(opt.kind ?? 'text'),
+            sortOrder: Number(opt.sortOrder ?? opt.sort_order ?? i),
+          },
+        });
+        const values = Array.isArray(opt.values) ? (opt.values as Array<Record<string, unknown>>) : [];
+        for (let j = 0; j < values.length; j++) {
+          const val = values[j];
+          await tx.productOptionValue.create({
+            data: {
+              id: typeof val.id === 'string' && val.id.length ? val.id : `ov_${generateEntityId()}`,
+              optionId,
+              valueEn: String(val.valueEn ?? val.value_en ?? ''),
+              valueBn: (val.valueBn ?? val.value_bn ?? null) as string | null,
+              hex: (val.hex ?? null) as string | null,
+              assetIds: jsonOrDbNull(val.assetIds ?? val.asset_ids ?? null),
+              sortOrder: Number(val.sortOrder ?? val.sort_order ?? j),
+            },
+          });
+        }
+      }
+    });
+
+    const options = await prisma.productOption.findMany({
+      where: { productId },
+      include: { values: { orderBy: { sortOrder: 'asc' } } },
+      orderBy: { sortOrder: 'asc' },
+    });
+    void invalidateStorefrontCatalogCache();
+    res.json({ options });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Options replace failed';
+    console.error('[studio] PUT /products/:id/options failed:', message);
+    res.status(500).json({ error: message });
+  }
 });
 
 // ─── Product Category Map ────────────────────────────────────────────────────
@@ -853,19 +1115,106 @@ router.delete('/banners/:id', requireRole('super_admin'), async (req: Request, r
 
 // ─── Tag Groups + Tags ───────────────────────────────────────────────────────
 
+type TagRow = {
+  id: number;
+  group_id: number | null;
+  name_en: string;
+  name_bn: string;
+  slug: string;
+  sortOrder: number;
+  _count?: { productTags: number };
+};
+
+function presentTag(t: TagRow) {
+  return {
+    id: t.id,
+    groupId: t.group_id,
+    nameEn: t.name_en,
+    nameBn: t.name_bn,
+    slug: t.slug,
+    sortOrder: t.sortOrder,
+    productCount: t._count?.productTags ?? 0,
+  };
+}
+
+function tagWriteData(body: Record<string, unknown>, { partial }: { partial: boolean }) {
+  const data: Record<string, unknown> = {};
+  const nameEn = body.nameEn ?? body.name_en;
+  const nameBn = body.nameBn ?? body.name_bn;
+  if (!partial || nameEn !== undefined) data.name_en = String(nameEn ?? '').trim();
+  if (!partial || nameBn !== undefined) data.name_bn = String(nameBn ?? nameEn ?? '').trim();
+  if (!partial || body.slug !== undefined) data.slug = String(body.slug ?? '').trim();
+  if (body.sortOrder !== undefined || body.sort_order !== undefined) {
+    data.sortOrder = Number(body.sortOrder ?? body.sort_order ?? 0);
+  }
+  if (!partial || body.groupId !== undefined || body.group_id !== undefined) {
+    const raw = body.groupId ?? body.group_id;
+    data.group_id = raw === '' || raw == null ? null : Number(raw);
+  }
+  return data;
+}
+
+function groupWriteData(body: Record<string, unknown>) {
+  const nameEn = String(body.nameEn ?? body.name_en ?? '').trim();
+  const nameBn = String(body.nameBn ?? body.name_bn ?? nameEn).trim();
+  return {
+    name_en: nameEn,
+    name_bn: nameBn,
+    slug: String(body.slug ?? '').trim(),
+    sort_order: Number(body.sortOrder ?? body.sort_order ?? 0),
+  };
+}
+
 router.get('/tag-groups', async (_req: Request, res: Response) => {
   try {
-    const groups = await prismaAny.tagGroup.findMany({ include: { tags: true }, orderBy: { id: 'asc' } });
-    res.json({ groups });
-  } catch {
-    res.json({ groups: [] }); // schema may not have tagGroup yet
+    const [groups, loose] = await Promise.all([
+      prisma.tag_groups.findMany({
+        orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
+        include: {
+          tags: {
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            include: { _count: { select: { productTags: true } } },
+          },
+        },
+      }),
+      prisma.tags.findMany({
+        where: { group_id: null },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        include: { _count: { select: { productTags: true } } },
+      }),
+    ]);
+    const payload = groups.map((g) => ({
+      id: g.id,
+      nameEn: g.name_en,
+      nameBn: g.name_bn,
+      slug: g.slug,
+      sortOrder: g.sort_order,
+      tags: g.tags.map((t) => presentTag(t)),
+    }));
+    if (loose.length) {
+      payload.push({
+        id: 0,
+        nameEn: 'Ungrouped',
+        nameBn: '',
+        slug: 'ungrouped',
+        sortOrder: 9999,
+        synthetic: true,
+        tags: loose.map((t) => presentTag(t)),
+      } as typeof payload[number] & { synthetic: boolean });
+    }
+    res.json({ groups: payload });
+  } catch (err) {
+    console.error('[admin/tag-groups]', err);
+    res.json({ groups: [] });
   }
 });
 
 router.post('/tag-groups', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
   try {
-    const group = await prismaAny.tagGroup.create({ data: req.body });
-    res.status(201).json({ group });
+    const group = await prisma.tag_groups.create({ data: groupWriteData(req.body as Record<string, unknown>) });
+    res.status(201).json({
+      group: { id: group.id, nameEn: group.name_en, nameBn: group.name_bn, slug: group.slug, sortOrder: group.sort_order },
+    });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
@@ -873,8 +1222,13 @@ router.post('/tag-groups', requireRole('super_admin', 'admin'), async (req: Requ
 
 router.put('/tag-groups/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
   try {
-    const group = await prismaAny.tagGroup.update({ where: { id: parseInt(routeParam(req.params.id)) }, data: req.body });
-    res.json({ group });
+    const group = await prisma.tag_groups.update({
+      where: { id: parseInt(routeParam(req.params.id), 10) },
+      data: groupWriteData(req.body as Record<string, unknown>),
+    });
+    res.json({
+      group: { id: group.id, nameEn: group.name_en, nameBn: group.name_bn, slug: group.slug, sortOrder: group.sort_order },
+    });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
@@ -882,7 +1236,7 @@ router.put('/tag-groups/:id', requireRole('super_admin', 'admin'), async (req: R
 
 router.delete('/tag-groups/:id', requireRole('super_admin'), async (req: Request, res: Response) => {
   try {
-    await prismaAny.tagGroup.delete({ where: { id: parseInt(routeParam(req.params.id)) } });
+    await prisma.tag_groups.delete({ where: { id: parseInt(routeParam(req.params.id), 10) } });
     res.json({ ok: true });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
@@ -891,8 +1245,8 @@ router.delete('/tag-groups/:id', requireRole('super_admin'), async (req: Request
 
 router.post('/tags', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
   try {
-    const tag = await prismaAny.tag.create({ data: req.body });
-    res.status(201).json({ tag });
+    const tag = await prisma.tags.create({ data: tagWriteData(req.body as Record<string, unknown>, { partial: false }) as never });
+    res.status(201).json({ tag: presentTag(tag) });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
@@ -900,8 +1254,11 @@ router.post('/tags', requireRole('super_admin', 'admin'), async (req: Request, r
 
 router.put('/tags/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
   try {
-    const tag = await prismaAny.tag.update({ where: { id: parseInt(routeParam(req.params.id)) }, data: req.body });
-    res.json({ tag });
+    const tag = await prisma.tags.update({
+      where: { id: parseInt(routeParam(req.params.id), 10) },
+      data: tagWriteData(req.body as Record<string, unknown>, { partial: true }) as never,
+    });
+    res.json({ tag: presentTag(tag) });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
@@ -909,7 +1266,7 @@ router.put('/tags/:id', requireRole('super_admin', 'admin'), async (req: Request
 
 router.delete('/tags/:id', requireRole('super_admin'), async (req: Request, res: Response) => {
   try {
-    await prismaAny.tag.delete({ where: { id: parseInt(routeParam(req.params.id)) } });
+    await prisma.tags.delete({ where: { id: parseInt(routeParam(req.params.id), 10) } });
     res.json({ ok: true });
   } catch (e: any) {
     res.status(500).json({ error: e.message });

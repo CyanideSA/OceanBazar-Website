@@ -342,9 +342,12 @@ export const adminApi = {
     api.put(`/api/admin/products/${productId}/tags`, { tagIds }).then((r) => r.data),
 
   trustBadges: () => api.get("/api/admin/trust-badges").then((r) => r.data),
+  trustBadge: (id) => api.get(`/api/admin/trust-badges/${id}`).then((r) => r.data),
   createTrustBadge: (payload) => api.post("/api/admin/trust-badges", payload).then((r) => r.data),
   updateTrustBadge: (id, payload) => api.put(`/api/admin/trust-badges/${id}`, payload).then((r) => r.data),
   deleteTrustBadge: (id) => api.delete(`/api/admin/trust-badges/${id}`).then((r) => r.data),
+  reorderTrustBadges: (ids) => api.put("/api/admin/trust-badges/reorder", { ids }).then((r) => r.data),
+  seedDemoTrustBadges: () => api.post("/api/admin/trust-badges/seed-demo").then((r) => r.data),
   productTrustBadges: (productId) =>
     api.get(`/api/admin/products/${productId}/trust-badges`).then((r) => r.data),
   setProductTrustBadges: (productId, badgeIds) =>
@@ -473,7 +476,7 @@ export const adminApi = {
   updateGlobalSettings: (payload) => api.put("/api/admin/global-settings", payload).then((r) => r.data),
   testSslcommerz: () => api.post("/api/admin/global-settings/sslcommerz/test").then((r) => r.data),
 
-  // ─── Microsoft 365 email ───────────────────────────────────────────────
+  // ─── Email inbox (Brevo SMTP) ──────────────────────────────────────────
   emailStatus: () => api.get("/api/admin/email/status").then((r) => r.data),
   emailSyncThemePhotos: () => api.post("/api/admin/email/sync-theme-photos").then((r) => r.data),
   emailLogs: (params) => api.get("/api/admin/email/logs", { params: params || {} }).then((r) => r.data),
@@ -524,9 +527,6 @@ export const adminApi = {
   integrationsStatus: () => api.get("/api/admin/integrations/status").then((r) => r.data),
   googleAnalyticsInsights: (params) => api.get("/api/admin/integrations/google/analytics", { params: params || {} }).then((r) => r.data),
   googleMerchantSync: () => api.post("/api/admin/integrations/google/merchant/sync").then((r) => r.data),
-  microsoftDirectory: () => api.get("/api/admin/integrations/microsoft/directory").then((r) => r.data),
-  microsoftCalendarCreate: (payload) => api.post("/api/admin/integrations/microsoft/calendar/events", payload).then((r) => r.data),
-  microsoftDriveUpload: (payload) => api.post("/api/admin/integrations/microsoft/drive/upload", payload).then((r) => r.data),
 
   // ─── SEO automation ────────────────────────────────────────────────────
   seoOverview: () => api.get("/api/admin/seo/overview").then((r) => r.data),
@@ -683,6 +683,9 @@ export const adminApi = {
   mediaTransformUrl: (payload) => api.post("/api/admin/media/transform-url", payload).then((r) => r.data),
   mediaRename: (fromPublicId, toPublicId) => api.post("/api/admin/media/rename", { fromPublicId, toPublicId }).then((r) => r.data),
 
+  productOptions: (productId) => api.get(`/api/admin/products/${productId}/options`).then((r) => r.data),
+  replaceProductOptions: (productId, options) =>
+    api.put(`/api/admin/products/${productId}/options`, { options: Array.isArray(options) ? options : [] }).then((r) => r.data),
   productVariants: (productId) => api.get(`/api/admin/products/${productId}/variants`).then((r) => r.data),
   createProductVariant: (productId, payload) =>
     api.post(`/api/admin/products/${productId}/variants`, payload).then((r) => r.data?.variant ?? r.data),

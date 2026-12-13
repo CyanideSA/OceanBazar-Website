@@ -3,11 +3,8 @@ import { getRedisClient } from '../cache/redisClient';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 
-import axios from 'axios';
-
 const router = Router();
 
-const CORE_API = process.env.CORE_API_URL || 'http://127.0.0.1:8000';
 const CACHE_KEY = 'storefront:settings';
 const CACHE_TTL = 300; // 5 minutes
 
@@ -40,22 +37,23 @@ router.get('/settings', async (_req: Request, res: Response) => {
       } catch { /* cache miss, proceed */ }
     }
 
-    // Read from BFF Prisma DB (primary source of truth for settings saved via admin CRM)
+    // Read from BFF Prisma DB (authoritative for CRM-saved settings)
     let dbRow: Record<string, any> | null = null;
     try {
       dbRow = await prisma.site_settings.findFirst({ where: { id: 'default' } });
-    } catch { /* DB miss */ }
+    } catch (err) {
+      console.error('[storefront/settings] prisma findFirst failed:', err);
+      // Do not cache empty fallback when DB is broken
+      return res.status(500).json({
+        error: 'Failed to load storefront settings',
+        code: (err as { code?: string })?.code,
+        hint: 'run migrations',
+      });
+    }
     const db = dbRow ? camelizeObj(dbRow as Record<string, any>) : {};
 
-    // Also try Java Core API as secondary source
-    let java: Record<string, any> = {};
-    try {
-      const { data } = await axios.get(`${CORE_API}/api/admin/global-settings`, { timeout: 3000 });
-      java = data || {};
-    } catch { /* Java API down, continue with DB data */ }
-
-    // Merge: DB fields take priority, then Java, then defaults
-    const m = (key: string, fallback: any = '') => db[key] ?? java[key] ?? java[toCamel(key)] ?? fallback;
+    // Merge: DB fields take priority, then defaults (no unauthenticated Java admin call)
+    const m = (key: string, fallback: any = '') => db[key] ?? fallback;
 
     const popups = Array.isArray(m('storefrontPopups', [])) ? m('storefrontPopups', []) : [];
     const activePopups = popups
@@ -97,23 +95,10 @@ router.get('/settings', async (_req: Request, res: Response) => {
 
     return res.json(publicSettings);
   } catch (err: any) {
-    // Return safe defaults if everything is down
-    return res.json({
-      heroSlides: [],
-      testimonials: [],
-      trustBadges: [],
-      storefrontPopups: [],
-      frequentlySearched: [],
-      homepageEdits: [],
-      featuredProductIds: [],
-      bestDealsProductIds: [],
-      newArrivalsProductIds: [],
-      defaultBannerRotationMs: 6000,
-      testimonialCarouselMs: 6000,
-      supportEmail: '',
-      supportPhone: '',
-      logoDarkUrl: '',
-      logoLightUrl: '',
+    console.error('[storefront/settings]', err);
+    return res.status(500).json({
+      error: err?.message || 'Failed to load storefront settings',
+      code: err?.code,
     });
   }
 });

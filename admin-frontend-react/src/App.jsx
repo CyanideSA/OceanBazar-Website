@@ -20,6 +20,7 @@ import NotificationsPage from "./pages/NotificationsPage";
 import DisputesPage from "./pages/DisputesPage";
 import AuditLogsPage from "./pages/AuditLogsPage";
 import GlobalSettingsPage from "./pages/GlobalSettingsPage";
+import TrustBadgesPage from "./pages/TrustBadgesPage";
 import DeliveryPage from "./pages/DeliveryPage";
 import { ToastProvider } from "./components/ToastProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -406,6 +407,7 @@ export default function App() {
     disputes: <DisputesPage />,
     audit: <AuditLogsPage />,
     settings: <GlobalSettingsPage />,
+    trustBadges: <TrustBadgesPage />,
     obPoints: <OBPointsPage />,
     tickets: (
       <TicketsPage

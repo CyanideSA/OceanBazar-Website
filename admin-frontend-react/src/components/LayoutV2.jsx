@@ -25,6 +25,7 @@ const NAV_GROUPS = [
     { key: "products", label: "Products", icon: FiBox, badgeKey: "products" },
     { key: "catalog", label: "Explorer", icon: FiFolder },
     { key: "tags", label: "Tags", icon: FiTag },
+    { key: "trustBadges", label: "Trust Badges", icon: FiShield },
     { key: "searchAnalytics", label: "Search Analytics", icon: FiSearch },
   ]},
   { title: "Commerce", items: [

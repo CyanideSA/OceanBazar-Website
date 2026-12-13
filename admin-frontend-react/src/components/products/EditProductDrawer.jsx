@@ -2,13 +2,20 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import {
   FiX, FiSave, FiImage, FiDollarSign, FiPackage, FiInfo,
   FiFlag, FiTag, FiUpload, FiTrash2, FiStar, FiTrendingUp,
-  FiAlertCircle, FiExternalLink, FiRefreshCw, FiCheck, FiFilm,
+  FiAlertCircle, FiExternalLink, FiRefreshCw, FiCheck, FiFilm, FiSearch, FiGrid,
 } from "react-icons/fi";
 import { adminApi } from "../../lib/api";
 import { useToast } from "../ToastProvider";
 import { normalizeProductImageUrl } from "../../utils/mediaUrl";
 import RichTextEditor from "./RichTextEditor";
 import MultiMediaUploader from "./MultiMediaUploader";
+import { parseKvField, kvRowsForUpdate } from "./productKv";
+import OptionsVariantsEditor, {
+  normalizeOptionDraft,
+  toOptionsPayload,
+  toVariantsPayload,
+} from "./OptionsVariantsEditor";
+import ProductTrustBadgeField from "../trust-badges/ProductTrustBadgeField";
 
 /* ── Tiny section header ─────────────────────────────────────────────── */
 function SectionHeader({ icon: Icon, label }) {
@@ -370,6 +377,63 @@ function BandTierEditor({ bands, onChange, basePrice, wholesaleMode }) {
   );
 }
 
+function asCategoryTree(payload) {
+  const list = Array.isArray(payload) ? payload : payload?.tree || payload?.categories || [];
+  if (!Array.isArray(list)) return [];
+  const hasNested = list.some((n) => Array.isArray(n?.children) && n.children.length > 0);
+  if (hasNested) return list;
+  const map = new Map(list.map((c) => [c.id, { ...c, children: [] }]));
+  const roots = [];
+  for (const c of map.values()) {
+    if (c.parentId && map.has(c.parentId)) map.get(c.parentId).children.push(c);
+    else roots.push(c);
+  }
+  return roots;
+}
+
+function CategoryTreeList({ nodes, depth, search, onSelect }) {
+  const q = search.trim().toLowerCase();
+  const list = q ? flattenCategoryMatches(nodes, q) : nodes;
+  return list.map((node) => (
+    <div key={node.id}>
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-crm-text-bright hover:bg-crm-bg-hover"
+        style={{ paddingLeft: `${depth * 14 + 12}px` }}
+        onClick={() => onSelect(node.id, node.nameEn || node.name || "Category")}
+      >
+        {depth > 0 && <span className="text-xs text-crm-text-muted">↳</span>}
+        {node.nameEn || node.name}
+      </button>
+      {!q && node.children?.length > 0 && (
+        <CategoryTreeList nodes={node.children} depth={depth + 1} search={search} onSelect={onSelect} />
+      )}
+    </div>
+  ));
+}
+
+function flattenCategoryMatches(nodes, q, acc = []) {
+  for (const n of nodes || []) {
+    if ((n.nameEn || n.name || "").toLowerCase().includes(q)) acc.push(n);
+    if (n.children?.length) flattenCategoryMatches(n.children, q, acc);
+  }
+  return acc;
+}
+
+const TOP_TRENDING_SLUG = "ob_top_trending";
+
+function tagSlug(row) {
+  return row?.tags?.slug || row?.tag?.slug || row?.slug || "";
+}
+
+function tagRowId(row) {
+  return row?.tagId ?? row?.tags?.id ?? row?.tag?.id ?? row?.id ?? null;
+}
+
+function sameId(a, b) {
+  return a === b || String(a) === String(b);
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    MAIN DRAWER
 ═══════════════════════════════════════════════════════════════════════ */
@@ -382,6 +446,15 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState("basic");
+  const [optionDraft, setOptionDraft] = useState({ options: [], variants: [] });
+  const [optionsReady, setOptionsReady] = useState(false);
+  const [showCatPicker, setShowCatPicker] = useState(false);
+  const [catTree, setCatTree] = useState([]);
+  const [catSearch, setCatSearch] = useState("");
+  const [catLoading, setCatLoading] = useState(false);
+  const [trendingTagId, setTrendingTagId] = useState(null);
+  const specsPreserveRef = useRef(false);
+  const attrsPreserveRef = useRef(false);
 
   // form state
   const [form, setForm] = useState({});
@@ -389,12 +462,14 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
+    setOptionsReady(false);
     try {
-      const [d, a, tags, bannersRes] = await Promise.all([
+      const [d, a, tags, bannersRes, trustRes] = await Promise.all([
         adminApi.productDetail(productId),
         adminApi.productAssets(productId),
         adminApi.tagGroups().catch(() => []),
         adminApi.banners({ productId }).catch(() => ({ banners: [] })),
+        adminApi.productTrustBadges(productId).catch(() => ({ badgeIds: [] })),
       ]);
       const data = d?.product || d;
       setDetail(data);
@@ -413,12 +488,41 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
       const retail = pricing.find(p => p.customerType === "retail") || pricing[0] || {};
       const wholesale = pricing.find(p => p.customerType === "wholesale") || {};
 
-      const currentTagIds = (data?.productTags || data?.tags || []).map(t => t.tagId ?? t.id ?? t);
+      const attrsParsed = parseKvField(data?.attributesExtra);
+      const specsParsed = parseKvField(data?.specifications);
+      attrsPreserveRef.current = attrsParsed.preserve;
+      specsPreserveRef.current = specsParsed.preserve;
+
+      const tagRows = data?.productTags || data?.tags || [];
+      const currentTagIds = tagRows.map(tagRowId).filter((id) => id != null && id !== "");
+      const isTopTrending = tagRows.some((t) => tagSlug(t) === TOP_TRENDING_SLUG);
+      const trendingFromProduct = tagRows.find((t) => tagSlug(t) === TOP_TRENDING_SLUG);
+      const trendingFromCatalog = tagList.find((t) => t.slug === TOP_TRENDING_SLUG);
+      setTrendingTagId(trendingFromCatalog?.id ?? tagRowId(trendingFromProduct));
+
+      const primaryMap =
+        data?.productCategories?.find((c) => c.isPrimary) ||
+        data?.productCategories?.[0] ||
+        null;
+      const primaryCat = primaryMap?.categoryId || primaryMap?.category?.id || data?.categoryId || "";
+      const categoryName = primaryMap?.category?.nameEn || primaryMap?.category?.name || data?.categoryName || "";
 
       const hasWholesale = !!wholesale?.price;
       const pricingMode = data?.pricingMode || (hasWholesale ? "tiered" : "non_tiered");
       const retailBands = parseBandsFromTierBands(retail?.tierBands);
       const wholesaleBands = parseBandsFromTierBands(wholesale?.tierBands);
+
+      try {
+        const [optRes, varRes] = await Promise.all([
+          adminApi.productOptions(productId),
+          adminApi.productVariants(productId),
+        ]);
+        setOptionDraft(normalizeOptionDraft(optRes?.options || [], varRes?.variants || []));
+        setOptionsReady(true);
+      } catch {
+        setOptionDraft({ options: [], variants: [] });
+        setOptionsReady(false);
+      }
 
       setForm({
         titleEn: data?.titleEn || "",
@@ -428,6 +532,12 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         sku: data?.sku || "",
         moq: data?.moq || 1,
         stock: data?.stock ?? 0,
+        categoryId: primaryCat,
+        categoryName,
+        seoTitle: data?.seoTitle || "",
+        seoDescription: data?.seoDescription || "",
+        weight: data?.weight != null ? Number(data.weight) : "",
+        weightUnit: data?.weightUnit || "kg",
         pricingMode,
         retailPrice: retail?.price ? Number(retail.price) : (data?.price ? Number(data.price) : ""),
         compareAt: retail?.compareAt ? Number(retail.compareAt) : "",
@@ -439,14 +549,14 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         descriptionBn: data?.descriptionBn || "",
         isFeatured: !!data?.isFeatured,
         isBestRated: !!data?.isBestRated,
-        isTopTrending: !!(data?.tags || []).some(t => t?.tag?.slug === "ob_top_trending"),
-        keyAttributes: (() => {
-          try { return JSON.parse(data?.attributesExtra || "[]"); } catch { return []; }
-        })(),
-        specifications: (() => {
-          try { return JSON.parse(data?.specifications || "[]"); } catch { return []; }
-        })(),
+        isBestSeller: !!data?.isBestSeller,
+        isTopTrending,
+        keyAttributes: attrsParsed.rows.length ? attrsParsed.rows : [{ key: "", value: "" }],
+        specifications: specsParsed.rows.length ? specsParsed.rows : [{ key: "", value: "" }],
         selectedTagIds: currentTagIds,
+        selectedTrustBadgeIds: Array.isArray(trustRes?.badgeIds)
+          ? trustRes.badgeIds
+          : (trustRes?.badges || []).map((badge) => badge.id).filter(Boolean),
       });
     } catch (err) {
       toast.error("Failed to load product details");
@@ -457,11 +567,42 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
+  const openCategoryPicker = async () => {
+    setShowCatPicker(true);
+    setCatSearch("");
+    if (catTree.length) return;
+    setCatLoading(true);
+    try {
+      const r = await adminApi.categoryTree();
+      setCatTree(asCategoryTree(r));
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "Failed to load categories");
+    } finally {
+      setCatLoading(false);
+    }
+  };
+
+  const onFlagChange = (key, checked) => {
+    if (key !== "isTopTrending") {
+      set(key, checked);
+      return;
+    }
+    setForm((f) => {
+      const ids = Array.isArray(f.selectedTagIds) ? f.selectedTagIds : [];
+      const nextIds = trendingTagId == null
+        ? ids
+        : checked
+          ? (ids.some((id) => sameId(id, trendingTagId)) ? ids : [...ids, trendingTagId])
+          : ids.filter((id) => !sameId(id, trendingTagId));
+      return { ...f, isTopTrending: checked, selectedTagIds: nextIds };
+    });
+  };
+
   const save = async () => {
     setSaving(true);
     try {
-      const attrsFilled = (form.keyAttributes || []).filter(r => r.key?.trim() && r.value?.trim());
-      const specsFilled = (form.specifications || []).filter(r => r.key?.trim() && r.value?.trim());
+      const attributesExtra = kvRowsForUpdate(form.keyAttributes, attrsPreserveRef.current);
+      const specifications = kvRowsForUpdate(form.specifications, specsPreserveRef.current);
 
       const isTiered = form.pricingMode === "tiered";
       let retailTierBandsPayload = null;
@@ -484,13 +625,19 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         sku: form.sku || null,
         moq: Number(form.moq) || 1,
         stock: Number(form.stock) || 0,
+        categoryId: form.categoryId || undefined,
+        seoTitle: form.seoTitle || null,
+        seoDescription: form.seoDescription || null,
+        weight: form.weight !== "" && form.weight != null ? Number(form.weight) : null,
+        weightUnit: form.weightUnit || null,
         isFeatured: form.isFeatured,
         isBestRated: form.isBestRated,
+        isBestSeller: form.isBestSeller,
         pricingMode: form.pricingMode,
         descriptionEn: form.descriptionEn || null,
         descriptionBn: form.descriptionBn || null,
-        attributesExtra: attrsFilled.length ? JSON.stringify(attrsFilled) : null,
-        specifications: specsFilled.length ? JSON.stringify(specsFilled) : null,
+        ...(attributesExtra !== undefined ? { attributesExtra } : {}),
+        ...(specifications !== undefined ? { specifications } : {}),
         ...(form.retailPrice && {
           retail: {
             price: Number(form.retailPrice),
@@ -525,15 +672,46 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         } : {}),
       });
 
-      if (form.selectedTagIds?.length >= 0) {
-        await adminApi.setProductTags(productId, form.selectedTagIds).catch(() => {});
+      let tagIds = Array.isArray(form.selectedTagIds) ? [...form.selectedTagIds] : [];
+      const trendingMissing = form.isTopTrending && trendingTagId == null;
+      if (trendingTagId != null) {
+        const hasTrending = tagIds.some((id) => sameId(id, trendingTagId));
+        if (form.isTopTrending && !hasTrending) tagIds.push(trendingTagId);
+        if (!form.isTopTrending && hasTrending) tagIds = tagIds.filter((id) => !sameId(id, trendingTagId));
+      }
+
+      try {
+        await adminApi.setProductTags(productId, tagIds);
+      } catch (tagErr) {
+        toast.error(tagErr?.response?.data?.error || tagErr?.message || "Product saved but tags failed to update");
+        onSaved?.();
+        return;
+      }
+
+      try {
+        await adminApi.setProductTrustBadges(productId, form.selectedTrustBadgeIds || []);
+      } catch (badgeErr) {
+        toast.error(badgeErr?.response?.data?.error || badgeErr?.message || "Product saved but trust badges failed to update");
+        onSaved?.();
+        return;
+      }
+
+      if (trendingMissing) {
+        toast.error("Product saved, but Top Trending tag (ob_top_trending) was not found");
+        onSaved?.();
+        return;
+      }
+
+      if (optionsReady) {
+        await adminApi.replaceProductOptions(productId, toOptionsPayload(optionDraft.options));
+        await adminApi.replaceProductVariants(productId, toVariantsPayload(optionDraft.variants));
       }
 
       toast.success("Product updated successfully!");
       onSaved?.();
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.error || "Failed to save product");
+      toast.error(err?.response?.data?.error || err?.message || "Failed to save product");
     } finally {
       setSaving(false);
     }
@@ -544,6 +722,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
     { id: "media", label: "Media", icon: FiImage },
     { id: "pricing", label: "Pricing", icon: FiDollarSign },
     { id: "inventory", label: "Inventory", icon: FiPackage },
+    { id: "options", label: "Options & Variants", icon: FiGrid },
     { id: "content", label: "Description", icon: FiTag },
     { id: "flags", label: "Flags & Tags", icon: FiFlag },
   ];
@@ -555,7 +734,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
 
       {/* Drawer panel */}
       <div
-        className="w-full max-w-2xl bg-crm-bg-card border-l border-crm-border flex flex-col shadow-2xl"
+        className="w-full max-w-5xl bg-crm-bg-card border-l border-crm-border flex flex-col shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -634,6 +813,20 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                       <input className="crm-input" value={form.brand || ""} onChange={e => set("brand", e.target.value)} placeholder="e.g. Samsung" />
                     </div>
                   </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-crm-text-dim uppercase">Category</label>
+                    <button
+                      type="button"
+                      onClick={openCategoryPicker}
+                      className="crm-input text-left flex items-center justify-between w-full"
+                    >
+                      <span className={form.categoryName ? "text-crm-text-bright" : "text-crm-text-muted"}>
+                        {form.categoryName || "Select category…"}
+                      </span>
+                      <FiSearch size={14} className="text-crm-text-dim shrink-0" />
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">SKU</label>
@@ -643,6 +836,30 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Min. Order Qty (MOQ)</label>
                       <input type="number" min="1" className="crm-input" value={form.moq ?? 1} onChange={e => set("moq", e.target.value)} />
                     </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-crm-text-dim uppercase">Weight</label>
+                      <input type="number" min="0" step="0.001" className="crm-input" value={form.weight ?? ""} onChange={e => set("weight", e.target.value)} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-crm-text-dim uppercase">Weight unit</label>
+                      <select className="crm-input" value={form.weightUnit || "kg"} onChange={e => set("weightUnit", e.target.value)}>
+                        <option value="kg">kg</option>
+                        <option value="g">g</option>
+                        <option value="lb">lb</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-crm-text-dim uppercase">SEO title</label>
+                    <input className="crm-input" value={form.seoTitle || ""} onChange={e => set("seoTitle", e.target.value)} maxLength={255} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-crm-text-dim uppercase">SEO description</label>
+                    <textarea className="crm-input min-h-[72px]" value={form.seoDescription || ""} onChange={e => set("seoDescription", e.target.value)} />
                   </div>
 
                   {/* Key Attributes */}
@@ -800,6 +1017,30 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                 </div>
               )}
 
+              {activeTab === "options" && (
+                <div className="space-y-4">
+                  <SectionHeader icon={FiGrid} label="Options & Variants" />
+                  <p className="text-xs text-crm-text-muted">
+                    Prices default from the retail price. Save the product to publish the matrix.
+                  </p>
+                  <OptionsVariantsEditor
+                    assets={(assets || []).map((asset) => ({
+                      id: asset.id,
+                      url: asset.url,
+                      assetType: asset.assetType,
+                      alt: asset.altEn || asset.alt || "",
+                    }))}
+                    options={optionDraft.options}
+                    variants={optionDraft.variants}
+                    onChange={setOptionDraft}
+                    basePrice={form.retailPrice ?? ""}
+                    baseCompareAt={form.compareAt ?? ""}
+                    baseSku={form.sku || ""}
+                    baseStock={form.stock ?? ""}
+                  />
+                </div>
+              )}
+
               {/* ── DESCRIPTION ── */}
               {activeTab === "content" && (
                 <div className="space-y-5">
@@ -809,6 +1050,8 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     <RichTextEditor
                       value={form.descriptionEn || ""}
                       onChange={v => set("descriptionEn", v)}
+                      placeholder="English description"
+                      minHeight={220}
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -816,6 +1059,8 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     <RichTextEditor
                       value={form.descriptionBn || ""}
                       onChange={v => set("descriptionBn", v)}
+                      placeholder="বাংলা বিবরণ"
+                      minHeight={220}
                     />
                   </div>
                 </div>
@@ -829,11 +1074,12 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                   <div className="grid grid-cols-1 gap-3">
                     {[
                       { key: "isFeatured", label: "Featured Product", desc: "Shown in featured sections on homepage", icon: FiStar },
+                      { key: "isBestSeller", label: "Best Seller", desc: "Shown in best seller collection", icon: FiStar },
                       { key: "isBestRated", label: "Best Rated", desc: "Shown in best rated collection", icon: FiStar },
                       { key: "isTopTrending", label: "Top Trending", desc: "Shown in trending products widget", icon: FiTrendingUp },
                     ].map(f => (
                       <label key={f.key} className="flex items-start gap-3 p-3 rounded-xl border border-crm-border hover:border-crm-primary/50 cursor-pointer transition-all group">
-                        <input type="checkbox" checked={!!form[f.key]} onChange={e => set(f.key, e.target.checked)}
+                        <input type="checkbox" checked={!!form[f.key]} onChange={e => onFlagChange(f.key, e.target.checked)}
                           className="mt-0.5 w-4 h-4 rounded accent-crm-primary shrink-0" />
                         <div>
                           <p className="text-sm font-bold text-crm-text-bright group-hover:text-crm-primary transition-colors">{f.label}</p>
@@ -847,12 +1093,17 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     <label className="text-xs font-bold text-crm-text-dim uppercase">Product Tags</label>
                     <div className="flex flex-wrap gap-2 p-3 bg-crm-bg-hover rounded-xl max-h-48 overflow-y-auto">
                       {allTags.map(tag => {
-                        const selected = (form.selectedTagIds || []).includes(tag.id);
+                        const selected = (form.selectedTagIds || []).some((id) => sameId(id, tag.id));
                         return (
                           <button key={tag.id} type="button"
                             onClick={() => {
                               const ids = form.selectedTagIds || [];
-                              set("selectedTagIds", selected ? ids.filter(i => i !== tag.id) : [...ids, tag.id]);
+                              const next = selected ? ids.filter((i) => !sameId(i, tag.id)) : [...ids, tag.id];
+                              if (tag.slug === TOP_TRENDING_SLUG || sameId(tag.id, trendingTagId)) {
+                                setForm((f) => ({ ...f, selectedTagIds: next, isTopTrending: !selected }));
+                              } else {
+                                set("selectedTagIds", next);
+                              }
                             }}
                             className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${
                               selected ? "bg-crm-primary border-crm-primary text-white" : "border-crm-border text-crm-text-dim hover:border-crm-primary/50"
@@ -865,6 +1116,12 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     </div>
                     <p className="text-xs text-crm-text-muted">{(form.selectedTagIds || []).length} tag(s) selected</p>
                   </div>
+
+                  <ProductTrustBadgeField
+                    value={form.selectedTrustBadgeIds || []}
+                    onChange={(ids) => set("selectedTrustBadgeIds", ids)}
+                    disabled={saving}
+                  />
                 </div>
               )}
             </>
@@ -881,6 +1138,56 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
           </button>
         </div>
       </div>
+
+      {showCatPicker && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          onClick={(e) => { e.stopPropagation(); setShowCatPicker(false); }}
+        >
+          <div
+            className="bg-crm-bg-alt border border-crm-border rounded-2xl w-80 max-h-[70vh] flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-crm-border">
+              <h3 className="text-sm font-bold text-crm-text-bright">Select Category</h3>
+              <button type="button" onClick={() => setShowCatPicker(false)} className="text-crm-text-dim hover:text-crm-text-bright">
+                <FiX size={16} />
+              </button>
+            </div>
+            <div className="px-3 py-2 border-b border-crm-border">
+              <div className="relative">
+                <FiSearch className="absolute left-2 top-2.5 text-crm-text-muted" size={13} />
+                <input
+                  autoFocus
+                  value={catSearch}
+                  onChange={(e) => setCatSearch(e.target.value)}
+                  placeholder="Search categories…"
+                  className="w-full bg-crm-bg border border-crm-border text-sm text-crm-text-bright rounded-lg pl-7 pr-3 py-2 focus:outline-none focus:ring-1 focus:ring-crm-primary"
+                />
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto py-1">
+              {catLoading ? (
+                <div className="text-center text-crm-text-dim text-sm py-6">Loading…</div>
+              ) : catTree.length === 0 ? (
+                <div className="text-center text-crm-text-dim text-sm py-6">No categories found</div>
+              ) : (
+                <CategoryTreeList
+                  nodes={catTree}
+                  depth={0}
+                  search={catSearch}
+                  onSelect={(id, name) => {
+                    set("categoryId", id);
+                    set("categoryName", name);
+                    setShowCatPicker(false);
+                    setCatSearch("");
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
