@@ -106,11 +106,21 @@ public class ProductDtos {
     }
 
     @Data
+    public static class PaginationDto {
+        private int page;
+        private int limit;
+        private long total;
+        private int pages;
+    }
+
+    @Data
     public static class ProductListResponseDto {
         private List<ProductDto> products;
         private long total;
         private int page;
+        private int limit;
         private int totalPages;
+        private PaginationDto pagination;
     }
 }
 

@@ -501,7 +501,6 @@ export async function runActionHandler(opts: {
   if (action === 'browse_products') {
     const cards = await searchProducts('', undefined, 4);
     // #region agent log
-    fetch('http://127.0.0.1:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'post-fix',hypothesisId:'BOT-A',location:'backend/src/services/chat/handlers.ts:browse_products',message:'Browse products action executed',data:{cardCount:cards.length,firstCard:cards[0]?.name??null},timestamp:Date.now()})}).catch(()=>{});
     // #endregion
     if (!cards.length) {
       return {

@@ -46,9 +46,9 @@ export default function AdminProfileAvatar({ admin, onUpdated, size = "w-8 h-8",
           admin?.name?.charAt(0)?.toUpperCase() || "A"
         )}
       </button>
-      {!collapsed && src && (
-        <button type="button" onClick={remove}
-          className="absolute -bottom-1 -right-1 text-[9px] bg-crm-danger text-white rounded px-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      {src && (
+        <button type="button" onClick={remove} title="Remove profile photo"
+          className="absolute -bottom-1 -right-1 text-[10px] bg-crm-danger text-white rounded px-1">
           ✕
         </button>
       )}

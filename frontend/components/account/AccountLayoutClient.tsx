@@ -62,16 +62,15 @@ export default function AccountLayoutClient({ children }: { children: React.Reac
   }
 
   if (!isAuthenticated && !guestBypass) {
-    // Show a stable, accessible sign-in prompt rather than an aria-hidden
-    // skeleton + immediate redirect (which raced across browsers and left the
-    // page with no meaningful content).
     return (
       <div className="container-tight py-16">
-        <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-8 text-center">
-          <p className="text-lg font-semibold text-foreground">{tc('error')}</p>
-          <p className="mt-2 text-sm text-muted-foreground">{tc('loading')}</p>
+        <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-soft">
+          <h1 className="font-display text-2xl text-foreground">{tAuth('login')}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Sign in to view your Blooming Buy account, orders, and Bloom Points.
+          </p>
           <Link
-            href={`/${locale}/auth/login`}
+            href={`/${locale}/auth/login?next=${encodeURIComponent(`/${locale}/account`)}`}
             className="mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground hover:brightness-110"
           >
             {tAuth('login')}

@@ -229,50 +229,6 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
   /** Stock for ATC limits — never force 0 while options are unselected. */
   const showOutOfStock = !needsVariantPick && effectiveStock === 0;
 
-  // #region agent log
-  useEffect(() => {
-    fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e24651' },
-      body: JSON.stringify({
-        sessionId: 'e24651',
-        runId: 'pdp-options',
-        hypothesisId: 'C',
-        location: 'ProductDetailClient.tsx:stock-options',
-        message: 'PDP stock/option state',
-        data: {
-          productId,
-          variantCount: variants.length,
-          colorSlug,
-          styleSel,
-          sizeSel,
-          needsVariantPick,
-          effectiveStock,
-          showOutOfStock,
-          visibleImageCount: visibleImages.length,
-          keyedImageCount: visibleImages.filter((i) => i.colorKey).length,
-          specEntryCount: Array.isArray((product as any)?.specificationsEntries)
-            ? (product as any).specificationsEntries.length
-            : Object.keys(product?.specifications || {}).length,
-          attrEntryCount: Array.isArray((product as any)?.attributesEntries)
-            ? (product as any).attributesEntries.length
-            : Object.keys(product?.attributes || {}).length,
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-  }, [
-    productId,
-    variants.length,
-    colorSlug,
-    styleSel,
-    sizeSel,
-    needsVariantPick,
-    effectiveStock,
-    showOutOfStock,
-    visibleImages,
-    product,
-  ]);
   // #endregion
 
   const addMutation = useMutation({
@@ -519,7 +475,7 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
                   </button>
                 </div>
               ) : (
-                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">✅ You'll be notified when back in stock</p>
+                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">✅ You&apos;ll be notified when back in stock</p>
               )}
             </div>
           )}

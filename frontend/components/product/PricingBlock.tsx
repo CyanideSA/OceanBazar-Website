@@ -69,6 +69,13 @@ function activeTierIndex(pricing: ProductPricing | null | undefined, qty: number
   return 0;
 }
 
+function formatAmount(value: number, locale: string) {
+  const latin = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(value) || 0);
+  if (locale !== 'bn') return latin;
+  const digits = '০১২৩৪৫৬৭৮৯';
+  return latin.replace(/\d/g, (d) => digits[Number(d)] ?? d);
+}
+
 function ActivePricingPanel({
   mode,
   pricingResult,
@@ -86,6 +93,8 @@ function ActivePricingPanel({
   td: (k: string) => string;
   tp: (k: string) => string;
 }) {
+  const locale = useLocale();
+  const money = (value: number) => formatAmount(value, locale);
   const base = Number(pricing?.price ?? 0);
   const compareAt = pricing?.compareAt != null ? Number(pricing.compareAt) : null;
 
@@ -142,12 +151,12 @@ function ActivePricingPanel({
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="text-3xl font-extrabold text-foreground">
           {tc('taka')}
-          {pricingResult.unitPrice.toLocaleString('bn-BD')}
+          {money(pricingResult.unitPrice)}
         </span>
         {previousPrice != null && (
           <span className="text-base text-muted-foreground line-through">
             {tc('taka')}
-            {previousPrice.toLocaleString('bn-BD')}
+            {money(previousPrice)}
           </span>
         )}
       </div>
@@ -161,17 +170,17 @@ function ActivePricingPanel({
           </span>
           <div className="text-right">
             <div className="text-xl font-extrabold text-foreground">
-              {tc('taka')}{currentTotal.toLocaleString('bn-BD')}
+              {tc('taka')}{money(currentTotal)}
             </div>
           </div>
         </div>
         {savings > 0 && previousTotal != null && previousTotal > currentTotal && (
           <div className="mt-2 flex items-center justify-between gap-3 text-sm">
             <p className="font-semibold text-emerald-600 dark:text-emerald-400">
-              {td('youSave')} {tc('taka')}{savings.toLocaleString('bn-BD')}
+              {td('youSave')} {tc('taka')}{money(savings)}
             </p>
             <div className="text-xs text-muted-foreground line-through">
-              {tc('taka')}{previousTotal.toLocaleString('bn-BD')}
+              {tc('taka')}{money(previousTotal || 0)}
             </div>
           </div>
         )}

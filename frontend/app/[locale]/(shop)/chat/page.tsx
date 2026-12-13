@@ -42,7 +42,15 @@ type IntakeForm = { name: string; email: string; phone: string; issue: string; d
 /* ─── helpers ────────────────────────────────────────────────────────────────── */
 
 function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
+}
+
+function richChat(text: string) {
+  return String(text || '').split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <strong key={i}>{part.slice(2, -2)}</strong>
+      : <span key={i}>{part}</span>,
+  );
 }
 
 /* ─── Quick reply pills ──────────────────────────────────────────────────────── */
@@ -108,7 +116,7 @@ function MessageBubble({
               ? 'rounded-tl-sm bg-violet-50 text-foreground dark:bg-violet-950/40'
               : 'rounded-tl-sm bg-muted text-foreground',
         )}>
-          <p className="whitespace-pre-wrap break-words">{msg.message}</p>
+          <p className="whitespace-pre-wrap break-words">{richChat(msg.message)}</p>
           {msg.message_type === 'product_card' && Array.isArray(msg.content) ? (
             <ProductCardChat products={msg.content as ProductCardData[]} onAction={onAction} />
           ) : null}
@@ -286,7 +294,7 @@ function IntakeFormModal({
 
 function StatusBar({ status, agentName }: { status: Session['status']; agentName: string | null }) {
   const cfg = {
-    bot: { dot: 'bg-violet-500', label: 'OB Assistant', sub: 'AI-powered support • Online 24/7' },
+    bot: { dot: 'bg-violet-500', label: 'Blooming Buy Assistant', sub: 'AI-powered support • Online 24/7' },
     waiting_agent: { dot: 'bg-amber-400 animate-pulse', label: 'Connecting you…', sub: 'Finding an available agent' },
     active: { dot: 'bg-emerald-500', label: agentName || 'OB Agent', sub: 'Human agent • Online' },
     finished: { dot: 'bg-muted-foreground', label: 'Conversation closed', sub: 'Resolved' },
@@ -627,18 +635,7 @@ function EnabledChatPage() {
             {!isFinished && (
               <div className="border-t border-border bg-background px-4 py-3">
                 {/* Escalate button for bot mode */}
-                {session.status === 'bot' && (
-                  <div className="mb-2 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickReply('Talk to a human')}
-                      className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground hover:border-primary/40 hover:text-primary transition-colors"
-                    >
-                      <HeadphonesIcon className="h-3 w-3" />
-                      Talk to a human agent
-                    </button>
-                  </div>
-                )}
+                {null}
                 <div className="flex items-end gap-2">
                   <textarea
                     ref={inputRef}

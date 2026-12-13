@@ -95,7 +95,7 @@ export default function PwaInstallPrompt() {
           {isIos ? (
             <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
               Tap <Share2 className="inline h-3 w-3 mx-0.5 text-primary" /> then{' '}
-              <strong>"Add to Home Screen"</strong> for the best experience
+              <strong>&quot;Add to Home Screen&quot;</strong> for the best experience
             </p>
           ) : (
             <p className="mt-0.5 text-xs text-muted-foreground">

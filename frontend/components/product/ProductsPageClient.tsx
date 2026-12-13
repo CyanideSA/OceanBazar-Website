@@ -107,7 +107,8 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
       productsApi.list(apiParams).then((r) => r.data as ProductsListResponse),
     placeholderData: keepPreviousData,
     initialData: seededFirstPage ? (initialData ?? undefined) : undefined,
-    staleTime: 60_000,
+    staleTime: (initialData?.products?.length ?? 0) > 0 ? 60_000 : 0,
+    initialDataUpdatedAt: (initialData?.products?.length ?? 0) > 0 ? Date.now() : 0,
   });
 
   const products: Product[] = data?.products ?? (seededFirstPage ? initialData?.products : undefined) ?? [];
@@ -163,7 +164,7 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2 sm:mb-6">
         <h1 className="text-xl font-bold text-foreground sm:text-2xl">{t('pageTitle')}</h1>
         <p className="text-sm text-muted-foreground">
-          {pagination?.total ?? 0} {t('results')}
+          {pagination?.total ?? (data as { total?: number } | undefined)?.total ?? products.length} {t('results')}
         </p>
       </div>
 

@@ -95,12 +95,14 @@ export default function GlobalError({
         >
           Try again
         </button>
+        {/* eslint-disable @next/next/no-html-link-for-pages */}
         <a href="/en" style={{ marginTop: '1.25rem', color: '#7dd3fc', fontSize: '0.9rem' }}>
           Back to home (EN)
         </a>
         <a href="/bn" style={{ marginTop: '0.5rem', color: '#7dd3fc', fontSize: '0.9rem' }}>
           হোমে ফিরুন (BN)
         </a>
+        {/* eslint-enable @next/next/no-html-link-for-pages */}
       </body>
     </html>
   );

@@ -949,6 +949,21 @@ model sellers {
   @@index([user_id], map: "idx_sellers_user_id")
 }
 
+model SearchLog {
+  id          String   @id @db.VarChar(64)
+  query       String   @db.VarChar(200)
+  userId      String?  @map("user_id") @db.VarChar(64)
+  visitorId   String?  @map("visitor_id") @db.VarChar(128)
+  resultCount Int      @default(0) @map("result_count")
+  locale      String?  @db.VarChar(8)
+  source      String?  @db.VarChar(32)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt], map: "search_logs_created_at_idx")
+  @@index([query], map: "search_logs_query_idx")
+  @@map("search_logs")
+}
+
 model site_settings {
   id                         String   @id @db.VarChar(255)
   support_email              String?  @db.VarChar(255)
@@ -995,6 +1010,8 @@ model site_settings {
   leadership_team            Json?
   page_content               Json?
   storefront_popups          Json?
+  frequently_searched        Json?
+  homepage_edits             Json?
   app_download               Json?
   default_hero_animation     String?  @db.VarChar(50)
   ob_points_rules            Json?

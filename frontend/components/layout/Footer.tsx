@@ -182,7 +182,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
           </div>
 
           <div className="mb-6 flex flex-wrap gap-2" aria-label={t('payWith')}>
-            {['Cash on Delivery', 'bKash', 'Nagad', 'Cards'].map((label) => (
+            {['Cash on Delivery', 'bKash · soon', 'Nagad · soon', 'Cards · soon'].map((label) => (
               <span key={label} className="bb-pay-chip">{label}</span>
             ))}
           </div>

@@ -8,7 +8,10 @@ import { adminApi, resolveAdminApiBase } from "../lib/api";
 import { getAdminUser } from "../lib/auth";
 import { hasPermission } from "../auth/permissionMatrix";
 import { useToast } from "../components/ToastProvider";
-import { HeroSlidesRowEditor, TestimonialsRowEditor } from "../components/SiteContentRowEditors";
+import {
+  HeroSlidesRowEditor, TestimonialsRowEditor, WelcomePopupsRowEditor,
+  TrustBadgesRowEditor, FrequentlySearchedRowEditor, HomepageEditsRowEditor,
+} from "../components/SiteContentRowEditors";
 
 const TABS = [
   { key: "general", label: "General & Contact", icon: FiGlobe },
@@ -36,6 +39,7 @@ export default function GlobalSettingsPage() {
   const [sf, setSf] = useState({
     heroSlidesJson: "[]", featuredProductIds: "", bestDealsProductIds: "", 
     newArrivalsProductIds: "", testimonialsJson: "[]", trustBadgesJson: "[]",
+    popupsJson: "[]", frequentJson: "[]", editsJson: "[]",
     defaultBannerRotationMs: 6000, testimonialCarouselMs: 6000
   });
   const [gw, setGw] = useState({
@@ -61,6 +65,9 @@ export default function GlobalSettingsPage() {
         newArrivalsProductIds: Array.isArray(d.newArrivalsProductIds) ? d.newArrivalsProductIds.join(", ") : "",
         testimonialsJson: JSON.stringify(d.testimonials || [], null, 2),
         trustBadgesJson: JSON.stringify(d.trustBadges || [], null, 2),
+        popupsJson: JSON.stringify(d.storefrontPopups || [], null, 2),
+        frequentJson: JSON.stringify(d.frequentlySearched || [], null, 2),
+        editsJson: JSON.stringify(d.homepageEdits || [], null, 2),
         defaultBannerRotationMs: Number(d.defaultBannerRotationMs) || 6000,
         testimonialCarouselMs: Number(d.testimonialCarouselMs) || 0
       });
@@ -96,10 +103,16 @@ export default function GlobalSettingsPage() {
     const heroResult = safeJsonParse(sf.heroSlidesJson, "Hero Slides");
     const testimonialsResult = safeJsonParse(sf.testimonialsJson, "Testimonials");
     const trustResult = safeJsonParse(sf.trustBadgesJson, "Trust Badges");
+    const popupResult = safeJsonParse(sf.popupsJson, "Welcome Popups");
+    const frequentResult = safeJsonParse(sf.frequentJson, "Frequently Searched");
+    const editsResult = safeJsonParse(sf.editsJson, "The Edit");
 
     if (!heroResult.ok) { toast.error(heroResult.error); return; }
     if (!testimonialsResult.ok) { toast.error(testimonialsResult.error); return; }
     if (!trustResult.ok) { toast.error(trustResult.error); return; }
+    if (!popupResult.ok) { toast.error(popupResult.error); return; }
+    if (!frequentResult.ok) { toast.error(frequentResult.error); return; }
+    if (!editsResult.ok) { toast.error(editsResult.error); return; }
 
     setSaving(true);
     try {
@@ -110,6 +123,9 @@ export default function GlobalSettingsPage() {
         heroSlides: heroResult.value,
         testimonials: testimonialsResult.value,
         trustBadges: trustResult.value,
+        storefrontPopups: popupResult.value,
+        frequentlySearched: frequentResult.value,
+        homepageEdits: editsResult.value,
         featuredProductIds: splitIds(sf.featuredProductIds),
         bestDealsProductIds: splitIds(sf.bestDealsProductIds),
         newArrivalsProductIds: splitIds(sf.newArrivalsProductIds),
@@ -351,15 +367,22 @@ export default function GlobalSettingsPage() {
 
                 <div className="space-y-4">
                   <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2 flex items-center gap-2">
-                    <FiAward /> Trust Badges (JSON)
+                    <FiAward /> Trust Badges
                   </h3>
-                  <textarea
-                    className="crm-input min-h-[120px] font-mono text-xs"
-                    value={sf.trustBadgesJson}
-                    onChange={e => setSf({...sf, trustBadgesJson: e.target.value})}
-                    disabled={!canEdit}
-                    placeholder='[{"icon":"shield","label":"Secure checkout"}]'
-                  />
+                  <TrustBadgesRowEditor jsonString={sf.trustBadgesJson} onJsonChange={next => setSf({...sf, trustBadgesJson: next})} disabled={!canEdit} />
+                </div>
+
+                <div className="space-y-4">
+                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2">Welcome Popups</h3>
+                  <WelcomePopupsRowEditor jsonString={sf.popupsJson} onJsonChange={next => setSf({...sf, popupsJson: next})} disabled={!canEdit} />
+                </div>
+                <div className="space-y-4">
+                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2">Frequently Searched</h3>
+                  <FrequentlySearchedRowEditor jsonString={sf.frequentJson} onJsonChange={next => setSf({...sf, frequentJson: next})} disabled={!canEdit} />
+                </div>
+                <div className="space-y-4">
+                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2">The Edit</h3>
+                  <HomepageEditsRowEditor jsonString={sf.editsJson} onJsonChange={next => setSf({...sf, editsJson: next})} disabled={!canEdit} />
                 </div>
               </div>
             )}

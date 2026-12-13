@@ -44,14 +44,37 @@ router.get('/my-code', requireAuth, async (req: Request, res: Response) => {
     });
   }
 
-  const shareUrl = `${process.env.CLIENT_URL || 'https://oceanbazar.com'}/en/auth/register?ref=${ref.code}`;
-  res.json({ code: ref.code, shareUrl, clickCount: ref.clickCount, signupCount: ref.signupCount, earnedPoints: ref.earnedPoints });
+  res.json({
+    code: ref.code,
+    shareUrl: referralShareUrl(ref.code),
+    clickCount: ref.clickCount,
+    signupCount: ref.signupCount,
+    earnedPoints: ref.earnedPoints,
+  });
 });
 
-// GET /api/referral/stats — referral stats
+async function ensureReferral(userId: string) {
+  let ref = await prisma.referral_codes.findUnique({ where: { userId } });
+  if (ref) return ref;
+  let code = generateReferralCode(userId);
+  for (let attempts = 0; attempts < 5; attempts++) {
+    const exists = await prisma.referral_codes.findUnique({ where: { code } });
+    if (!exists) break;
+    code = generateReferralCode(userId);
+  }
+  return prisma.referral_codes.create({
+    data: { id: generateEntityId(), userId, code },
+  });
+}
+
+function referralShareUrl(code: string) {
+  const origin = (process.env.CLIENT_URL || process.env.STOREFRONT_URL || 'https://bloomingbuy.com').replace(/\/$/, '');
+  return `${origin}/en/auth/register?ref=${encodeURIComponent(code)}`;
+}
+
+// GET /api/referral/stats — referral stats (creates a code on first visit)
 router.get('/stats', requireAuth, async (req: Request, res: Response) => {
-  const ref = await prisma.referral_codes.findUnique({ where: { userId: req.user!.userId } });
-  if (!ref) { res.json({ code: null, clickCount: 0, signupCount: 0, earnedPoints: 0, events: [] }); return; }
+  const ref = await ensureReferral(req.user!.userId);
 
   const events = await prisma.referral_events.findMany({
     where: { referrerId: req.user!.userId },
@@ -61,7 +84,7 @@ router.get('/stats', requireAuth, async (req: Request, res: Response) => {
 
   res.json({
     code: ref.code,
-    shareUrl: `${process.env.CLIENT_URL || 'https://oceanbazar.com'}/en/auth/register?ref=${ref.code}`,
+    shareUrl: referralShareUrl(ref.code),
     clickCount: ref.clickCount,
     signupCount: ref.signupCount,
     earnedPoints: ref.earnedPoints,

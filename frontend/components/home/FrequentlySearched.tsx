@@ -6,19 +6,28 @@ import { useEffect, useMemo, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 
 const DEFAULT_TERMS_EN = [
-  'Samsung phone', 'laptop', 'headphones', 'smart watch', 'power bank',
-  'kitchen', 'fashion', 'shoes', 'baby products', 'LED TV',
+  'Press-on nails', 'Sheet masks', 'Tops', 'Skincare', 'Lipstick',
+  'Serum', 'Korean beauty', 'Fragrance', 'Hair care', 'Body lotion',
 ];
 
 const DEFAULT_TERMS_BN = [
-  'স্যামসাং ফোন', 'ল্যাপটপ', 'হেডফোন', 'স্মার্ট ওয়াচ', 'পাওয়ার ব্যাংক',
-  'রান্নাঘর', 'ফ্যাশন', 'জুতা', 'শিশু পণ্য', 'LED টিভি',
+  'প্রেস-অন নেল', 'শিট মাস্ক', 'টপস', 'স্কিনকেয়ার', 'লিপস্টিক',
+  'সিরাম', 'কোরীয় বিউটি', 'পারফিউম', 'হেয়ার কেয়ার', 'বডি লোশন',
 ];
 
-export default function FrequentlySearched() {
+type Term = string | { en?: string; bn?: string; term?: string; label?: string };
+
+export default function FrequentlySearched({ initialTerms }: { initialTerms?: unknown }) {
   const locale = useLocale();
   const t = useTranslations('home.frequent');
-  const base = locale === 'bn' ? DEFAULT_TERMS_BN : DEFAULT_TERMS_EN;
+  const fromCms = Array.isArray(initialTerms)
+    ? initialTerms.map((row: Term) => {
+        if (typeof row === 'string') return row;
+        if (!row || typeof row !== 'object') return '';
+        return (locale === 'bn' ? row.bn || row.en : row.en || row.bn) || row.term || row.label || '';
+      }).filter(Boolean)
+    : [];
+  const base = fromCms.length ? fromCms : (locale === 'bn' ? DEFAULT_TERMS_BN : DEFAULT_TERMS_EN);
   const [extra, setExtra] = useState<string[]>([]);
 
   useEffect(() => {

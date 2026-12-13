@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { X } from 'lucide-react';
 import { useLocale } from 'next-intl';
 import { cn } from '@/lib/utils';
@@ -109,19 +108,19 @@ export default function StorefrontPopups() {
   if (!active) return null;
 
   return (
-    <>
-      <div
-        className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm animate-in fade-in duration-300"
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-6">
+      <button
+        type="button"
+        className="absolute inset-0 bg-black/50"
         onClick={dismiss}
-        aria-hidden
+        aria-label="Close announcement"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={active.title || 'Announcement'}
         className={cn(
-          'fixed left-1/2 top-1/2 z-[101] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-primary/20 bg-background shadow-2xl',
-          'animate-in fade-in zoom-in-95 duration-300 ease-out',
+          'relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-primary/20 bg-background shadow-2xl',
         )}
       >
         <button
@@ -135,15 +134,7 @@ export default function StorefrontPopups() {
 
         {active.imageUrl ? (
           <div className="relative bg-card">
-            <Image
-              src={active.imageUrl}
-              alt={active.title || ''}
-              width={1024}
-              height={576}
-              priority
-              unoptimized
-              className="h-auto w-full object-contain"
-            />
+            <img src={active.imageUrl} alt={active.title || ''} className="h-auto max-h-[50vh] w-full object-contain" />
           </div>
         ) : null}
 
@@ -180,6 +171,6 @@ export default function StorefrontPopups() {
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }

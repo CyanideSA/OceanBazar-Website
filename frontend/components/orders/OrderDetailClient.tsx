@@ -380,7 +380,7 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
           <p className="font-semibold text-emerald-950 dark:text-emerald-100">Share your experience</p>
           <p className="mt-1 text-emerald-900/80 dark:text-emerald-100/80">
-            Complete a short survey and review products from this order to earn 5 OB Points.
+            Complete a short survey and review products from this order to earn 5 Bloom Points.
           </p>
           <button
             type="button"

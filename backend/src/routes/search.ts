@@ -1,11 +1,14 @@
+import { randomBytes } from 'crypto';
 import { Router, Request, Response } from 'express';
 import { getRedisClient, isRedisConnected } from '../cache/redisClient';
 import { prisma } from '../lib/prisma';
+import { optionalAuth } from '../middleware/auth';
 
 import { internalApiRequest } from '../clients/internal-api-client';
 import { ProductListResponseSchema } from '../contracts/catalog.contract';
 
 const router = Router();
+router.use(optionalAuth);
 const SEARCH_CACHE_TTL = 120; // 2 minutes
 
 /**
@@ -16,7 +19,13 @@ router.get('/', async (req: Request, res: Response) => {
   const q = String(req.query.q || '').trim();
   // Log search query async (non-blocking)
   if (q.length >= 2) {
-    logSearch(q).catch(() => {});
+    const visitorId = String(req.headers['x-device-id'] || req.headers['x-visitor-id'] || '').slice(0, 128);
+    logSearch(q, {
+      userId: req.user?.userId,
+      visitorId,
+      locale: String(req.query.lang || req.query.locale || ''),
+      source: 'search',
+    }).catch(() => {});
   }
 
   try {
@@ -74,7 +83,7 @@ router.get('/suggest', async (req: Request, res: Response) => {
   try {
     // PostgreSQL full-text search with prefix matching via ILIKE + tsquery
     const products = await prisma.$queryRaw<{
-      id: string; title_en: string | null; title_bn: string | null; price: number | null; image: string | null; category: string | null;
+      id: string; title_en: string | null; title_bn: string | null; price: number | null; image: string | null; category: string | null; sku: string | null; brand: string | null;
     }[]>`
       SELECT
         p.id,
@@ -82,21 +91,40 @@ router.get('/suggest', async (req: Request, res: Response) => {
         p.title_bn,
         pp.price::float as price,
         pa.url as image,
-        c.name_en as category
+        c.name_en as category,
+        p.sku,
+        COALESCE(b.name_en, p.brand) as brand
       FROM products p
-      LEFT JOIN product_pricing pp ON pp.product_id = p.id AND pp.customer_type = 'retail'
+      LEFT JOIN product_pricing pp ON pp.product_id = p.id AND pp.customer_type = 'retail'::"CustomerType"
       LEFT JOIN product_assets pa ON pa.product_id = p.id AND pa.is_primary = true AND pa.asset_type = 'image'
-      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN product_category_map pcm ON pcm.product_id = p.id AND pcm.is_primary = true
+      LEFT JOIN categories c ON c.id = pcm.category_id
+      LEFT JOIN brands b ON b.id = p.brand_id
+      LEFT JOIN product_tags pt ON pt.product_id = p.id
+      LEFT JOIN tags tg ON tg.id = pt.tag_id
       WHERE
-        p.is_active = true
+        p.status IN ('active', 'published')
         AND (
-          LOWER(p.title_en) LIKE LOWER(${`%${q}%`})
-          OR LOWER(p.title_bn) LIKE LOWER(${`%${q}%`})
-          OR to_tsvector('english', COALESCE(p.title_en, '')) @@ plainto_tsquery('english', ${q})
+          p.title_en ILIKE ${`%${q}%`}
+          OR p.title_bn ILIKE ${`%${q}%`}
+          OR COALESCE(p.sku, '') ILIKE ${`%${q}%`}
+          OR COALESCE(p.brand, '') ILIKE ${`%${q}%`}
+          OR COALESCE(b.name_en, '') ILIKE ${`%${q}%`}
+          OR COALESCE(b.name_bn, '') ILIKE ${`%${q}%`}
+          OR COALESCE(c.name_en, '') ILIKE ${`%${q}%`}
+          OR COALESCE(c.name_bn, '') ILIKE ${`%${q}%`}
+          OR COALESCE(tg.name_en, '') ILIKE ${`%${q}%`}
+          OR COALESCE(tg.name_bn, '') ILIKE ${`%${q}%`}
+          OR similarity(COALESCE(p.title_en, ''), ${q}) > 0.25
+          OR similarity(COALESCE(p.title_bn, ''), ${q}) > 0.2
         )
+      GROUP BY p.id, p.title_en, p.title_bn, pp.price, pa.url, c.name_en, p.sku, b.name_en, p.brand
       ORDER BY
-        CASE WHEN LOWER(p.title_en) LIKE LOWER(${`${q}%`}) THEN 0 ELSE 1 END,
-        p.view_count DESC NULLS LAST
+        GREATEST(
+          similarity(COALESCE(p.title_en, ''), ${q}),
+          similarity(COALESCE(p.title_bn, ''), ${q})
+        ) DESC,
+        CASE WHEN p.title_en ILIKE ${`${q}%`} OR p.title_bn ILIKE ${`${q}%`} THEN 0 ELSE 1 END
       LIMIT ${limit}
     `;
 
@@ -121,12 +149,17 @@ router.get('/suggest', async (req: Request, res: Response) => {
     try {
       const products = await prisma.product.findMany({
         where: {
-          status: 'active',
+          status: { in: ['active', 'published'] },
           OR: [
             { titleEn: { contains: q, mode: 'insensitive' } },
             { titleBn: { contains: q, mode: 'insensitive' } },
             { brandRelation: { nameEn: { contains: q, mode: 'insensitive' } } },
             { brandRelation: { nameBn: { contains: q, mode: 'insensitive' } } },
+            { sku: { contains: q, mode: 'insensitive' } },
+            { productTags: { some: { tags: { OR: [
+              { name_en: { contains: q, mode: 'insensitive' } },
+              { name_bn: { contains: q, mode: 'insensitive' } },
+            ] } } } },
           ],
         },
         include: {
@@ -163,8 +196,8 @@ router.get('/trending', async (req: Request, res: Response) => {
   const limit = Math.min(20, Math.max(1, parseInt(String(req.query.limit || '8'), 10) || 8));
 
   const STATIC_TRENDING = {
-    en: ['iPhone', 'Samsung Galaxy', 'Laptop', 'Headphones', 'Smart Watch', 'Camera', 'Perfume', 'Sneakers'],
-    bn: ['আইফোন', 'স্যামসাং', 'ল্যাপটপ', 'হেডফোন', 'স্মার্ট ওয়াচ', 'ক্যামেরা', 'পারফিউম', 'স্নিকার্স'],
+    en: ['Press-on nails', 'Sheet masks', 'Tops', 'Skincare', 'Lipstick', 'Serum', 'Korean beauty', 'Fragrance'],
+    bn: ['প্রেস-অন নেল', 'শিট মাস্ক', 'টপস', 'স্কিনকেয়ার', 'লিপস্টিক', 'সিরাম', 'কোরীয় বিউটি', 'পারফিউম'],
   };
 
   const cacheKey = `bff:trending:${lang}`;
@@ -205,21 +238,41 @@ router.get('/trending', async (req: Request, res: Response) => {
  * POST /api/search/log — log a search query for analytics
  */
 router.post('/log', async (req: Request, res: Response) => {
-  const { query } = req.body;
-  if (query && typeof query === 'string') {
-    logSearch(query.trim(), req.user?.userId).catch(() => {});
+  const body = req.body as { query?: string; resultCount?: number; locale?: string; source?: string };
+  if (body.query && typeof body.query === 'string') {
+    const visitorId = String(req.headers['x-device-id'] || req.headers['x-visitor-id'] || '').slice(0, 128);
+    logSearch(body.query.trim(), {
+      userId: req.user?.userId,
+      visitorId,
+      resultCount: Number(body.resultCount ?? 0) || 0,
+      locale: body.locale,
+      source: body.source || 'storefront',
+    }).catch(() => {});
   }
   res.json({ ok: true });
 });
 
-async function logSearch(query: string, userId?: string) {
+async function logSearch(
+  query: string,
+  meta: { userId?: string; visitorId?: string; resultCount?: number; locale?: string; source?: string } = {},
+) {
   if (!query || query.length < 2) return;
+  const id = randomBytes(16).toString('hex');
   try {
-    await prisma.$executeRaw`
-      INSERT INTO search_logs (id, query, user_id, created_at)
-      VALUES (gen_random_uuid()::text, ${query.slice(0, 200)}, ${userId ?? null}, NOW())
-    `;
-  } catch { /* non-fatal: table may not exist yet */ }
+    await prisma.searchLog.create({
+      data: {
+        id,
+        query: query.slice(0, 200),
+        userId: meta.userId || null,
+        visitorId: meta.visitorId || null,
+        resultCount: meta.resultCount ?? 0,
+        locale: meta.locale ? String(meta.locale).slice(0, 8) : null,
+        source: meta.source ? String(meta.source).slice(0, 32) : 'storefront',
+      },
+    });
+  } catch {
+    /* non-fatal until migration is applied */
+  }
 }
 
 export default router;

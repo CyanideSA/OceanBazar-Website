@@ -480,6 +480,7 @@ export const adminApi = {
   emailInbox: (params) => api.get("/api/admin/email/inbox", { params: params || {} }).then((r) => r.data),
   emailMessage: (id, params) => api.get(`/api/admin/email/message/${id}`, { params: params || {} }).then((r) => r.data),
   emailSend: (payload) => api.post("/api/admin/email/send", payload).then((r) => r.data),
+  emailTest: (payload) => api.post("/api/admin/email/test", payload).then((r) => r.data),
   emailReply: (id, payload) => api.post(`/api/admin/email/reply/${id}`, payload).then((r) => r.data),
   emailFolders: (params) => api.get("/api/admin/email/folders", { params: params || {} }).then((r) => r.data),
   emailMove: (id, payload) => api.post(`/api/admin/email/message/${id}/move`, payload).then((r) => r.data),

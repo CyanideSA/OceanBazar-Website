@@ -18,7 +18,7 @@ export function useNotifications() {
   const fetchFromServer = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const { data } = await notificationsApi.list(user.id);
+      const { data } = await notificationsApi.list();
       const serverItems: Array<{ id: string; title?: string; body?: string; message?: string }> = data?.notifications || [];
       for (const sn of serverItems) {
         if (!hasServerId(sn.id)) {

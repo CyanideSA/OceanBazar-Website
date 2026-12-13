@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 
 import { requireAuth } from '../middleware/auth';
-import { proxyCartToCore, validateCheckoutWithCore, toNumber } from '../clients/commerce-client';
+import { validateCheckoutWithCore, toNumber } from '../clients/commerce-client';
 import { getBalance } from '../services/obPointsService';
 import { getTier, validateRedemption } from '../utils/obPoints';
 import { getActiveObPointsRules } from '../services/obPointsRulesStore';
@@ -10,6 +10,13 @@ import { routeParam } from '../utils/params';
 import { appLog } from '../lib/appLog';
 import { validateFlashQuantity } from '../lib/flashSalesService';
 import { trackEvent } from '../middleware/analytics';
+import {
+  addStorefrontCartItem,
+  CartError,
+  getStorefrontCart,
+  removeStorefrontCartItem,
+  updateStorefrontCartItem,
+} from '../services/storefrontCart';
 
 const router = Router();
 
@@ -25,20 +32,30 @@ function handleCoreProxyError(err: unknown, res: Response, req?: Request): void 
   res.status(502).json({ error: 'Commerce core unavailable', detail: ax.message });
 }
 
-// GET /api/cart — pricing/stock/MOQ from Java CartService (single source of truth)
+function sendCartError(err: unknown, res: Response): void {
+  if (err instanceof CartError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+  const message = err instanceof Error ? err.message : 'Could not persist data. Please try again.';
+  appLog('error', 'cart_persist_failed', { detail: message });
+  res.status(500).json({ error: 'Could not persist data. Please try again.', detail: message });
+}
+
+// GET /api/cart — persisted in Postgres (same DB the Admin CRM uses).
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const data = await proxyCartToCore(req, 'GET', '');
-    res.json(data);
+    res.json(await getStorefrontCart(req.user!.userId));
   } catch (e) {
-    handleCoreProxyError(e, res);
+    sendCartError(e, res);
   }
 });
 
 // POST /api/cart/add
 router.post('/add', async (req: Request, res: Response) => {
-  const productId = String((req.body as { productId?: string })?.productId || '');
-  const quantity = Number((req.body as { quantity?: number })?.quantity || 1) || 1;
+  const body = req.body as { productId?: string; quantity?: number; variantId?: string | null };
+  const productId = String(body?.productId || '');
+  const quantity = Number(body?.quantity || 1) || 1;
   if (productId) {
     const flash = await validateFlashQuantity(productId, quantity);
     if (!flash.valid) {
@@ -47,35 +64,38 @@ router.post('/add', async (req: Request, res: Response) => {
     }
   }
   try {
-    const data = await proxyCartToCore(req, 'POST', '/add', req.body);
+    const data = await addStorefrontCartItem(req.user!.userId, {
+      productId,
+      quantity,
+      variantId: body?.variantId,
+    });
     void trackEvent('add_to_cart', { productId, quantity }, req.user?.userId);
     res.json(data);
   } catch (e) {
-    handleCoreProxyError(e, res, req);
+    sendCartError(e, res);
   }
 });
 
 // PUT /api/cart/update
 router.put('/update', async (req: Request, res: Response) => {
   const body = req.body as {
-    itemId?: number;
     productId?: string;
     quantity?: number;
     variantId?: string | null;
   };
+  if (!body.productId) {
+    res.status(400).json({ error: 'productId required for cart update' });
+    return;
+  }
   try {
-    if (body.productId != null) {
-      const data = await proxyCartToCore(req, 'PUT', '/update', {
-        productId: body.productId,
-        quantity: body.quantity ?? 0,
-        variantId: body.variantId ?? undefined,
-      });
-      res.json(data);
-      return;
-    }
-    res.status(400).json({ error: 'productId required for cart update via core API' });
+    const data = await updateStorefrontCartItem(req.user!.userId, {
+      productId: body.productId,
+      quantity: body.quantity ?? 0,
+      variantId: body.variantId,
+    });
+    res.json(data);
   } catch (e) {
-    handleCoreProxyError(e, res);
+    sendCartError(e, res);
   }
 });
 
@@ -86,12 +106,11 @@ router.delete('/remove/:productId', async (req: Request, res: Response) => {
     const variantId =
       typeof req.query.variantId === 'string' && req.query.variantId.trim()
         ? req.query.variantId.trim()
-        : undefined;
-    const qs = variantId ? `?variantId=${encodeURIComponent(variantId)}` : '';
-    const data = await proxyCartToCore(req, 'DELETE', `/remove/${productId}${qs}`);
+        : null;
+    const data = await removeStorefrontCartItem(req.user!.userId, productId, variantId);
     res.json(data);
   } catch (e) {
-    handleCoreProxyError(e, res);
+    sendCartError(e, res);
   }
 });
 

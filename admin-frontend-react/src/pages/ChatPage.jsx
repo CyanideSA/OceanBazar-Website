@@ -53,7 +53,7 @@ function channelBadge(channel) {
 }
 
 /* ─── Greeting Setup Modal ─────────────────────────────────────────────────── */
-function GreetingModal({ onSave }) {
+function GreetingModal({ onSave, onClose }) {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const save = async () => {
@@ -88,6 +88,9 @@ function GreetingModal({ onSave }) {
           className="mt-3 w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50 hover:brightness-110"
         >
           {saving ? "Saving…" : "Save & Continue"}
+        </button>
+        <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl border border-border py-2 text-sm font-semibold text-muted-foreground">
+          Skip for now
         </button>
       </div>
     </div>
@@ -287,7 +290,6 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
         socket.emit("join", "admin:chat");
         socket.emit("join:admin-chat");
         // #region agent log
-        fetch('http://127.0.0.1:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'post-fix',hypothesisId:'CHAT-A',location:'admin ChatPage.jsx:socket-connect',message:'Admin chat socket connected and join emitted',data:{hasToken:Boolean(token)},timestamp:Date.now()})}).catch(()=>{});
         // #endregion
       });
 
@@ -308,7 +310,6 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
         setMessages((p) => {
           const alreadyPresent = p.some((m) => m.id === payload.message?.id);
           // #region agent log
-          fetch('http://127.0.0.1:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'duplicate-pre-fix',hypothesisId:'DUP-A,DUP-B',location:'admin ChatPage.jsx:onMsg',message:'Admin socket message received',data:{messageId:String(payload.message?.id||''),sender:String(payload.message?.sender||''),alreadyPresent,messageCount:p.length},timestamp:Date.now()})}).catch(()=>{});
           // #endregion
           if (alreadyPresent) return p;
           return [...p, payload.message];
@@ -434,7 +435,6 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
       if (newMsg) {
         setMessages((p) => {
           // #region agent log
-          fetch('http://127.0.0.1:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'duplicate-pre-fix',hypothesisId:'DUP-A',location:'admin ChatPage.jsx:handleSend',message:'Admin HTTP send response appended',data:{messageId:String(newMsg.id||''),alreadyPresent:p.some((m)=>m.id===newMsg.id),messageCount:p.length},timestamp:Date.now()})}).catch(()=>{});
           // #endregion
           return [...p, newMsg];
         });
@@ -501,7 +501,7 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
 
       {/* Greeting setup modal — shown first time */}
       {showGreetingModal && (
-        <GreetingModal onSave={() => setShowGreetingModal(false)} />
+        <GreetingModal onSave={() => setShowGreetingModal(false)} onClose={() => setShowGreetingModal(false)} />
       )}
 
       {/* ── LEFT: Session list ────────────────────────────────────────────── */}

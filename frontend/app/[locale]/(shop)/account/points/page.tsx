@@ -89,7 +89,7 @@ export default function AccountPointsPage() {
                   {t('balance')}
                 </div>
                 <p className="mt-3 text-4xl font-extrabold tabular-nums text-primary">{(data?.balance ?? 0).toLocaleString()}</p>
-                <p className="mt-1 text-xs text-muted-foreground">OB Points</p>
+                <p className="mt-1 text-xs text-muted-foreground">Bloom Points</p>
               </div>
             </div>
 

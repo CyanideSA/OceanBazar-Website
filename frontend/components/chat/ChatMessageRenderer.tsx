@@ -27,6 +27,15 @@ interface Props {
   onAction: (action: string, payload: Record<string, unknown>) => void;
 }
 
+function renderRichText(text: string) {
+  const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <strong key={i}>{part.slice(2, -2)}</strong>
+      : <span key={i}>{part}</span>,
+  );
+}
+
 export function ChatMessageRenderer({ msg, userInitial = 'U', onQuickReply, onAction }: Props) {
   const isUser = msg.sender === 'user';
   const isBot = msg.sender === 'bot';
@@ -77,7 +86,7 @@ export function ChatMessageRenderer({ msg, userInitial = 'U', onQuickReply, onAc
             ))}
           </div>
         )}
-        <p className="whitespace-pre-wrap break-words leading-snug">{msg.message}</p>
+        <p className="whitespace-pre-wrap break-words leading-snug">{renderRichText(msg.message)}</p>
         {products && <ProductCardChat products={products} onAction={onAction} />}
         {order && <OrderTimeline order={order} />}
         {systemAction && (
@@ -96,7 +105,7 @@ export function ChatMessageRenderer({ msg, userInitial = 'U', onQuickReply, onAc
           <QuickReplyChips replies={msg.quickReplies} onSelect={onQuickReply} />
         )}
         <div className={cn('mt-1 text-[10px]', isUser ? 'text-primary-foreground/60 text-right' : 'text-muted-foreground')}>
-          {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {new Date(msg.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' })}
         </div>
       </div>
       {isUser && (

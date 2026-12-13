@@ -199,8 +199,12 @@ export const ordersApi = {
   tracking: (id: string) => api.get(`/orders/${id}/tracking`),
   cancel: (id: string) => api.post(`/orders/${id}/cancel`),
   reorder: (id: string) => api.post(`/orders/${id}/reorder`),
-  trackPublic: (orderNumber: string, phone: string) =>
-    api.post('/orders/track-public', { orderNumber, phone }),
+  trackPublic: (orderNumber: string, phone: string, email?: string) =>
+    api.post('/orders/track-public', {
+      orderNumber,
+      phone,
+      email: email || (phone.includes('@') ? phone : undefined),
+    }, { timeout: 12000 }),
   survey: (id: string) => api.get(`/orders/${id}/survey`),
   submitSurvey: (id: string, data: { rating: number; comment?: string }) =>
     api.post(`/orders/${id}/survey`, data),
@@ -222,7 +226,7 @@ export const paymentsApi = {
     api.post('/payments/upay/initiate', { orderId, purpose }),
 };
 
-// ─── OB Points ────────────────────────────────────────────────────────────────
+// ─── Bloom Points ────────────────────────────────────────────────────────────────
 export const obPointsApi = {
   balance: () => api.get('/ob-points/balance'),
   ledger: (page?: number) => api.get('/ob-points/ledger', { params: { page } }),
@@ -337,7 +341,9 @@ export const deliveryApi = {
 
 // ─── Notifications ──────────────────────────────────────────────────────────
 export const notificationsApi = {
-  list: (userId: string) => api.get('/storefront/notifications', { params: { userId } }),
+  list: () => api.get('/storefront/notifications'),
+  markRead: (id: string) => api.post(`/storefront/notifications/${id}/read`),
+  markAllRead: () => api.post('/storefront/notifications/read-all'),
 };
 
 // ─── Chat ───────────────────────────────────────────────────────────────────
