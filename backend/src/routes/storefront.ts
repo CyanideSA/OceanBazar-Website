@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import { getRedisClient } from '../cache/redisClient';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
+import { validateCoupon, applyCoupon, type CouponType } from '../utils/couponRules';
+import { calculateOrderTotals } from '../utils/pricing';
 
 const router = Router();
 
@@ -105,7 +107,7 @@ router.get('/settings', async (_req: Request, res: Response) => {
 
 /**
  * GET /api/storefront/coupons
- * Returns currently active coupons for checkout.
+ * Returns currently active, non-exhausted coupons for checkout (public).
  */
 router.get('/coupons', async (_req: Request, res: Response) => {
   try {
@@ -116,13 +118,105 @@ router.get('/coupons', async (_req: Request, res: Response) => {
         startsAt: { lte: now },
         OR: [{ expiresAt: null }, { expiresAt: { gte: now } }],
       },
-      select: { id: true, code: true, type: true, value: true, minOrder: true, expiresAt: true },
+      select: {
+        id: true,
+        code: true,
+        type: true,
+        value: true,
+        minOrder: true,
+        maxUses: true,
+        usedCount: true,
+        expiresAt: true,
+      },
       orderBy: { startsAt: 'desc' },
     });
-    const available = coupons.filter(c => true); // already filtered by active
+    const available = coupons
+      .filter((c) => !c.maxUses || c.usedCount < c.maxUses)
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        type: c.type,
+        value: Number(c.value ?? 0),
+        minOrder: Number(c.minOrder ?? 0),
+        maxUses: c.maxUses,
+        usedCount: c.usedCount,
+        expiresAt: c.expiresAt,
+      }));
     res.json({ coupons: available });
-  } catch {
+  } catch (err) {
+    console.error('[storefront/coupons GET]', err);
     res.json({ coupons: [] });
+  }
+});
+
+/**
+ * POST /api/storefront/coupons/validate
+ * Public coupon validation for both guest checkout and logged-in shoppers.
+ */
+router.post('/coupons/validate', async (req: Request, res: Response) => {
+  try {
+    const { code, subtotal: rawSubtotal } = req.body as { code?: string; subtotal?: number };
+    const normalizedCode = String(code || '').trim().toUpperCase();
+    if (!normalizedCode) {
+      res.status(400).json({ valid: false, error: 'Please enter a coupon code.' });
+      return;
+    }
+
+    const coupon = await prisma.coupon.findUnique({ where: { code: normalizedCode } });
+    if (!coupon) {
+      res.status(404).json({ valid: false, error: 'Invalid coupon code.' });
+      return;
+    }
+
+    const subtotal = Math.max(0, Number(rawSubtotal ?? 0) || 0);
+    const couponData = {
+      id: coupon.id,
+      code: coupon.code,
+      type: coupon.type as CouponType,
+      value: Number(coupon.value),
+      minOrder: Number(coupon.minOrder),
+      maxUses: coupon.maxUses,
+      usedCount: coupon.usedCount,
+      startsAt: coupon.startsAt,
+      expiresAt: coupon.expiresAt,
+      active: coupon.active,
+    };
+
+    const check = validateCoupon({ coupon: couponData, subtotal });
+    if (!check.valid) {
+      res.status(400).json({ valid: false, error: check.error || 'Coupon not applicable.' });
+      return;
+    }
+
+    const applied = applyCoupon(couponData, subtotal);
+    const totals = calculateOrderTotals(subtotal, applied.discountAmount, 0, {
+      couponFreeShipping: applied.freeShipping,
+      couponFreeService: applied.freeService,
+      couponFreeVat: applied.freeVat,
+    });
+
+    res.json({
+      valid: true,
+      coupon: {
+        id: coupon.id,
+        code: coupon.code,
+        type: coupon.type,
+        value: Number(coupon.value),
+        minOrder: Number(coupon.minOrder),
+      },
+      discountAmount: applied.discountAmount,
+      freeShipping: applied.freeShipping,
+      freeService: applied.freeService,
+      freeVat: applied.freeVat,
+      subtotal: totals.subtotal,
+      gst: totals.gst,
+      shippingFee: totals.shippingFee,
+      serviceFee: totals.serviceFee,
+      total: totals.total,
+    });
+  } catch (err: any) {
+    console.error('[storefront/coupons/validate POST]', err);
+    res.status(500).json({ valid: false, error: err?.message || 'Could not validate coupon.' });
   }
 });
 

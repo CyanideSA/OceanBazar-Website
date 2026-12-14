@@ -54,6 +54,7 @@ const AiMarketingPage = lazy(() => import("./pages/AiMarketingPage"));
 const AdvertisingPage = lazy(() => import("./pages/AdvertisingPage"));
 const QaPage = lazy(() => import("./pages/QaPage"));
 const TagsPage = lazy(() => import("./pages/TagsPage"));
+const BrandsPage = lazy(() => import("./pages/BrandsPage"));
 const FinanceVatPage = lazy(() => import("./pages/FinanceVatPage"));
 
 function canAccess(role, moduleKey) {
@@ -437,6 +438,7 @@ export default function App() {
     advertising: <AdvertisingPage />,
     qa: <QaPage />,
     tags: <TagsPage />,
+    brands: <BrandsPage />,
     financeVat: <FinanceVatPage />,
   };
 

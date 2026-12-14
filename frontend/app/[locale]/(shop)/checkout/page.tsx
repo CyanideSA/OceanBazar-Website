@@ -111,7 +111,6 @@ export default function CheckoutPage() {
   const locale = useLocale();
   const router = useShopRouter();
   const checkoutCtaVariant = useAbVariant(AB_TESTS.CHECKOUT_CTA);
-  const couponVariant = useAbVariant(AB_TESTS.COUPON_DISCOVERY);
   const { cart, appliedCoupon, appliedObPoints, setCart, clearCart, setAppliedCoupon } = useCartStore();
   const { isAuthenticated } = useAuthStore();
   const authHydrated = useAuthHydrated();
@@ -399,6 +398,7 @@ export default function CheckoutPage() {
         .place({
           shippingAddressId: selectedAddressId,
           paymentMethod,
+          couponCode: appliedCoupon?.code,
           couponId: appliedCoupon?.id,
           obPointsToRedeem: appliedObPoints?.points ?? 0,
           notes,
@@ -711,28 +711,33 @@ export default function CheckoutPage() {
           />
           <span>
             I have read and agree to the{' '}
-            <Link href={`/${locale}/policies/terms`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/terms`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('termsConditions')}
             </Link>
             {', '}
-            <Link href={`/${locale}/policies/privacy`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/privacy`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('privacyPolicy')}
             </Link>
             {', '}
-            <Link href={`/${locale}/policies/returns`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/returns`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('returnPolicy')}
             </Link>
             {', '}
-            <Link href={`/${locale}/policies/refunds`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/refunds`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('refundPolicy')}
             </Link>
             {' & '}
-            <Link href={`/${locale}/policies/shipping`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/shipping`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('shippingPolicy')}
             </Link>
             .
           </span>
         </label>
+        {!policiesAgreed && !compact && (
+          <p className="mt-1.5 pl-6 text-[11px] font-medium text-amber-700">
+            Required before placing your order.
+          </p>
+        )}
       </div>
     );
   };
@@ -1082,7 +1087,13 @@ export default function CheckoutPage() {
             />
           </div>
 
-          {couponVariant === 'A' && <CheckoutCouponSlider onPickCode={(code) => setCouponInput(code)} />}
+          <CheckoutCouponSlider
+            onPickCode={(code) => {
+              setCouponInput(code);
+              setError('');
+              couponMutation.mutate(code);
+            }}
+          />
 
           <CheckoutRecommendations />
         </div>

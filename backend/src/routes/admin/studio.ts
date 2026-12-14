@@ -102,71 +102,186 @@ router.get('/catalog-tree', async (_req: Request, res: Response) => {
 
 // ─── Brands CRUD ─────────────────────────────────────────────────────────────
 
+async function uniqueBrandSlug(nameEn: string, excludeId?: string): Promise<string> {
+  const base = generateSlug(nameEn) || `brand-${Date.now()}`;
+  let candidate = base;
+  let n = 2;
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const existing = await prisma.brand.findUnique({ where: { slug: candidate }, select: { id: true } });
+    if (!existing || existing.id === excludeId) return candidate;
+    candidate = `${base}-${n++}`;
+  }
+}
+
 router.get('/brands', async (req: Request, res: Response) => {
-  const search = String(req.query.q || '');
-  const where: any = {};
-  if (search) where.OR = [
-    { nameEn: { contains: search, mode: 'insensitive' } },
-    { nameBn: { contains: search, mode: 'insensitive' } },
-  ];
-  const brands = await prisma.brand.findMany({
-    where,
-    orderBy: [{ sortOrder: 'asc' }, { nameEn: 'asc' }],
-    include: { _count: { select: { products: true } } },
-  });
-  res.json({ brands });
+  try {
+    const search = String(req.query.q || '').trim();
+    const where: any = {};
+    if (search) {
+      where.OR = [
+        { nameEn: { contains: search, mode: 'insensitive' } },
+        { nameBn: { contains: search, mode: 'insensitive' } },
+        { slug: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+    const brands = await prisma.brand.findMany({
+      where,
+      orderBy: [{ sortOrder: 'asc' }, { nameEn: 'asc' }],
+      include: { _count: { select: { products: true } } },
+    });
+    res.json({ brands });
+  } catch (err: any) {
+    console.error('[admin/brands GET]', err);
+    res.status(500).json({ error: err?.message || 'Failed to load brands' });
+  }
 });
 
 router.get('/brands/search', async (req: Request, res: Response) => {
-  const q = String(req.query.q || '');
-  const brands = await prisma.brand.findMany({
-    where: q ? { OR: [{ nameEn: { contains: q, mode: 'insensitive' } }, { nameBn: { contains: q, mode: 'insensitive' } }] } : {},
-    orderBy: { nameEn: 'asc' },
-    take: 20,
-  });
-  res.json({ brands });
+  try {
+    const q = String(req.query.q || '').trim();
+    const brands = await prisma.brand.findMany({
+      where: q ? { OR: [{ nameEn: { contains: q, mode: 'insensitive' } }, { nameBn: { contains: q, mode: 'insensitive' } }] } : {},
+      orderBy: { nameEn: 'asc' },
+      take: 20,
+    });
+    res.json({ brands });
+  } catch (err: any) {
+    console.error('[admin/brands/search GET]', err);
+    res.status(500).json({ error: err?.message || 'Failed to search brands' });
+  }
 });
 
 router.get('/brands/:id', async (req: Request, res: Response) => {
-  const brand = await prisma.brand.findUnique({ where: { id: routeParam(req.params.id) } });
-  if (!brand) { res.status(404).json({ error: 'Brand not found' }); return; }
-  res.json({ brand });
+  try {
+    const brand = await prisma.brand.findUnique({
+      where: { id: routeParam(req.params.id) },
+      include: { _count: { select: { products: true } } },
+    });
+    if (!brand) { res.status(404).json({ error: 'Brand not found' }); return; }
+    res.json({ brand });
+  } catch (err: any) {
+    console.error('[admin/brands/:id GET]', err);
+    res.status(500).json({ error: err?.message || 'Failed to load brand' });
+  }
 });
 
 router.post('/brands', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { nameEn, nameBn, logoUrl, sortOrder, active } = req.body;
-  const brand = await prisma.brand.create({
-    data: {
-      id: generateEntityId(),
-      nameEn,
-      nameBn: nameBn || nameEn,
-      slug: generateSlug(nameEn),
-      logoUrl: logoUrl || null,
-      sortOrder: sortOrder ?? 0,
-      active: active !== false,
-    },
-  });
-  res.status(201).json({ brand });
+  try {
+    const { nameEn, nameBn, logoUrl, sortOrder, active } = req.body as {
+      nameEn?: string;
+      nameBn?: string;
+      logoUrl?: string | null;
+      sortOrder?: number;
+      active?: boolean;
+    };
+    const trimmedEn = String(nameEn || '').trim();
+    if (!trimmedEn) {
+      res.status(400).json({ error: 'Brand name (English) is required' });
+      return;
+    }
+    const slug = await uniqueBrandSlug(trimmedEn);
+    const brand = await prisma.brand.create({
+      data: {
+        id: generateEntityId(),
+        nameEn: trimmedEn,
+        nameBn: String(nameBn || '').trim() || trimmedEn,
+        slug,
+        logoUrl: logoUrl || null,
+        sortOrder: Number.isFinite(Number(sortOrder)) ? Number(sortOrder) : 0,
+        active: active !== false,
+      },
+      include: { _count: { select: { products: true } } },
+    });
+    void invalidateCache('bff:brands');
+    void invalidateStorefrontCatalogCache();
+    res.status(201).json({ brand });
+  } catch (err: any) {
+    console.error('[admin/brands POST]', err);
+    res.status(500).json({ error: err?.message || 'Failed to create brand' });
+  }
 });
 
 router.put('/brands/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { nameEn, nameBn, logoUrl, sortOrder, active } = req.body;
-  const brand = await prisma.brand.update({
-    where: { id: routeParam(req.params.id) },
-    data: {
-      ...(nameEn !== undefined && { nameEn }),
-      ...(nameBn !== undefined && { nameBn }),
-      ...(logoUrl !== undefined && { logoUrl }),
-      ...(sortOrder !== undefined && { sortOrder }),
-      ...(active !== undefined && { active }),
-    },
-  });
-  res.json({ brand });
+  try {
+    const id = routeParam(req.params.id);
+    const existing = await prisma.brand.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ error: 'Brand not found' });
+      return;
+    }
+    const { nameEn, nameBn, logoUrl, sortOrder, active } = req.body as {
+      nameEn?: string;
+      nameBn?: string;
+      logoUrl?: string | null;
+      sortOrder?: number;
+      active?: boolean;
+    };
+    const nextNameEn = nameEn !== undefined ? String(nameEn).trim() : existing.nameEn;
+    if (!nextNameEn) {
+      res.status(400).json({ error: 'Brand name (English) cannot be empty' });
+      return;
+    }
+    const nameChanged = nextNameEn !== existing.nameEn;
+    const nextSlug = nameChanged ? await uniqueBrandSlug(nextNameEn, id) : existing.slug;
+    const nextNameBn =
+      nameBn !== undefined
+        ? (String(nameBn).trim() || nextNameEn)
+        : (nameChanged && existing.nameBn === existing.nameEn ? nextNameEn : existing.nameBn);
+
+    const brand = await prisma.$transaction(async (tx) => {
+      const updated = await tx.brand.update({
+        where: { id },
+        data: {
+          nameEn: nextNameEn,
+          nameBn: nextNameBn,
+          slug: nextSlug,
+          ...(logoUrl !== undefined && { logoUrl: logoUrl || null }),
+          ...(sortOrder !== undefined && { sortOrder: Number(sortOrder) || 0 }),
+          ...(active !== undefined && { active: Boolean(active) }),
+        },
+        include: { _count: { select: { products: true } } },
+      });
+
+      if (nameChanged || logoUrl !== undefined) {
+        // Sync denormalized products.brand / brandLogoUrl for all products linked to this brand
+        await tx.product.updateMany({
+          where: {
+            OR: [
+              { brandId: id },
+              { brand: { equals: existing.nameEn, mode: 'insensitive' } },
+            ],
+          },
+          data: {
+            brandId: id,
+            brand: nextNameEn,
+            ...(logoUrl !== undefined && { brandLogoUrl: logoUrl || null }),
+          },
+        });
+      }
+
+      return updated;
+    });
+
+    void invalidateCache('bff:brands');
+    void invalidateStorefrontCatalogCache();
+    res.json({ brand });
+  } catch (err: any) {
+    console.error('[admin/brands PUT]', err);
+    res.status(500).json({ error: err?.message || 'Failed to update brand' });
+  }
 });
 
 router.delete('/brands/:id', requireRole('super_admin'), async (req: Request, res: Response) => {
-  await prisma.brand.update({ where: { id: routeParam(req.params.id) }, data: { active: false } });
-  res.json({ message: 'Brand deactivated' });
+  try {
+    await prisma.brand.update({ where: { id: routeParam(req.params.id) }, data: { active: false } });
+    void invalidateCache('bff:brands');
+    void invalidateStorefrontCatalogCache();
+    res.json({ message: 'Brand deactivated' });
+  } catch (err: any) {
+    console.error('[admin/brands DELETE]', err);
+    res.status(500).json({ error: err?.message || 'Failed to deactivate brand' });
+  }
 });
 
 // ─── Product detail (full) ───────────────────────────────────────────────────
@@ -475,62 +590,7 @@ router.delete('/categories/:id', requireRole('super_admin'), async (req: Request
   res.json({ ok: true });
 });
 
-// ─── Coupons ─────────────────────────────────────────────────────────────────
-
-router.get('/coupons', async (_req: Request, res: Response) => {
-  const coupons = await prisma.coupon.findMany({ orderBy: { id: 'desc' } });
-  res.json({ coupons });
-});
-
-router.post('/coupons', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { code, type, value, minOrder, maxUses, startsAt, expiresAt, active } = req.body as {
-    code: string;
-    type: 'percent' | 'fixed' | 'free_shipping';
-    value: number;
-    minOrder?: number;
-    maxUses?: number | null;
-    startsAt: string;
-    expiresAt?: string | null;
-    active?: boolean;
-  };
-  if (!code || !type || value == null) {
-    res.status(400).json({ error: 'code, type, value required' });
-    return;
-  }
-  const coupon = await prisma.coupon.create({
-    data: {
-      code: code.trim().toUpperCase(),
-      type,
-      value,
-      minOrder: minOrder ?? 0,
-      maxUses: maxUses ?? null,
-      startsAt: new Date(startsAt),
-      expiresAt: expiresAt ? new Date(expiresAt) : null,
-      active: active ?? true,
-    },
-  });
-  res.status(201).json({ coupon });
-});
-
-router.put('/coupons/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const data = req.body as Record<string, unknown>;
-  const coupon = await prisma.coupon.update({
-    where: { id: parseInt(routeParam(req.params.id), 10) },
-    data: {
-      ...(data.code !== undefined && { code: String(data.code).trim().toUpperCase() }),
-      ...(data.type !== undefined && { type: data.type as 'percent' | 'fixed' | 'free_shipping' }),
-      ...(data.value !== undefined && { value: Number(data.value) }),
-      ...(data.minOrder !== undefined && { minOrder: Number(data.minOrder) }),
-      ...(data.maxUses !== undefined && { maxUses: data.maxUses === null ? null : Number(data.maxUses) }),
-      ...(data.startsAt !== undefined && { startsAt: new Date(String(data.startsAt)) }),
-      ...(data.expiresAt !== undefined && {
-        expiresAt: data.expiresAt ? new Date(String(data.expiresAt)) : null,
-      }),
-      ...(data.active !== undefined && { active: Boolean(data.active) }),
-    },
-  });
-  res.json({ coupon });
-});
+// (Coupons CRUD is mounted on /api/admin/coupons via routes/admin/coupons.ts)
 
 // ─── Shipments (list + status) ───────────────────────────────────────────────
 
@@ -1086,21 +1146,48 @@ router.post('/products/bulk-upload', requireRole('super_admin', 'admin'), memUpl
 // ─── Catalog Search ──────────────────────────────────────────────────────────
 
 router.get('/search', async (req: Request, res: Response) => {
-  const q = String(req.query.q || '');
-  if (!q) { res.json({ products: [], categories: [] }); return; }
-  const [products, categories] = await Promise.all([
-    prismaAny.product.findMany({
-      where: { OR: [{ titleEn: { contains: q, mode: 'insensitive' } }, { sku: { contains: q, mode: 'insensitive' } }] },
-      select: { id: true, titleEn: true, sku: true, status: true },
-      take: 20,
-    }),
-    prisma.category.findMany({
-      where: { nameEn: { contains: q, mode: 'insensitive' } },
-      select: { id: true, nameEn: true, nameBn: true },
-      take: 10,
-    }),
-  ]);
-  res.json({ products, categories });
+  try {
+    const q = String(req.query.q || '').trim();
+    if (!q) { res.json({ products: [], categories: [] }); return; }
+    const [products, categories] = await Promise.all([
+      prismaAny.product.findMany({
+        where: {
+          status: { not: 'deleted' },
+          OR: [
+            { titleEn: { contains: q, mode: 'insensitive' } },
+            { titleBn: { contains: q, mode: 'insensitive' } },
+            { sku: { contains: q, mode: 'insensitive' } },
+            { brand: { contains: q, mode: 'insensitive' } },
+            { brandRelation: { nameEn: { contains: q, mode: 'insensitive' } } },
+            {
+              productTags: {
+                some: {
+                  tags: {
+                    OR: [
+                      { name_en: { contains: q, mode: 'insensitive' } },
+                      { name_bn: { contains: q, mode: 'insensitive' } },
+                      { slug: { contains: q, mode: 'insensitive' } },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+        select: { id: true, titleEn: true, sku: true, status: true },
+        take: 20,
+      }),
+      prisma.category.findMany({
+        where: { OR: [{ nameEn: { contains: q, mode: 'insensitive' } }, { nameBn: { contains: q, mode: 'insensitive' } }] },
+        select: { id: true, nameEn: true, nameBn: true },
+        take: 10,
+      }),
+    ]);
+    res.json({ products, categories });
+  } catch (err: any) {
+    console.error('[admin/search]', err);
+    res.status(500).json({ error: err?.message || 'Search failed' });
+  }
 });
 
 // ─── Homepage Categories ─────────────────────────────────────────────────────
@@ -1322,7 +1409,42 @@ router.delete('/tag-groups/:id', requireRole('super_admin'), async (req: Request
 
 router.post('/tags', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
   try {
-    const tag = await prisma.tags.create({ data: tagWriteData(req.body as Record<string, unknown>, { partial: false }) as never });
+    const body = req.body as Record<string, unknown>;
+    const rawNameEn = String(body.nameEn ?? body.name_en ?? '').trim();
+    const rawNameBn = String(body.nameBn ?? body.name_bn ?? rawNameEn).trim();
+    if (!rawNameEn) {
+      res.status(400).json({ error: 'Tag name is required' });
+      return;
+    }
+    const existingByName = await prisma.tags.findFirst({
+      where: {
+        OR: [
+          { name_en: { equals: rawNameEn, mode: 'insensitive' } },
+          { name_bn: { equals: rawNameEn, mode: 'insensitive' } },
+        ],
+      },
+      include: { _count: { select: { productTags: true } } },
+    });
+    if (existingByName) {
+      res.json({ tag: presentTag(existingByName), existing: true });
+      return;
+    }
+    const requestedSlug = String(body.slug ?? '').trim();
+    const asciiBase = (requestedSlug || rawNameEn)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80);
+    let slug = asciiBase || `tag-${Date.now()}`;
+    let suffix = 2;
+    while (await prisma.tags.findUnique({ where: { slug }, select: { id: true } })) {
+      slug = `${asciiBase || 'tag'}-${suffix++}`;
+    }
+    const data = tagWriteData({ ...body, nameEn: rawNameEn, nameBn: rawNameBn, slug }, { partial: false });
+    const tag = await prisma.tags.create({
+      data: data as never,
+      include: { _count: { select: { productTags: true } } },
+    });
     res.status(201).json({ tag: presentTag(tag) });
   } catch (e: any) {
     res.status(500).json({ error: e.message });

@@ -4,6 +4,9 @@ export type PathaoAddressValue = {
   label: string;
   line1: string;
   line2: string;
+  city?: string;
+  district?: string;
+  area?: string;
   postalCode: string;
   isDefault: boolean;
   pathaoCityId: number | null;
@@ -27,9 +30,7 @@ type Props = {
 };
 
 /**
- * Address fields used by guest checkout.
- * City, zone, and area are collected as names. Courier zone IDs stay empty
- * until a Pathao city list is wired to the public API.
+ * Shipping address fields used by guest checkout (and optional Pathao geo IDs).
  */
 export default function PathaoVerifiedAddressForm({
   value,
@@ -56,34 +57,69 @@ export default function PathaoVerifiedAddressForm({
         </label>
       )}
       <label className="sm:col-span-2 text-sm">
-        <span className="mb-1 block text-muted-foreground">{labels.addrLine1 || 'Address'}</span>
-        <input className={field} value={value.line1} onChange={(e) => patch({ line1: e.target.value })} autoComplete="address-line1" />
-      </label>
-      <label className="sm:col-span-2 text-sm">
-        <span className="mb-1 block text-muted-foreground">{labels.addrLine2 || 'Area details'}</span>
-        <input className={field} value={value.line2} onChange={(e) => patch({ line2: e.target.value })} autoComplete="address-line2" />
-      </label>
-      <label className="text-sm">
-        <span className="mb-1 block text-muted-foreground">{labels.city || 'City'}</span>
+        <span className="mb-1 block text-muted-foreground">{labels.addrLine1 || 'Street address'} *</span>
         <input
           className={field}
+          required
+          value={value.line1}
+          onChange={(e) => patch({ line1: e.target.value })}
+          autoComplete="address-line1"
+        />
+      </label>
+      <label className="sm:col-span-2 text-sm">
+        <span className="mb-1 block text-muted-foreground">{labels.addrLine2 || 'Apartment / landmark (optional)'}</span>
+        <input
+          className={field}
+          value={value.line2}
+          onChange={(e) => patch({ line2: e.target.value })}
+          autoComplete="address-line2"
+        />
+      </label>
+      <label className="text-sm">
+        <span className="mb-1 block text-muted-foreground">{labels.city || 'City'} *</span>
+        <input
+          className={field}
+          required
+          value={value.city ?? ''}
+          placeholder="e.g. Dhaka"
           onChange={(e) => {
             const cityName = e.target.value;
-            patch({}, { cityName, zoneName: '', areaName: '' });
+            patch({ city: cityName }, { cityName });
           }}
         />
       </label>
       <label className="text-sm">
-        <span className="mb-1 block text-muted-foreground">{labels.zone || 'Zone'}</span>
-        <input className={field} onChange={(e) => patch({}, { zoneName: e.target.value })} />
+        <span className="mb-1 block text-muted-foreground">{labels.zone || 'District / Zone'} *</span>
+        <input
+          className={field}
+          required
+          value={value.district ?? ''}
+          placeholder="e.g. Dhanmondi"
+          onChange={(e) => {
+            const zoneName = e.target.value;
+            patch({ district: zoneName }, { zoneName });
+          }}
+        />
       </label>
       <label className="text-sm">
-        <span className="mb-1 block text-muted-foreground">{labels.area || 'Area'}</span>
-        <input className={field} onChange={(e) => patch({}, { areaName: e.target.value })} />
+        <span className="mb-1 block text-muted-foreground">{labels.area || 'Area (optional)'}</span>
+        <input
+          className={field}
+          value={value.area ?? ''}
+          onChange={(e) => {
+            const areaName = e.target.value;
+            patch({ area: areaName }, { areaName });
+          }}
+        />
       </label>
       <label className="text-sm">
         <span className="mb-1 block text-muted-foreground">{labels.addrPostal || 'Postal code'}</span>
-        <input className={field} value={value.postalCode} onChange={(e) => patch({ postalCode: e.target.value })} autoComplete="postal-code" />
+        <input
+          className={field}
+          value={value.postalCode}
+          onChange={(e) => patch({ postalCode: e.target.value })}
+          autoComplete="postal-code"
+        />
       </label>
       {hideDefaultToggle ? null : (
         <label className="flex items-center gap-2 text-sm sm:col-span-2">

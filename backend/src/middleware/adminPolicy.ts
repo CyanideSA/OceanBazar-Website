@@ -26,7 +26,7 @@ const ROLE_BASELINE: Record<string, Partial<Record<PolicyModule, PolicyAction[]>
     customers: ['read', 'write', 'delete'],
     team: ['read', 'write', 'delete', 'approve'],
     settings: ['read', 'write', 'approve'],
-    governance: ['read', 'write', 'approve'],
+    governance: ['read', 'write', 'approve', 'delete'],
     chat: ['read', 'write'],
     analytics: ['read'],
   },
@@ -84,8 +84,14 @@ export function requireAdminPolicy() {
       res.status(401).json({ error: 'Admin authentication required' });
       return;
     }
+    const reqPath = req.path || req.originalUrl || '';
+    // Any authenticated admin may update or remove their own profile avatar.
+    if (reqPath.includes('/governance/profile-image')) {
+      next();
+      return;
+    }
     const role = normalizeAdminRole(req.admin.role);
-    const module = getModuleFromPath(req.path || req.originalUrl || '');
+    const module = getModuleFromPath(reqPath);
     const action = getActionFromMethod(req.method);
 
     const baselineAllowed = (ROLE_BASELINE[role] ?? {})[module]?.includes(action) ?? false;

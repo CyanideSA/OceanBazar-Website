@@ -53,9 +53,69 @@ router.get('/', async (req: Request, res: Response) => {
     res.setHeader('X-Cache', 'MISS');
     res.json(data);
   } catch (err: any) {
-    console.error('[search] Proxy to Spring Boot failed:', err.message);
-    if (err.response) return res.status(err.response.status).json(err.response.data);
-    res.status(502).json({ error: 'Search service unavailable' });
+    // Fallback to Prisma search (including product tags) when Java core is unavailable
+    try {
+      const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '24'), 10) || 24));
+      const lang = String(req.query.lang || 'en');
+      const where: Record<string, unknown> = { status: { in: ['active', 'published'] } };
+      if (q) {
+        where.OR = [
+          { titleEn: { contains: q, mode: 'insensitive' } },
+          { titleBn: { contains: q, mode: 'insensitive' } },
+          { descriptionEn: { contains: q, mode: 'insensitive' } },
+          { descriptionBn: { contains: q, mode: 'insensitive' } },
+          { sku: { contains: q, mode: 'insensitive' } },
+          { brand: { contains: q, mode: 'insensitive' } },
+          { brandRelation: { nameEn: { contains: q, mode: 'insensitive' } } },
+          { brandRelation: { nameBn: { contains: q, mode: 'insensitive' } } },
+          {
+            productTags: {
+              some: {
+                tags: {
+                  OR: [
+                    { name_en: { contains: q, mode: 'insensitive' } },
+                    { name_bn: { contains: q, mode: 'insensitive' } },
+                    { slug: { contains: q, mode: 'insensitive' } },
+                  ],
+                },
+              },
+            },
+          },
+        ];
+      }
+      const [rows, total] = await Promise.all([
+        prisma.product.findMany({
+          where,
+          include: {
+            pricing: { where: { customerType: 'retail' }, take: 1 },
+            productAssets: { orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }], take: 4 },
+            brandRelation: true,
+          },
+          skip: (page - 1) * limit,
+          take: limit,
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.product.count({ where }),
+      ]);
+      const products = rows.map((p) => ({
+        id: p.id,
+        title: (lang === 'bn' ? p.titleBn : p.titleEn) ?? p.titleEn,
+        titleEn: p.titleEn,
+        titleBn: p.titleBn,
+        sku: p.sku,
+        brand: p.brandRelation?.nameEn || p.brand,
+        price: p.pricing[0] ? Number(p.pricing[0].price) : 0,
+        compareAt: p.pricing[0]?.compareAt ? Number(p.pricing[0].compareAt) : null,
+        image: p.productAssets[0]?.url ?? null,
+        stock: p.stock,
+      }));
+      return res.json({ products, total, page, limit });
+    } catch (fallbackErr: any) {
+      console.error('[search] Fallback failed:', fallbackErr?.message || err?.message);
+      if (err?.response) return res.status(err.response.status).json(err.response.data);
+      res.status(502).json({ error: 'Search service unavailable' });
+    }
   }
 });
 
@@ -115,6 +175,7 @@ router.get('/suggest', async (req: Request, res: Response) => {
           OR COALESCE(c.name_bn, '') ILIKE ${`%${q}%`}
           OR COALESCE(tg.name_en, '') ILIKE ${`%${q}%`}
           OR COALESCE(tg.name_bn, '') ILIKE ${`%${q}%`}
+          OR COALESCE(tg.slug, '') ILIKE ${`%${q}%`}
           OR similarity(COALESCE(p.title_en, ''), ${q}) > 0.25
           OR similarity(COALESCE(p.title_bn, ''), ${q}) > 0.2
         )
@@ -159,6 +220,7 @@ router.get('/suggest', async (req: Request, res: Response) => {
             { productTags: { some: { tags: { OR: [
               { name_en: { contains: q, mode: 'insensitive' } },
               { name_bn: { contains: q, mode: 'insensitive' } },
+              { slug: { contains: q, mode: 'insensitive' } },
             ] } } } },
           ],
         },

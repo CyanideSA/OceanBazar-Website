@@ -48,7 +48,7 @@ const INITIAL_FORM = {
   specifications: [{ key: "", value: "" }],
   isFeatured: false, isBestRated: false, isBestSeller: false, isTopTrending: false,
   selectedTrustBadgeIds: [],
-  complianceConfirmed: false,
+  complianceConfirmed: true,
   optionGroups: [],
   optionVariants: [],
 };
@@ -897,7 +897,61 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
   const [showCategoryPicker, setShowCategoryPicker] = useState(false);
   const [allTags, setAllTags] = useState([]);
   const [tagSearch, setTagSearch] = useState("");
+  const [newTagInput, setNewTagInput] = useState("");
+  const [addingTag, setAddingTag] = useState(false);
   const [obTopTrendingTagId, setObTopTrendingTagId] = useState(null);
+
+  const handleAddInlineTags = async () => {
+    const parts = newTagInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!parts.length || addingTag) return;
+    setAddingTag(true);
+    try {
+      const addedTags = [];
+      for (const name of parts) {
+        const existingLocal = allTags.find(
+          (t) =>
+            (t.nameEn || "").toLowerCase() === name.toLowerCase() ||
+            (t.nameBn || "").toLowerCase() === name.toLowerCase()
+        );
+        if (existingLocal) {
+          addedTags.push(existingLocal);
+          continue;
+        }
+        const res = await adminApi.createTag({ nameEn: name, nameBn: name });
+        const created = res?.tag || res;
+        if (created?.id) {
+          addedTags.push(created);
+        }
+      }
+      if (addedTags.length) {
+        setAllTags((prev) => {
+          const map = new Map(prev.map((t) => [t.id, t]));
+          for (const t of addedTags) map.set(t.id, t);
+          return Array.from(map.values());
+        });
+        setForm((f) => {
+          const existingIds = new Set(f.selectedTagIds.map((s) => s.id || s));
+          const merged = [...f.selectedTagIds];
+          for (const t of addedTags) {
+            if (!existingIds.has(t.id)) {
+              merged.push(t);
+              existingIds.add(t.id);
+            }
+          }
+          return { ...f, selectedTagIds: merged };
+        });
+        setNewTagInput("");
+        toast.success(addedTags.length === 1 ? `Tag "${addedTags[0].nameEn}" added` : `${addedTags.length} tags added`);
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "Failed to add tag");
+    } finally {
+      setAddingTag(false);
+    }
+  };
 
   const set = useCallback((field, value) => {
     setForm((f) => ({ ...f, [field]: value }));
@@ -1191,17 +1245,78 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
           </div>
 
           {/* Tags */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Product Tags</label>
+          <div className="space-y-2.5">
+            <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Product Tags (multi-select &amp; searchable)</label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                value={newTagInput}
+                onChange={(e) => setNewTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddInlineTags();
+                  }
+                }}
+                placeholder="Type new tag(s), separated by commas (e.g. Churi, Bridal, কাঁচের চুড়ি)…"
+                className="crm-input flex-1"
+              />
+              <button
+                type="button"
+                disabled={addingTag || !newTagInput.trim()}
+                onClick={handleAddInlineTags}
+                className="crm-btn crm-btn-primary shrink-0 disabled:opacity-50"
+              >
+                <FiPlus size={14} /> {addingTag ? "Adding…" : "Add Tag(s)"}
+              </button>
+            </div>
+            {form.selectedTagIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-crm-primary/25 bg-crm-primary-dim/30 p-2">
+                <span className="text-[11px] font-semibold text-crm-primary mr-1">Selected ({form.selectedTagIds.length}):</span>
+                {form.selectedTagIds.map((sel) => {
+                  const id = sel.id || sel;
+                  const tagObj = typeof sel === "object" ? sel : allTags.find((t) => t.id === id);
+                  const label = tagObj?.nameEn || tagObj?.nameBn || `#${id}`;
+                  return (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1 rounded-full bg-crm-primary px-2.5 py-0.5 text-xs font-medium text-white"
+                    >
+                      {label}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${label}`}
+                        onClick={() =>
+                          set(
+                            "selectedTagIds",
+                            form.selectedTagIds.filter((s) => (s.id || s) !== id)
+                          )
+                        }
+                        className="ml-0.5 rounded-full hover:bg-white/20 p-0.5"
+                      >
+                        <FiX size={11} />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
             <input
               value={tagSearch}
               onChange={(e) => setTagSearch(e.target.value)}
-              placeholder="Search tags…"
-              className="crm-input mb-2"
+              placeholder="Filter existing tags (English, বাংলা, or slug)…"
+              className="crm-input"
             />
-            <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto py-1">
+            <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto py-1">
               {allTags
-                .filter((t) => (t.nameEn || "").toLowerCase().includes(tagSearch.toLowerCase()))
+                .filter((t) => {
+                  const q = tagSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (t.nameEn || "").toLowerCase().includes(q) ||
+                    (t.nameBn || "").toLowerCase().includes(q) ||
+                    (t.slug || "").toLowerCase().includes(q)
+                  );
+                })
                 .map((tag) => {
                   const selected = form.selectedTagIds.some((s) => (s.id || s) === tag.id);
                   return (
@@ -1220,17 +1335,14 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
                           : "bg-crm-bg-alt border-crm-border-strong text-crm-text hover:border-crm-primary hover:text-crm-primary"
                       }`}
                     >
-                      {tag.nameEn}
+                      {tag.nameEn}{tag.nameBn && tag.nameBn !== tag.nameEn ? ` · ${tag.nameBn}` : ""}
                     </button>
                   );
                 })}
               {allTags.length === 0 && (
-                <p className="text-xs text-crm-text-muted">No tags available. Create tags in the Tags section first.</p>
+                <p className="text-xs text-crm-text-muted">No tags yet. Type one above and click Add Tag(s).</p>
               )}
             </div>
-            {form.selectedTagIds.length > 0 && (
-              <p className="text-xs text-crm-primary">{form.selectedTagIds.length} tag(s) selected</p>
-            )}
           </div>
         </div>
       );

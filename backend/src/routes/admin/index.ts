@@ -1311,8 +1311,25 @@ router.get('/products', requireAdmin, async (req: Request, res: Response) => {
   if (search) {
     where.OR = [
       { titleEn: { contains: search, mode: 'insensitive' } },
+      { titleBn: { contains: search, mode: 'insensitive' } },
       { sku: { contains: search, mode: 'insensitive' } },
       { id: { contains: search, mode: 'insensitive' } },
+      { brand: { contains: search, mode: 'insensitive' } },
+      { brandRelation: { nameEn: { contains: search, mode: 'insensitive' } } },
+      { brandRelation: { nameBn: { contains: search, mode: 'insensitive' } } },
+      {
+        productTags: {
+          some: {
+            tags: {
+              OR: [
+                { name_en: { contains: search, mode: 'insensitive' } },
+                { name_bn: { contains: search, mode: 'insensitive' } },
+                { slug: { contains: search, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
+      },
     ];
   }
 

@@ -491,9 +491,13 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
           }}
         >
           {slides.map((s, i) => {
+            const hasMobileArt = Boolean(s.mobileImageUrl || s.mobileVideoUrl);
+            const activeRatioStr = isNarrow
+              ? s.mobileAspectRatio || (hasMobileArt ? DEFAULT_MOBILE_ASPECT : s.aspectRatio || DEFAULT_ASPECT)
+              : s.aspectRatio || DEFAULT_ASPECT;
             const aspect = parseAspectRatio(
-              isNarrow ? s.mobileAspectRatio || s.aspectRatio || DEFAULT_MOBILE_ASPECT : s.aspectRatio || DEFAULT_ASPECT,
-              isNarrow ? DEFAULT_MOBILE_ASPECT : DEFAULT_ASPECT,
+              activeRatioStr,
+              isNarrow && hasMobileArt ? DEFAULT_MOBILE_ASPECT : DEFAULT_ASPECT,
             );
             const fit = (s.fit === 'contain' ? 'contain' : 'cover') as 'cover' | 'contain';
             const fx = Number.isFinite(Number(s.focalX)) ? Number(s.focalX) : 50;
@@ -606,27 +610,27 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
             <button
               type="button"
               onClick={prev}
-              className="absolute left-3 top-1/2 z-20 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white sm:left-5 sm:h-12 sm:w-12"
+              className="absolute left-2 top-1/2 z-20 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white sm:left-5 sm:h-12 sm:w-12"
               aria-label="Previous slide"
               style={{ position: 'absolute', zIndex: 20 }}
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
             </button>
             <button
               type="button"
               onClick={next}
-              className="absolute right-3 top-1/2 z-20 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white sm:right-5 sm:h-12 sm:w-12"
+              className="absolute right-2 top-1/2 z-20 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white sm:right-5 sm:h-12 sm:w-12"
               aria-label="Next slide"
               style={{ position: 'absolute', zIndex: 20 }}
             >
-              <ChevronRight className="h-5 w-5" />
+              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
             </button>
             <div
-              className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 gap-2 sm:bottom-6"
+              className="absolute bottom-2 left-1/2 z-20 flex -translate-x-1/2 gap-2 sm:bottom-6"
               style={{
                 position: 'absolute',
                 zIndex: 20,
-                bottom: 16,
+                bottom: isNarrow ? 8 : 16,
                 left: '50%',
                 transform: 'translateX(-50%)',
                 display: 'flex',

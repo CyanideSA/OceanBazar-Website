@@ -363,6 +363,19 @@ router.get('/', productCache, async (req: Request, res: Response) => {
           { brandRelation: { nameEn: { contains: search, mode: 'insensitive' as const } } },
           { brandRelation: { nameBn: { contains: search, mode: 'insensitive' as const } } },
           { brandRelation: { slug: { contains: search, mode: 'insensitive' as const } } },
+          {
+            productTags: {
+              some: {
+                tags: {
+                  OR: [
+                    { name_en: { contains: search, mode: 'insensitive' as const } },
+                    { name_bn: { contains: search, mode: 'insensitive' as const } },
+                    { slug: { contains: search, mode: 'insensitive' as const } },
+                  ],
+                },
+              },
+            },
+          },
         ],
       }
     : {};

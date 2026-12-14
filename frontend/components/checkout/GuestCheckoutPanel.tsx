@@ -7,8 +7,9 @@ import { useMutation } from '@tanstack/react-query';
 import { Loader2, Package } from 'lucide-react';
 import PathaoVerifiedAddressForm, { type PathaoAddressValue } from '@/components/address/PathaoVerifiedAddressForm';
 import PaymentMethodSelector from '@/components/checkout/PaymentMethodSelector';
+import CheckoutCouponSlider from '@/components/checkout/CheckoutCouponSlider';
 import SslCommerzPopup from '@/components/checkout/SslCommerzPopup';
-import { deliveryApi, ordersApi } from '@/lib/api';
+import { deliveryApi, ordersApi, storefrontApi } from '@/lib/api';
 import { normalizeSslGatewayUrl } from '@/lib/sslGatewayUrl';
 import { previewOrderTotals, checkoutMeta, formatVatPercent } from '@/lib/checkoutTotals';
 import { COD_LIMIT, isCodAllowed } from '@/lib/pricing';
@@ -24,6 +25,9 @@ const emptyAddress: PathaoAddressValue = {
   label: 'Guest',
   line1: '',
   line2: '',
+  city: '',
+  district: '',
+  area: '',
   postalCode: '',
   isDefault: false,
   pathaoCityId: null,
@@ -44,14 +48,18 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const locale = useLocale();
   const router = useShopRouter();
   const clearCart = useCartStore((s) => s.clearCart);
+  const appliedCoupon = useCartStore((s) => s.appliedCoupon);
+  const setAppliedCoupon = useCartStore((s) => s.setAppliedCoupon);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState<PathaoAddressValue>(emptyAddress);
   const [pathaoNames, setPathaoNames] = useState({ city: '', zone: '', area: '' });
-  const [paymentMethod, setPaymentMethod] = useState('sslcommerz');
+  const [paymentMethod, setPaymentMethod] = useState('cod');
   const [policiesAgreed, setPoliciesAgreed] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [courierShippingFee, setCourierShippingFee] = useState<number | null>(null);
@@ -60,8 +68,25 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const [sslOrderId, setSslOrderId] = useState<string | null>(null);
   const [sslGuestToken, setSslGuestToken] = useState<string | null>(null);
 
+  const couponMutation = useMutation({
+    mutationFn: (code: string) =>
+      storefrontApi
+        .validateCoupon(code, cart.subtotal)
+        .then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number } }),
+    onSuccess: (data) => {
+      setAppliedCoupon(data.coupon);
+      setCouponInput('');
+      setCouponError('');
+      setError('');
+    },
+    onError: (e: unknown) => {
+      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setCouponError(msg || 'Invalid coupon code.');
+    },
+  });
+
   const totalsPreview = useMemo(() => {
-    const base = previewOrderTotals(cart.subtotal, null, 0, {
+    const base = previewOrderTotals(cart.subtotal, appliedCoupon, 0, {
       retailQuantityOrder: cart.retailQuantityOrder,
     });
     if (courierShippingFee == null || base.shippingFee === 0) return base;
@@ -71,7 +96,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
       shippingFee: courierShippingFee,
       total: Math.max(0, base.total + delta),
     };
-  }, [cart.subtotal, cart.retailQuantityOrder, courierShippingFee]);
+  }, [cart.subtotal, cart.retailQuantityOrder, appliedCoupon, courierShippingFee]);
 
   const orderTotal = totalsPreview.total;
   const codOk = isCodAllowed(orderTotal);
@@ -127,17 +152,16 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
     };
   }, [address.pathaoCityId, address.pathaoZoneId, cart.itemCount, cart.items.length]);
 
-  useEffect(() => {
-    if (!codOk && paymentMethod === 'cod') setPaymentMethod('sslcommerz');
-  }, [codOk, paymentMethod]);
-
   const placeMutation = useMutation({
     mutationFn: async () => {
       if (!name.trim() || !email.trim() || !phone.trim()) {
         throw new Error('Please enter your name, email, and phone.');
       }
-      if (!address.line1.trim() || !address.pathaoCityId || !address.pathaoZoneId) {
-        throw new Error('Please complete a verified Blooming Buy shipping address.');
+      const resolvedCity = (address.city || pathaoNames.city || '').trim();
+      const resolvedDistrict = (address.district || pathaoNames.zone || '').trim();
+      const resolvedArea = (address.area || pathaoNames.area || '').trim();
+      if (!address.line1.trim() || !resolvedCity || !resolvedDistrict) {
+        throw new Error('Please enter your street address, city, and district.');
       }
       if (!policiesAgreed) {
         throw new Error(tExtra('agreePoliciesRequired'));
@@ -151,21 +175,23 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
         email: email.trim(),
         phone: phone.trim(),
         paymentMethod,
+        couponCode: appliedCoupon?.code || undefined,
+        couponId: appliedCoupon?.id || undefined,
         policiesAgreed: true,
         notes: notes.trim() || undefined,
         ...getMetaBrowserCookies(),
         shippingAddress: {
           line1: address.line1.trim(),
           line2: address.line2?.trim() || undefined,
-          city: pathaoNames.city || 'Dhaka',
-          district: pathaoNames.zone || 'Dhaka',
+          city: resolvedCity,
+          district: resolvedDistrict,
           postalCode: address.postalCode || undefined,
-          pathaoCityId: address.pathaoCityId,
-          pathaoZoneId: address.pathaoZoneId,
+          pathaoCityId: address.pathaoCityId || undefined,
+          pathaoZoneId: address.pathaoZoneId || undefined,
           pathaoAreaId: address.pathaoAreaId || undefined,
-          pathaoCityName: pathaoNames.city || undefined,
-          pathaoZoneName: pathaoNames.zone || undefined,
-          pathaoAreaName: pathaoNames.area || undefined,
+          pathaoCityName: resolvedCity,
+          pathaoZoneName: resolvedDistrict,
+          pathaoAreaName: resolvedArea || undefined,
         },
         items: cart.items.map((i) => ({
           productId: i.productId,
@@ -348,11 +374,11 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               value={address}
               onChange={setAddress}
               onResolvedNames={(names) =>
-                setPathaoNames({
-                  city: names.cityName || '',
-                  zone: names.zoneName || '',
-                  area: names.areaName || '',
-                })
+                setPathaoNames((prev) => ({
+                  city: names.cityName ?? prev.city,
+                  zone: names.zoneName ?? prev.zone,
+                  area: names.areaName ?? prev.area,
+                }))
               }
               hideDefaultToggle
               hideLabelField
@@ -385,34 +411,40 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                   <input
                     type="checkbox"
                     required
+                    aria-required="true"
                     checked={policiesAgreed}
                     onChange={(e) => setPoliciesAgreed(e.target.checked)}
                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
                   />
                   <span>
                     I have read and agree to the{' '}
-                    <Link href={`/${locale}/policies/terms`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/terms`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('termsConditions')}
                     </Link>
                     {', '}
-                    <Link href={`/${locale}/policies/privacy`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/privacy`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('privacyPolicy')}
                     </Link>
                     {', '}
-                    <Link href={`/${locale}/policies/returns`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/returns`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('returnPolicy')}
                     </Link>
                     {', '}
-                    <Link href={`/${locale}/policies/refunds`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/refunds`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('refundPolicy')}
                     </Link>
                     {' & '}
-                    <Link href={`/${locale}/policies/shipping`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/shipping`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('shippingPolicy')}
                     </Link>
                     .
                   </span>
                 </label>
+                {!policiesAgreed && (
+                  <p className="mt-1.5 pl-6 text-[11px] font-medium text-amber-700">
+                    Required before placing your order.
+                  </p>
+                )}
               </div>
             ) : null}
             <label className="mt-4 block text-sm">
@@ -426,6 +458,14 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               />
             </label>
           </section>
+
+          <CheckoutCouponSlider
+            onPickCode={(code) => {
+              setCouponInput(code);
+              setCouponError('');
+              couponMutation.mutate(code);
+            }}
+          />
         </div>
 
         <aside className="space-y-4 lg:col-span-5">
@@ -453,6 +493,24 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               ))}
             </ul>
             <div className="space-y-1.5 border-t border-border pt-3 text-xs sm:space-y-2 sm:pt-4 sm:text-sm">
+              {totalsPreview.discount > 0 && (
+                <>
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>{t('lineItemsGross')}</span>
+                    <span className="font-medium text-foreground">
+                      {tc('taka')}
+                      {cart.subtotal.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-emerald-700">
+                    <span>{t('lineCoupon')}</span>
+                    <span>
+                      −{tc('taka')}
+                      {totalsPreview.discount.toLocaleString()}
+                    </span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between text-muted-foreground">
                 <span>{t('lineMerchandise')}</span>
                 <span className="font-medium text-foreground">
@@ -521,6 +579,48 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                 Guest checkout does not earn or redeem Bloom Points.
               </p>
             </div>
+            <div className="mt-4 border-t border-border pt-3">
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {t('couponBox')}
+              </p>
+              <div className="flex gap-2">
+                <input
+                  value={couponInput}
+                  onChange={(e) => {
+                    setCouponInput(e.target.value.toUpperCase());
+                    setCouponError('');
+                  }}
+                  placeholder={t('couponPlaceholder')}
+                  className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm uppercase"
+                />
+                <button
+                  type="button"
+                  disabled={!couponInput.trim() || couponMutation.isPending}
+                  onClick={() => couponMutation.mutate(couponInput.trim())}
+                  className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50 sm:px-4"
+                >
+                  {couponMutation.isPending ? '…' : t('applyCoupon')}
+                </button>
+              </div>
+              {couponError ? (
+                <p className="mt-1.5 text-xs font-medium text-destructive">{couponError}</p>
+              ) : null}
+              {appliedCoupon && (
+                <div className="mt-2 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-emerald-700">
+                    {appliedCoupon.code} applied
+                    {totalsPreview.discount > 0 ? ` (−${tc('taka')}${totalsPreview.discount.toLocaleString()})` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAppliedCoupon(null)}
+                    className="font-medium text-destructive hover:underline"
+                  >
+                    {t('removeCoupon')}
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               type="button"
               disabled={placeMutation.isPending || !policiesAgreed || (paymentMethod === 'cod' && !codOk)}
@@ -531,7 +631,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               className="mt-4 flex w-full min-h-12 items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ob-btn-brand-orange hover:brightness-105"
             >
               {placeMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {paymentMethod === 'sslcommerz' ? t('payNow') : t('placeOrder')}
+              {t('placeOrder')} · {tc('taka')}{orderTotal.toLocaleString()}
             </button>
           </div>
         </aside>

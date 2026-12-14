@@ -321,6 +321,9 @@ export const profileApi = {
 // ─── Storefront Settings ─────────────────────────────────────────────────────
 export const storefrontApi = {
   settings: () => api.get('/storefront/settings'),
+  coupons: () => api.get('/storefront/coupons'),
+  validateCoupon: (code: string, subtotal: number) =>
+    api.post('/storefront/coupons/validate', { code, subtotal }),
 };
 
 // ─── Delivery ────────────────────────────────────────────────────────────────
