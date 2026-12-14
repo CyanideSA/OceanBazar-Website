@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import {
   FiSettings, FiGlobe, FiLayout, FiCreditCard, FiSave,
   FiRefreshCw, FiMail, FiFacebook, FiInstagram,
-  FiYoutube, FiImage, FiGrid, FiClock, FiStar, FiTruck, FiZap,
+  FiYoutube, FiImage, FiGrid, FiClock, FiStar, FiTruck, FiZap, FiAward,
   FiChevronDown, FiChevronRight, FiSearch, FiLayers, FiBell,
 } from "react-icons/fi";
 import { adminApi, resolveAdminApiBase } from "../lib/api";

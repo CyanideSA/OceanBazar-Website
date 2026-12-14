@@ -145,7 +145,7 @@ router.get('/:slugOrId', async (req: Request, res: Response) => {
                 take: 1,
               },
               pricing: {
-                select: { price: true, salePrice: true },
+                select: { price: true, compareAt: true },
                 take: 1,
               },
             },
@@ -167,7 +167,7 @@ router.get('/:slugOrId', async (req: Request, res: Response) => {
           sku: p.sku,
           stock: p.stock,
           imageUrl: primaryImage(p),
-          price: p.pricing?.[0]?.salePrice ?? p.pricing?.[0]?.price ?? null,
+          price: p.pricing?.[0]?.price != null ? Number(p.pricing[0].price) : null,
         };
       })
       .filter(Boolean);

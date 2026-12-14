@@ -14,7 +14,7 @@ export default function TrustBadgesPage() {
       <div>
         <h1 className="text-xl font-bold text-crm-text-bright">Trust Badges</h1>
         <p className="mt-1 text-sm text-crm-text-muted">
-          Product-linked 100% guaranteed trust collections. Also editable under Settings → Site Content.
+          Product-linked 100% guaranteed trust collections for the Blooming Buy storefront.
         </p>
       </div>
       <TrustBadgesPanel disabled={!canEdit} />
