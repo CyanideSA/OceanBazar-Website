@@ -75,7 +75,7 @@ type AnyPrisma = {
         titleEn?: string | null;
         titleBn?: string | null;
         productCategories?: Array<{ category?: { nameEn?: string | null; nameBn?: string | null; slug?: string | null } }>;
-        productTags?: Array<{ tag?: { nameEn?: string | null; nameBn?: string | null; slug?: string | null } }>;
+        productTags?: Array<{ tags?: { name_en?: string | null; name_bn?: string | null; slug?: string | null } }>;
       }>
     >;
   };
@@ -90,7 +90,7 @@ function matchesPatterns(
     titleEn?: string | null;
     titleBn?: string | null;
     productCategories?: Array<{ category?: { nameEn?: string | null; nameBn?: string | null; slug?: string | null } }>;
-    productTags?: Array<{ tag?: { nameEn?: string | null; nameBn?: string | null; slug?: string | null } }>;
+    productTags?: Array<{ tags?: { name_en?: string | null; name_bn?: string | null; slug?: string | null } }>;
   },
   patterns: readonly string[],
 ): boolean {
@@ -102,7 +102,7 @@ function matchesPatterns(
       c.category?.nameBn,
       c.category?.slug,
     ]),
-    ...(product.productTags || []).flatMap((t) => [t.tag?.nameEn, t.tag?.nameBn, t.tag?.slug]),
+    ...(product.productTags || []).flatMap((t) => [t.tags?.name_en, t.tags?.name_bn, t.tags?.slug]),
   ]
     .filter(Boolean)
     .join(' ')
@@ -125,7 +125,7 @@ export async function seedDemoTrustBadges(prisma: AnyPrisma) {
         select: { category: { select: { nameEn: true, nameBn: true, slug: true } } },
       },
       productTags: {
-        select: { tag: { select: { nameEn: true, nameBn: true, slug: true } } },
+        select: { tags: { select: { name_en: true, name_bn: true, slug: true } } },
       },
     },
   });

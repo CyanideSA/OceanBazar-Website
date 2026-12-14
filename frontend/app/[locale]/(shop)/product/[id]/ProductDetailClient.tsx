@@ -397,7 +397,7 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
                       href={`/${locale}/products?trustBadge=${encodeURIComponent(badge.slug)}`}
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#C9A86A]/60 bg-[#FAF8F4] px-2.5 py-1 text-xs font-semibold text-[#4B004B] transition-colors hover:border-[#C9A86A] hover:bg-[#F2E4C6]/40"
                     >
-                      <Shield className="h-3.5 w-3.5" />
+                      <TrustBadgeIcon iconKey={badge.iconKey || badge.icon} iconUrl={badge.iconUrl} className="h-3.5 w-3.5" />
                       {label}
                     </Link>
                   );

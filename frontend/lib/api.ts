@@ -378,3 +378,10 @@ export const abApi = {
   conversion: (testId: string, variant: string) => api.post('/ab/conversion', { testId, variant }),
   stats: () => api.get('/ab/stats'),
 };
+
+// â”€â”€â”€ Trust Badges â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+export const trustBadgesApi = {
+  list: () => api.get('/trust-badges'),
+  get: (slugOrId: string, params?: Record<string, string | number>) =>
+    api.get(`/trust-badges/${encodeURIComponent(slugOrId)}`, { params }),
+};

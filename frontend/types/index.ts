@@ -83,12 +83,18 @@ export interface Product {
   stock: number;
   tags: string[];
   trustBadges?: Array<{
-    id: number;
+    id: string | number;
     slug: string;
     nameEn: string;
-    nameBn: string;
-    icon?: string;
-    description?: string;
+    nameBn?: string;
+    icon?: string | null;
+    iconKey?: string | null;
+    iconUrl?: string | null;
+    iconType?: string | null;
+    color?: string | null;
+    description?: string | null;
+    descriptionEn?: string | null;
+    descriptionBn?: string | null;
   }>;
   primaryImage: string | null;
   images: ProductImage[];
@@ -103,12 +109,38 @@ export interface Product {
   reviewCount?: number;
 }
 
+export type ProductOptionKind = 'color' | 'text' | 'image';
+
+export interface ProductOptionValue {
+  id: string;
+  valueEn: string;
+  valueBn?: string | null;
+  label?: string;
+  hex?: string | null;
+  assetIds?: Array<string | number> | null;
+  sortOrder?: number;
+}
+
+export interface ProductOptionGroup {
+  id: string;
+  nameEn: string;
+  nameBn?: string | null;
+  name?: string;
+  kind: ProductOptionKind;
+  sortOrder?: number;
+  values: ProductOptionValue[];
+}
+
 export interface ProductVariant {
   id: string;
   name: string;
   sku: string | null;
   stock: number;
   priceOverride: number | null;
+  compareAtPrice?: number | null;
+  optionValueIds?: string[] | null;
+  assetIds?: Array<string | number> | null;
+  isActive?: boolean;
   attributes: Record<string, string>;
 }
 
@@ -141,6 +173,8 @@ export type ProductDetail = Product & {
   weightUnit?: string | null;
   category?: { id: string; nameEn: string; nameBn: string; icon: string | null } | null;
   variants?: ProductVariant[];
+  /** Option groups (Color, Size, …). Empty when the product still uses legacy variant attributes. */
+  options?: ProductOptionGroup[];
   orderCount?: number;
   /** Raw attribute key→value pairs from product_attributes table */
   attributes?: Record<string, string> | null;

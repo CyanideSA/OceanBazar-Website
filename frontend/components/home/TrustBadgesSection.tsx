@@ -21,9 +21,9 @@ type PublicBadge = {
   productCount?: number;
 };
 
-export default function TrustBadgesSection() {
+export default function TrustBadgesSection({ initialBadges }: { initialBadges?: PublicBadge[] }) {
   const locale = useLocale();
-  const [badges, setBadges] = useState<PublicBadge[]>([]);
+  const [badges, setBadges] = useState<PublicBadge[]>(() => (Array.isArray(initialBadges) ? initialBadges : []));
 
   useEffect(() => {
     let cancelled = false;
@@ -33,7 +33,7 @@ export default function TrustBadgesSection() {
         if (!cancelled) setBadges(list);
       })
       .catch(() => {
-        if (!cancelled) setBadges([]);
+        /* keep initialBadges on network failure */
       });
     return () => { cancelled = true; };
   }, []);
@@ -42,7 +42,7 @@ export default function TrustBadgesSection() {
   if (!visible.length) return null;
 
   return (
-    <section className="border-y border-stone-200 bg-white">
+    <section className="border-y border-stone-200 bg-white" data-ob-trust-badges={String(visible.length)}>
       <div className="container-tight py-6 sm:py-8">
         <h2 className="mb-4 text-sm font-semibold tracking-wide text-stone-900">
           {locale === 'bn' ? 'বিশ্বাসের ব্যাজ' : 'Shop by trust'}

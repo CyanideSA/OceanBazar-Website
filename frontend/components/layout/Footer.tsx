@@ -147,14 +147,6 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                 <li><Link href={`/${locale}/policies/refunds`} className="block py-1 transition-colors hover:text-[#5b21b6]">{tPolicy('refundPolicy')}</Link></li>
                 <li><Link href={`/${locale}/policies/terms`} className="block py-1 transition-colors hover:text-[#5b21b6]">{tPolicy('termsConditions')}</Link></li>
                 <li><Link href={`/${locale}/policies/shipping`} className="block py-1 transition-colors hover:text-[#5b21b6]">{tPolicy('shippingPolicy')}</Link></li>
-                <li>
-                  <a
-                    href={`${(process.env.NEXT_PUBLIC_LITE_SITE_URL || 'https://oceanbazar.com.bd/lite').replace(/\/$/, '')}/prefer?view=lite&next=${encodeURIComponent(`/${locale}`)}`}
-                    className="block py-1 transition-colors hover:text-[#5b21b6]"
-                  >
-                    Lite site (লাইট)
-                  </a>
-                </li>
               </ul>
             </div>
           </div>

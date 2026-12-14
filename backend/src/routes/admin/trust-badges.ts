@@ -201,7 +201,7 @@ async function audit(req: Request, action: string, targetId: string, details: Re
         action,
         targetType: 'trust_badge',
         targetId,
-        details,
+        details: details as any,
       },
     });
   } catch { /* non-fatal */ }
@@ -240,7 +240,7 @@ router.put('/reorder', editors, async (req: Request, res: Response) => {
 
 router.post('/seed-demo', editors, async (req: Request, res: Response) => {
   try {
-    const result = await seedDemoTrustBadges(prisma);
+    const result = await seedDemoTrustBadges(prisma as any);
     await bustStorefront();
     await audit(req, 'SEED_TRUST_BADGES', 'demo', result);
     const rows = await db.trustBadge.findMany({

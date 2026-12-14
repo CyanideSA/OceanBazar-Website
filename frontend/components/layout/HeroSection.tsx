@@ -458,7 +458,6 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
 
   /* ─── Carousel Hero (admin-configured slides) ─── */
   if (hasSlides) {
-    const useCanvasOverlays = legacyOverlays(slides[current] || slides[0]).length > 0;
 
     return (
       <section
@@ -488,6 +487,7 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
             scrollbarWidth: 'none',
             msOverflowStyle: 'none',
             maxHeight: '78vh',
+            transition: 'height 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
           {slides.map((s, i) => {
@@ -601,30 +601,6 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
           .ob-hero-track::-webkit-scrollbar { display: none; height: 0; }
         `}</style>
 
-        {!useCanvasOverlays && (
-          <div className="container-tight relative z-10 py-12 sm:py-20" style={{ position: 'relative', zIndex: 10 }}>
-            <div className="max-w-2xl text-white">
-              <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:gap-4">
-                <Link
-                  href={`/${locale}/products`}
-                  className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-white px-6 py-3.5 font-bold text-primary sm:w-auto"
-                >
-                  <ShoppingBag className="h-5 w-5" />
-                  {t('shopNow')}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  href={`/${locale}/wholesale`}
-                  className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border-2 border-white/30 px-6 py-3.5 font-bold text-white sm:w-auto"
-                >
-                  <Package className="h-5 w-5" />
-                  {t('wholesaleHub')}
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
-
         {slides.length > 1 && (
           <>
             <button
@@ -704,6 +680,7 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
               <ArrowRight className="h-4 w-4" />
             </Link>
             <LiveChatLink
+              href={`/${locale}/chat`}
               className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full border border-primary/25 bg-white/80 px-6 py-3.5 text-sm font-semibold text-foreground shadow-soft transition hover:border-primary/50 sm:w-auto"
             >
               {t('messageUs')}

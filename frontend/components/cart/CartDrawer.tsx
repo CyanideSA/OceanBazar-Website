@@ -52,7 +52,7 @@ export default function CartDrawer() {
     setPanelOpen(false);
     // #region agent log
     // #endregion
-    const id = window.setTimeout(() => setMounted(false), 320);
+    const id = window.setTimeout(() => setMounted(false), 340);
     return () => window.clearTimeout(id);
   }, [isOpen]);
 
@@ -145,7 +145,10 @@ export default function CartDrawer() {
     <>
       {/* Backdrop — color transition only (no opacity:0) */}
       <div
-        className={cn('ob-cart-backdrop fixed inset-0 z-[60]', panelOpen && 'is-open')}
+        className={cn(
+          'ob-cart-backdrop fixed inset-0 z-[60] transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          panelOpen ? 'is-open bg-black/45 backdrop-blur-[2px] pointer-events-auto' : 'bg-black/0 pointer-events-none',
+        )}
         onClick={() => setOpen(false)}
         aria-hidden
         data-ob-cart-backdrop="1"
@@ -158,8 +161,8 @@ export default function CartDrawer() {
       */}
       <div
         className={cn(
-          'ob-cart-panel fixed inset-y-0 right-0 z-[70] flex w-[85%] max-w-[400px] flex-col border-l border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-950 dark:text-slate-50',
-          panelOpen && 'is-open',
+          'ob-cart-panel fixed inset-y-0 right-0 z-[70] flex w-[85%] max-w-[400px] flex-col border-l border-stone-200 bg-white text-[#4B004B] shadow-2xl transform-gpu will-change-transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          panelOpen ? 'is-open translate-x-0' : 'translate-x-full',
         )}
         role="dialog"
         aria-modal

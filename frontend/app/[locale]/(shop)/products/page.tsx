@@ -23,7 +23,6 @@ export default async function ProductsPage({ params, searchParams }: Props) {
   const category = first(sp.category).trim();
   const brand = first(sp.brand).trim();
   const trustBadge = first(sp.trustBadge).trim();
-  const trustBadge = first(sp.trustBadge).trim();
 
   const [initialData, initialFiltersData] = await Promise.all([
     fetchProductList({
