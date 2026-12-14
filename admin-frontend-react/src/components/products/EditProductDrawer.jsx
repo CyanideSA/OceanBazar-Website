@@ -798,7 +798,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
               <FiRefreshCw size={15} />
             </button>
             {detail?.id && (
-              <a href={`${(import.meta.env.VITE_STOREFRONT_URL || "http://localhost:3000").replace(/\/$/, "")}/en/product/${detail.id}`} target="_blank" rel="noreferrer"
+              <a href={`${(import.meta.env.VITE_STOREFRONT_URL || "https://bloomingbuy.shop").replace(/\/$/, "")}/en/product/${detail.id}`} target="_blank" rel="noreferrer"
                 className="p-2 text-crm-text-dim hover:text-crm-primary rounded-lg hover:bg-crm-bg-hover" title="View on storefront">
                 <FiExternalLink size={15} />
               </a>
