@@ -411,9 +411,15 @@ router.post('/firebase', async (req: Request, res: Response) => {
 
   try {
     const fbUser = await verifyFirebaseToken(idToken);
-    if (!fbUser) { res.status(401).json({ error: 'Invalid Firebase token' }); return; }
+    if (!fbUser) { res.status(401).json({ error: 'Invalid or expired Google sign-in token. Please try again.' }); return; }
 
-    let provider: 'google' | 'facebook' | 'phone';
+    // Facebook sign-in is coming soon — enforce Google-only social login for now
+    if (fbUser.provider === 'facebook.com') {
+      res.status(400).json({ error: 'Facebook login is coming soon. Please continue with Google.' });
+      return;
+    }
+
+    let provider: 'google' | 'phone';
     let user;
 
     if (fbUser.provider === 'phone') {
@@ -424,14 +430,20 @@ router.post('/firebase', async (req: Request, res: Response) => {
       provider = 'phone';
       user = await findOrCreateUserByPhone(fbUser.phone);
     } else {
-      provider = fbUser.provider === 'facebook.com' ? 'facebook' : 'google';
+      provider = 'google';
       user = await upsertSocialUser({
-        provider,
+        provider: 'google',
         providerId: fbUser.uid,
-        name: fbUser.name || 'User',
+        name: fbUser.name || (fbUser.email ? fbUser.email.split('@')[0] : 'Customer'),
         email: fbUser.email,
         accessToken: idToken,
       });
+      if (fbUser.emailVerified && !user.emailVerified) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { emailVerified: true },
+        });
+      }
     }
 
     const access = issueAccessToken(user.id, user.userType);
@@ -444,7 +456,7 @@ router.post('/firebase', async (req: Request, res: Response) => {
   } catch (e: unknown) {
     const err = e as Error;
     console.error('[AUTH] Firebase auth error:', err.message);
-    res.status(500).json({ error: 'Firebase authentication failed' });
+    res.status(500).json({ error: 'Google sign-in failed. Please try again.' });
   }
 });
 

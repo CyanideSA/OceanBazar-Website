@@ -1,7 +1,5 @@
 import axios from 'axios';
 
-const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyAsLuUVSdDRgynoSJIx3jOJgkQgGUevg3w';
-
 export interface FirebaseUserInfo {
   uid: string;
   email?: string;
@@ -12,23 +10,63 @@ export interface FirebaseUserInfo {
   emailVerified: boolean;
 }
 
+function getFirebaseApiKey(): string {
+  return (process.env.FIREBASE_API_KEY || process.env.NEXT_PUBLIC_FIREBASE_API_KEY || '').trim();
+}
+
+function getExpectedProjectId(): string {
+  return (process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '').trim();
+}
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8');
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Verify a Firebase ID token using the accounts:lookup REST endpoint.
- * Supports Google, Facebook, Email/Password, and Phone OTP sign-ins.
+ * Verify a Firebase ID token using Google Identity Toolkit accounts:lookup REST endpoint
+ * and ensure the token belongs to the configured Blooming Buy Firebase project.
  */
 export async function verifyFirebaseToken(idToken: string): Promise<FirebaseUserInfo | null> {
+  const apiKey = getFirebaseApiKey();
+  if (!apiKey) {
+    console.error('[firebase] FIREBASE_API_KEY is not configured on backend.');
+    return null;
+  }
+
+  const expectedProject = getExpectedProjectId();
+  const payload = decodeJwtPayload(idToken);
+  if (expectedProject && payload?.aud && String(payload.aud) !== expectedProject) {
+    console.error(`[firebase] Token project mismatch: got "${payload.aud}", expected "${expectedProject}"`);
+    return null;
+  }
+
   try {
     const { data } = await axios.post(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`,
-      { idToken }
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      { idToken },
+      { timeout: 10_000 },
     );
 
     if (!data.users || data.users.length === 0) return null;
     const user = data.users[0];
-    const providerData = user.providerUserInfo?.[0];
+    const providers: Array<{ providerId?: string; displayName?: string; photoUrl?: string; phoneNumber?: string }> =
+      Array.isArray(user.providerUserInfo) ? user.providerUserInfo : [];
 
-    // Detect provider — phone sign-ins use providerId = 'phone'
-    const rawProvider = (providerData?.providerId || 'password') as string;
+    // Prefer the sign-in provider from the JWT claim when available
+    const signInProvider = (payload?.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider;
+    const googleInfo = providers.find((p) => p.providerId === 'google.com');
+    const fbInfo = providers.find((p) => p.providerId === 'facebook.com');
+    const phoneInfo = providers.find((p) => p.providerId === 'phone');
+    const primaryInfo = googleInfo || fbInfo || phoneInfo || providers[0];
+
+    const rawProvider = signInProvider || primaryInfo?.providerId || 'password';
     const provider = (['google.com', 'facebook.com', 'phone'].includes(rawProvider)
       ? rawProvider
       : 'password') as FirebaseUserInfo['provider'];
@@ -36,11 +74,11 @@ export async function verifyFirebaseToken(idToken: string): Promise<FirebaseUser
     return {
       uid: user.localId,
       email: user.email || undefined,
-      phone: user.phoneNumber || providerData?.phoneNumber || undefined,
-      name: user.displayName || providerData?.displayName || undefined,
-      picture: user.photoUrl || providerData?.photoUrl || undefined,
+      phone: user.phoneNumber || primaryInfo?.phoneNumber || undefined,
+      name: user.displayName || primaryInfo?.displayName || undefined,
+      picture: user.photoUrl || primaryInfo?.photoUrl || undefined,
       provider,
-      emailVerified: user.emailVerified || false,
+      emailVerified: Boolean(user.emailVerified),
     };
   } catch (err: any) {
     console.error('[firebase] Token verification failed:', err.response?.data?.error?.message || err.message);
@@ -53,10 +91,13 @@ export async function verifyFirebaseToken(idToken: string): Promise<FirebaseUser
  * Used for server-side session renewal.
  */
 export async function exchangeRefreshToken(refreshToken: string): Promise<{ idToken: string; refreshToken: string } | null> {
+  const apiKey = getFirebaseApiKey();
+  if (!apiKey) return null;
   try {
     const { data } = await axios.post(
-      `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`,
-      { grant_type: 'refresh_token', refresh_token: refreshToken }
+      `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`,
+      { grant_type: 'refresh_token', refresh_token: refreshToken },
+      { timeout: 10_000 },
     );
     return { idToken: data.id_token, refreshToken: data.refresh_token };
   } catch (err: any) {

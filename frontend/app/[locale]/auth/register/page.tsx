@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { authApi, referralApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { validatePassword, getPasswordStrength } from '@/lib/passwordRules';
-import { signInWithGoogle } from '@/lib/firebase';
+import { signInWithGoogle, formatFirebaseAuthError } from '@/lib/firebase';
 import Logo from '@/components/shared/Logo';
 import { loadRecaptchaScript, executeRecaptcha } from '@/lib/recaptcha';
 import { useRecaptchaBadge } from '@/lib/useRecaptchaBadge';
@@ -267,8 +267,12 @@ function RegisterPageInner() {
     setSocialLoading(provider); setError('');
     try {
       const idToken = await signInWithGoogle();
+      if (!idToken) return; // Redirect fallback initiated
       const { data } = await authApi.firebaseLogin(idToken);
       setUser(data.user as User, data.token || data.access);
+      if (referralCode) {
+        referralApi.claim(referralCode).catch(() => {});
+      }
       router.push(resolveAuthNextPath(locale));
     } catch (e: unknown) {
       const code = (e as any)?.code;
@@ -276,8 +280,9 @@ function RegisterPageInner() {
         setSocialLoading(null);
         return;
       }
-      const err = e as { response?: { data?: { error?: string; message?: string } } };
-      setError(err.response?.data?.error || err.response?.data?.message || tc('error'));
+      const fbMsg = formatFirebaseAuthError(e);
+      const err = e as { response?: { data?: { error?: string; message?: string } }; message?: string };
+      setError(fbMsg || err.response?.data?.error || err.response?.data?.message || err.message || tc('error'));
     } finally { setSocialLoading(null); }
   }
 
