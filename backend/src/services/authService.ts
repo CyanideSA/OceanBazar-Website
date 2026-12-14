@@ -148,7 +148,7 @@ async function mergeGuestRecordsIntoUser(
         // Release unique email/phone on the merged guest shell and deactivate it
         await tx.user.update({
           where: { id: guest.id },
-          data: { email: null, phone: null, accountStatus: 'merged' },
+          data: { email: null, phone: null, accountStatus: 'suspended' },
         });
       });
     } catch (err) {
@@ -253,7 +253,7 @@ export async function registerUser(data: {
         await tx.savedAddress.updateMany({ where: { userId: secondaryGuest.id }, data: { userId: guestToUpgrade.id, isDefault: false } });
         await tx.user.update({
           where: { id: secondaryGuest.id },
-          data: { email: null, phone: null, accountStatus: 'merged' },
+          data: { email: null, phone: null, accountStatus: 'suspended' },
         });
       }
       const upgraded = await tx.user.update({

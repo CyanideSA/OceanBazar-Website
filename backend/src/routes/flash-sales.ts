@@ -10,7 +10,7 @@ import { routeParam } from '../utils/params';
 import { v4 as uuidv4 } from 'uuid';
 import { emitBroadcast } from '../lib/adminEvents';
 import { applyOrQueueChange } from '../lib/adminGovernance';
-import { invalidateStorefrontCatalogCache } from '../lib/cache';
+import { invalidateStorefrontCatalogCache } from '../cache/cacheMiddleware';
 import {
   applySalePricing,
   buildActivePayload,
