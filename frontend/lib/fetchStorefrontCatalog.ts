@@ -152,6 +152,18 @@ export type StorefrontPublicSettings = {
   tinNumber?: string;
   onlinePaymentsEnabled?: boolean;
   paymentNotice?: string;
+  taxPolicy?: {
+    vatRatePercent: number;
+    vatRate: number;
+    priceInclusive: boolean;
+    taxType?: string;
+  };
+  gatewayFeePolicy?: {
+    provider?: string;
+    feeRatePercent: number;
+    feeRate: number;
+    passThroughToCustomer: boolean;
+  };
 };
 
 export function settingsHaveContent(s: StorefrontPublicSettings | null | undefined): boolean {

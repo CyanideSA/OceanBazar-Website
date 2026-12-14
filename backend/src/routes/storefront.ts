@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { validateCoupon, applyCoupon, type CouponType } from '../utils/couponRules';
 import { calculateOrderTotals } from '../utils/pricing';
+import { getActiveTaxPolicy, getActiveGatewayFeePolicy } from '../services/taxVatSystem';
 
 const router = Router();
 
@@ -62,6 +63,11 @@ router.get('/settings', async (_req: Request, res: Response) => {
       .filter((p: { enabled?: boolean }) => p && p.enabled !== false)
       .sort((a: { sortOrder?: number }, b: { sortOrder?: number }) => (Number(a?.sortOrder) || 0) - (Number(b?.sortOrder) || 0));
 
+    const [taxPolicy, gatewayFeePolicy] = await Promise.all([
+      getActiveTaxPolicy().catch(() => null),
+      getActiveGatewayFeePolicy().catch(() => null),
+    ]);
+
     const publicSettings = {
       heroSlides: m('heroSlides', []),
       testimonials: m('testimonials', []),
@@ -86,6 +92,32 @@ router.get('/settings', async (_req: Request, res: Response) => {
       contactAddress: m('contactAddress'),
       onlinePaymentsEnabled: false,
       paymentNotice: 'Cash on Delivery only — online payment methods are currently disabled',
+      taxPolicy: taxPolicy
+        ? {
+            vatRatePercent: taxPolicy.vatRatePercent,
+            vatRate: taxPolicy.vatRate,
+            priceInclusive: taxPolicy.priceInclusive,
+            taxType: taxPolicy.taxType,
+          }
+        : {
+            vatRatePercent: 7.5,
+            vatRate: 0.075,
+            priceInclusive: true,
+            taxType: 'VAT',
+          },
+      gatewayFeePolicy: gatewayFeePolicy
+        ? {
+            provider: gatewayFeePolicy.provider,
+            feeRatePercent: gatewayFeePolicy.feeRatePercent,
+            feeRate: gatewayFeePolicy.feeRate,
+            passThroughToCustomer: gatewayFeePolicy.passThroughToCustomer,
+          }
+        : {
+            provider: 'Online Gateway',
+            feeRatePercent: 2.5,
+            feeRate: 0.025,
+            passThroughToCustomer: false,
+          },
     };
 
     // Cache for next requests

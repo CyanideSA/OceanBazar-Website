@@ -138,9 +138,11 @@ export default function FlashDealsPageClient({
                 </div>
               </div>
             ) : (
-              <div className="mt-10 rounded-2xl border border-dashed border-orange-400/30 bg-orange-500/5 px-6 py-10">
-                <p className="text-4xl">🌊✨🛍️</p>
-                <p className="mt-4 text-lg font-bold text-foreground">{t('comingSoonTitle')}</p>
+              <div className="mt-10 rounded-2xl border border-dashed border-[#C9A86A]/50 bg-[#FAF8F4] px-6 py-10">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#4B004B]/10 text-[#4B004B]">
+                  <Sparkles className="h-7 w-7" />
+                </div>
+                <p className="mt-4 text-lg font-bold text-[#4B004B]">{t('comingSoonTitle')}</p>
                 <p className="mt-2 text-muted-foreground">{t('comingSoonBody')}</p>
               </div>
             )}

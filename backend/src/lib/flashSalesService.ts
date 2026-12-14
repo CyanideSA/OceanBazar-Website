@@ -279,7 +279,7 @@ async function applyPricingRow(productId: string, customerType: string, snap: Pr
       tier3_min_qty = ${snap.tier3MinQty ?? null},
       tier3_discount = ${snap.tier3Discount ?? null},
       tier_bands = ${snap.tierBands != null ? JSON.stringify(snap.tierBands) : null}::jsonb
-    WHERE product_id = ${productId} AND customer_type = ${customerType}
+    WHERE product_id = ${productId} AND customer_type = ${customerType}::"CustomerType"
   `;
 }
 
@@ -502,7 +502,7 @@ export async function loadProductsForSale(
   const metaByProduct = new Map(items.map((i) => [i.product_id, i]));
   const prismaAny = prisma as any;
   const rows = await prismaAny.product.findMany({
-    where: { id: { in: ids }, status: 'active' },
+    where: { id: { in: ids }, status: { in: ['active', 'published'] } },
     include: PRODUCT_INCLUDE,
   });
 

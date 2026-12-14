@@ -317,7 +317,7 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
     moq?: number;
     stock?: number;
     tags?: string[];
-    status?: 'active' | 'draft' | 'archived' | 'suspended';
+    status?: 'active' | 'published' | 'draft' | 'archived' | 'suspended';
     isFeatured?: boolean;
     isBestSeller?: boolean;
     isBestRated?: boolean;
@@ -371,6 +371,23 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
   }
 
   await prisma.$transaction(async (tx) => {
+    let resolvedBrandId = b.brandId;
+    let resolvedBrandName = b.brand;
+    let resolvedBrandLogoUrl = b.brandLogoUrl;
+
+    if (b.brandId !== undefined) {
+      if (b.brandId) {
+        const brandRow = await tx.brand.findUnique({ where: { id: b.brandId } });
+        if (brandRow) {
+          resolvedBrandId = brandRow.id;
+          resolvedBrandName = brandRow.nameEn;
+          if (resolvedBrandLogoUrl === undefined) resolvedBrandLogoUrl = brandRow.logoUrl;
+        }
+      } else {
+        resolvedBrandId = null;
+      }
+    }
+
     await (tx as any).product.update({
       where: { id },
       data: {
@@ -378,9 +395,9 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
         ...(b.titleBn !== undefined && { titleBn: b.titleBn }),
         ...(b.descriptionEn !== undefined && { descriptionEn: b.descriptionEn ? sanitizeHtml(b.descriptionEn, ALLOWED_HTML) : b.descriptionEn }),
         ...(b.descriptionBn !== undefined && { descriptionBn: b.descriptionBn ? sanitizeHtml(b.descriptionBn, ALLOWED_HTML) : b.descriptionBn }),
-        ...(b.brand !== undefined && { brand: b.brand }),
-        ...(b.brandId !== undefined && { brandId: b.brandId }),
-        ...(b.brandLogoUrl !== undefined && { brandLogoUrl: b.brandLogoUrl }),
+        ...(resolvedBrandName !== undefined && { brand: resolvedBrandName }),
+        ...(resolvedBrandId !== undefined && { brandId: resolvedBrandId }),
+        ...(resolvedBrandLogoUrl !== undefined && { brandLogoUrl: resolvedBrandLogoUrl }),
         ...(b.sku !== undefined && { sku: b.sku }),
         ...(b.pricingMode !== undefined && { pricingMode: b.pricingMode }),
         ...(b.moq !== undefined && { moq: b.moq }),
@@ -632,18 +649,24 @@ router.put('/shipments/:id', async (req: Request, res: Response) => {
 // ─── Product detail alias ────────────────────────────────────────────────────
 
 router.get('/products/:id/detail', async (req: Request, res: Response) => {
-  const product = await prismaAny.product.findUnique({
-    where: { id: routeParam(req.params.id) },
-    include: {
-      pricing: true,
-      productAssets: { orderBy: { sortOrder: 'asc' } },
-      productCategories: { include: { category: true } },
-      productTags: { include: { tags: true } },
-      variants: { orderBy: { sortOrder: 'asc' } },
-    },
-  });
-  if (!product) { res.status(404).json({ error: 'Product not found' }); return; }
-  res.json({ product });
+  try {
+    const product = await prismaAny.product.findUnique({
+      where: { id: routeParam(req.params.id) },
+      include: {
+        pricing: true,
+        brandRelation: true,
+        productAssets: { orderBy: { sortOrder: 'asc' } },
+        productCategories: { include: { category: true } },
+        productTags: { include: { tags: true } },
+        variants: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+    if (!product) { res.status(404).json({ error: 'Product not found' }); return; }
+    res.json({ product });
+  } catch (err: unknown) {
+    console.error('[studio] GET /products/:id/detail failed:', err);
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load product detail' });
+  }
 });
 
 // ─── Product Assets ──────────────────────────────────────────────────────────

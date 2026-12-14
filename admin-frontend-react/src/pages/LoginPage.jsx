@@ -288,63 +288,125 @@ export default function LoginPage({ onLogin, loading }) {
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
-            "radial-gradient(ellipse 70% 48% at 0% -10%, rgba(216,180,254,0.55), transparent 55%), radial-gradient(ellipse 55% 40% at 100% 0%, rgba(230,194,122,0.35), transparent 46%)",
+            "radial-gradient(ellipse 68% 46% at 100% 0%, rgba(201,168,106,0.22), transparent 55%), radial-gradient(ellipse 60% 44% at 40% 100%, rgba(131,2,131,0.08), transparent 50%)",
         }}
       />
 
-      <div className="relative z-10 grid min-h-[100dvh] lg:grid-cols-[minmax(0,1.05fr)_minmax(420px,0.95fr)]">
-        <aside className="hidden lg:flex flex-col justify-between bg-[#4B004B] text-[#FAF8F4] px-14 py-12">
-          <div className="space-y-10">
-            <span className="inline-flex rounded-2xl bg-[#FAF8F4] px-3 py-2 ring-1 ring-[#E6C27A]">
+      <div className="relative z-10 grid min-h-[100dvh] lg:grid-cols-[minmax(0,1.12fr)_minmax(440px,0.88fr)]">
+        {/* Left: High-Conversion Editorial Hero with Bespoke Luxury Artwork */}
+        <aside className="relative hidden lg:flex flex-col justify-between overflow-hidden bg-[#260028] text-[#FAF8F4] px-12 xl:px-16 py-12">
+          <img
+            src="/brand/admin-login-bg.jpg"
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center scale-[1.02]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(155deg, rgba(38,0,40,0.82) 0%, rgba(75,0,75,0.56) 48%, rgba(24,0,28,0.90) 100%)",
+            }}
+          />
+
+          {/* Top Brand Lockup */}
+          <div className="relative z-10 flex items-center justify-between gap-4">
+            <span className="inline-flex items-center rounded-2xl bg-[#FAF8F4]/95 px-4 py-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.28)] ring-1 ring-[#E6C27A]/70">
               <img
                 src="/brand/blooming-buy-logo-960.png?v=bb2"
                 alt="Blooming Buy"
-                className="h-14 w-auto object-contain"
+                className="h-12 w-auto object-contain"
               />
             </span>
-            <div className="space-y-4 max-w-md">
-              <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#E6C27A]">Quality & Integrity</p>
-              <h1 className="font-display text-5xl leading-[1.05] text-[#FAF8F4]">
-                The Blooming Buy workspace
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#E6C27A]/40 bg-white/10 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#F2E4C6] backdrop-blur-md">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+              Admin Console
+            </span>
+          </div>
+
+          {/* Center Editorial Messaging + Operational Highlights */}
+          <div className="relative z-10 my-auto py-8 space-y-8 max-w-xl">
+            <div className="space-y-4">
+              <p className="text-xs font-bold uppercase tracking-[0.28em] text-[#E6C27A]">
+                Blooming Buy Command Center
+              </p>
+              <h1 className="font-display text-4xl xl:text-5xl leading-[1.08] font-semibold text-[#FAF8F4] drop-shadow-sm">
+                Run every order, campaign &amp; customer touchpoint with clarity.
               </h1>
-              <p className="text-base leading-relaxed text-[#FAF8F4]/80">
-                Orders, catalog, customers, and loyalty — one calm place for the team that keeps the shop authentic.
+              <p className="text-base leading-relaxed text-[#FAF8F4]/85 max-w-lg">
+                Real-time catalog publishing, Flash Campaigns, VAT &amp; COD accounting, and instant dispatch — unified in one secure workspace.
               </p>
             </div>
+
+            <div className="grid grid-cols-3 gap-3.5">
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-md">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#E6C27A]">Storefront</p>
+                <p className="mt-1.5 text-sm font-semibold text-white">Live Sync</p>
+                <p className="mt-1 text-xs text-white/70 leading-snug">Hero, flash deals &amp; VAT push directly to shoppers</p>
+              </div>
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-md">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#E6C27A]">Orders &amp; COD</p>
+                <p className="mt-1.5 text-sm font-semibold text-white">End-to-End</p>
+                <p className="mt-1 text-xs text-white/70 leading-snug">Courier quotes, live tracking &amp; tax invoices</p>
+              </div>
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-md">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#E6C27A]">Security</p>
+                <p className="mt-1.5 text-sm font-semibold text-white">2FA Protected</p>
+                <p className="mt-1 text-xs text-white/70 leading-snug">Role-based permissions &amp; Google Authenticator</p>
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#FAF8F4]/75">
-            <span className="inline-flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#E6C27A]" />
-              Username and password
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#E6C27A]" />
-              Google Authenticator
-            </span>
+
+          {/* Bottom Trust Strip */}
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-5 text-xs text-[#FAF8F4]/80">
+            <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+              <span className="inline-flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#E6C27A]" />
+                Encrypted admin session
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#E6C27A]" />
+                Google Authenticator 2FA
+              </span>
+            </div>
+            <span className="font-medium text-[#E6C27A]/90">bloomingbuy.shop</span>
           </div>
         </aside>
 
-        <main className="flex items-center justify-center px-6 py-12 sm:px-10">
+        {/* Right: Clean High-Conversion Auth Card */}
+        <main className="flex items-center justify-center px-5 py-10 sm:px-10">
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full max-w-md space-y-6"
+            className="w-full max-w-[440px] space-y-6"
           >
-            <div className="lg:hidden space-y-4">
-              <span className="inline-flex rounded-2xl bg-white px-3 py-2 ring-1 ring-[#E6C27A] shadow-sm">
+            {/* Mobile Brand Header */}
+            <div className="lg:hidden flex items-center justify-between gap-3">
+              <span className="inline-flex rounded-2xl bg-white px-3.5 py-2 ring-1 ring-[#E6C27A] shadow-sm">
                 <img
                   src="/brand/blooming-buy-logo-480.png?v=bb2"
                   alt="Blooming Buy"
-                  className="h-12 w-auto object-contain"
+                  className="h-11 w-auto object-contain"
                 />
               </span>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#830283]">Quality & Integrity</p>
+              <span className="rounded-full border border-[#C9A86A]/60 bg-white px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#4B004B]">
+                Admin CRM
+              </span>
             </div>
 
-            <div className="rounded-3xl border border-[#4B004B]/10 bg-white/90 p-6 sm:p-8 shadow-[0_18px_40px_rgba(75,0,75,0.08)] space-y-5">
-              <div className="space-y-1">
-                <h2 className="font-display text-3xl text-[#4B004B]">{heading}</h2>
+            <div className="relative overflow-hidden rounded-3xl border border-[#E6D9C4] bg-white/95 backdrop-blur-xl shadow-[0_24px_60px_rgba(75,0,75,0.10)]">
+              <div
+                className="h-1.5 w-full"
+                style={{ background: "linear-gradient(90deg, #4B004B 0%, #830283 55%, #C9A86A 100%)" }}
+              />
+              <div className="p-6 sm:p-8 space-y-5">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#9A7A42]">
+                  Workspace Access
+                </p>
+                <h2 className="font-display text-3xl font-semibold text-[#4B004B]">{heading}</h2>
                 <p className="text-sm text-[#4B004B]/70 leading-relaxed">{sub}</p>
               </div>
 
@@ -621,10 +683,11 @@ export default function LoginPage({ onLogin, loading }) {
                   )}
                 </form>
               )}
+              </div>
             </div>
 
-            <p className="text-[11px] uppercase tracking-[0.18em] text-[#4B004B]/45">
-              © 2026 Blooming Buy · Quality & Integrity
+            <p className="text-center text-[11px] uppercase tracking-[0.18em] text-[#4B004B]/45">
+              © 2026 Blooming Buy · Quality &amp; Integrity
             </p>
           </motion.div>
         </main>

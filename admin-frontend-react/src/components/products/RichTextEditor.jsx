@@ -43,15 +43,18 @@ export default function RichTextEditor({ value, onChange, placeholder = "Write p
   const [imageUploading, setImageUploading] = useState(false);
   const imageInputRef = useRef(null);
   const savedRangeRef = useRef(null);
-  const lastValueRef = useRef(value);
+  const lastValueRef = useRef(null);
 
-  // Sync value prop into editor when it changes externally (edit/load flows)
+  // Sync value prop into editor on mount and whenever it changes externally (edit/load/tab-switch flows)
   useEffect(() => {
-    if (!editorRef.current) return;
-    const current = editorRef.current.innerHTML;
-    if (value !== lastValueRef.current && value !== current) {
-      editorRef.current.innerHTML = value || "";
-      lastValueRef.current = value;
+    const el = editorRef.current;
+    if (!el) return;
+    const nextVal = value || "";
+    if (lastValueRef.current === null || (nextVal !== lastValueRef.current && nextVal !== el.innerHTML)) {
+      if (el.innerHTML !== nextVal) {
+        el.innerHTML = nextVal;
+      }
+      lastValueRef.current = nextVal;
     }
   }, [value]);
 

@@ -12,6 +12,7 @@ import SslCommerzPopup from '@/components/checkout/SslCommerzPopup';
 import { deliveryApi, ordersApi, storefrontApi } from '@/lib/api';
 import { normalizeSslGatewayUrl } from '@/lib/sslGatewayUrl';
 import { previewOrderTotals, checkoutMeta, formatVatPercent } from '@/lib/checkoutTotals';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { COD_LIMIT, isCodAllowed } from '@/lib/pricing';
 import { getMediaUrl } from '@/lib/mediaUrl';
 import { useCartStore } from '@/stores/cartStore';
@@ -50,6 +51,9 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const clearCart = useCartStore((s) => s.clearCart);
   const appliedCoupon = useCartStore((s) => s.appliedCoupon);
   const setAppliedCoupon = useCartStore((s) => s.setAppliedCoupon);
+  const { settings } = useStorefrontSettings();
+  const liveVatRate = settings.taxPolicy?.vatRate ?? checkoutMeta.gstRate;
+  const livePriceInclusive = settings.taxPolicy?.priceInclusive ?? true;
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -88,6 +92,8 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const totalsPreview = useMemo(() => {
     const base = previewOrderTotals(cart.subtotal, appliedCoupon, 0, {
       retailQuantityOrder: cart.retailQuantityOrder,
+      vatRate: liveVatRate,
+      priceInclusive: livePriceInclusive,
     });
     if (courierShippingFee == null || base.shippingFee === 0) return base;
     const delta = courierShippingFee - base.shippingFee;
@@ -96,7 +102,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
       shippingFee: courierShippingFee,
       total: Math.max(0, base.total + delta),
     };
-  }, [cart.subtotal, cart.retailQuantityOrder, appliedCoupon, courierShippingFee]);
+  }, [cart.subtotal, cart.retailQuantityOrder, appliedCoupon, courierShippingFee, liveVatRate, livePriceInclusive]);
 
   const orderTotal = totalsPreview.total;
   const codOk = isCodAllowed(orderTotal);
@@ -493,31 +499,52 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               ))}
             </ul>
             <div className="space-y-1.5 border-t border-border pt-3 text-xs sm:space-y-2 sm:pt-4 sm:text-sm">
-              {totalsPreview.discount > 0 && (
-                <>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>{t('lineItemsGross')}</span>
-                    <span className="font-medium text-foreground">
-                      {tc('taka')}
-                      {cart.subtotal.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-emerald-700">
-                    <span>{t('lineCoupon')}</span>
-                    <span>
-                      −{tc('taka')}
-                      {totalsPreview.discount.toLocaleString()}
-                    </span>
-                  </div>
-                </>
-              )}
               <div className="flex justify-between text-muted-foreground">
-                <span>{t('lineMerchandise')}</span>
+                <span>{locale === 'bn' ? 'পণ্যের মূল্য' : 'Product subtotal'}</span>
                 <span className="font-medium text-foreground">
                   {tc('taka')}
-                  {(totalsPreview.taxableAmount ?? cart.subtotal).toLocaleString()}
+                  {cart.subtotal.toLocaleString()}
                 </span>
               </div>
+              {totalsPreview.discount > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>{t('lineCoupon')}</span>
+                  <span>
+                    −{tc('taka')}
+                    {totalsPreview.discount.toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {(totalsPreview.gst ?? 0) > 0 && totalsPreview.vatInclusive && (
+                <div className="flex justify-between text-[11px] text-muted-foreground">
+                  <span>
+                    {locale === 'bn'
+                      ? `মূল্যের মধ্যে ভ্যাট অন্তর্ভুক্ত (${formatVatPercent(totalsPreview.vatRate)}%)`
+                      : `Includes VAT (${formatVatPercent(totalsPreview.vatRate)}%)`}
+                  </span>
+                  <span>
+                    {tc('taka')}
+                    {(totalsPreview.gst ?? 0).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {(totalsPreview.gst ?? 0) > 0 && !totalsPreview.vatInclusive && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>
+                    {t('lineVat')} ({formatVatPercent(totalsPreview.vatRate)}%)
+                  </span>
+                  <span className="font-medium text-foreground">
+                    +{tc('taka')}
+                    {(totalsPreview.gst ?? 0).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {(totalsPreview.gst ?? 0) === 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>{t('lineVat')}</span>
+                  <span className="font-medium text-emerald-600">{t('vatWaived')}</span>
+                </div>
+              )}
               <div className="flex justify-between text-muted-foreground">
                 <span>{t('lineShipping')}</span>
                 <span className="font-medium text-foreground">
@@ -526,7 +553,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                       <Loader2 className="h-3 w-3 animate-spin" /> Verifying delivery…
                     </span>
                   ) : (totalsPreview.shippingFee ?? 0) === 0 ? (
-                    <span className="text-emerald-600 dark:text-emerald-400">{t('freeShipping')}</span>
+                    <span className="text-emerald-600">{t('freeShipping')}</span>
                   ) : (
                     `${tc('taka')}${(totalsPreview.shippingFee ?? 0).toLocaleString()}`
                   )}
@@ -550,24 +577,6 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               {paymentMethod === 'cod' ? (
                 <p className="rounded-lg bg-emerald-500/10 px-2 py-1.5 text-xs text-foreground">{t('payLaterSub')}</p>
               ) : null}
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t('lineVat')}</span>
-                <span className="font-medium text-foreground">
-                  {(totalsPreview.gst ?? 0) === 0 ? (
-                    <span className="text-emerald-600 dark:text-emerald-400">{t('vatWaived')}</span>
-                  ) : (
-                    <>
-                      {tc('taka')}
-                      {(totalsPreview.gst ?? 0).toLocaleString()}
-                    </>
-                  )}
-                </span>
-              </div>
-              {(totalsPreview.gst ?? 0) > 0 && (
-                <div className="flex justify-between text-xs text-muted-foreground/80">
-                  <span>{t('lineVatHint', { pct: formatVatPercent(checkoutMeta.gstRate) })}</span>
-                </div>
-              )}
               <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-foreground sm:pt-3 sm:text-base">
                 <span>{t('totalDue')}</span>
                 <span className="text-primary">

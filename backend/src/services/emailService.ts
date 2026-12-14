@@ -160,40 +160,65 @@ export function emailWrapper(
       : `This is an automated email from <strong>${SYSTEM_EMAIL}</strong> (outgoing only — please do not reply directly). Need assistance? Reach us at <a href="mailto:${CONTACT_EMAIL}" style="color:${ACTION_MAGENTA};text-decoration:none;font-weight:600;">${CONTACT_EMAIL}</a>.`;
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
   <title>Blooming Buy</title>
+  <style>
+    :root { color-scheme: light only; supported-color-schemes: light only; }
+    html, body { background-color: ${BG_IVORY} !important; color: ${INK_BODY} !important; }
+    @media (prefers-color-scheme: dark) {
+      html, body, .bb-outer { background-color: ${BG_IVORY} !important; color: ${INK_BODY} !important; }
+      .bb-card { background-color: #FFFFFF !important; color: ${INK_BODY} !important; border-color: ${BORDER_WARM} !important; }
+      .bb-header { background-color: ${BG_IVORY} !important; }
+      .bb-logo-pill { background-color: #FFFFFF !important; border-color: ${BORDER_WARM} !important; }
+      .bb-footer { background-color: ${SURFACE_TINT} !important; color: ${INK_MUTED} !important; }
+      .bb-body { background-color: #FFFFFF !important; color: ${INK_BODY} !important; }
+      h1, h2, h3, strong { color: ${INK_PLUM} !important; }
+      p, td, li { color: ${INK_BODY} !important; }
+    }
+    [data-ogsc] .bb-outer, [data-ogsb] .bb-outer { background-color: ${BG_IVORY} !important; }
+    [data-ogsc] .bb-card, [data-ogsb] .bb-card { background-color: #FFFFFF !important; }
+    [data-ogsc] .bb-logo-pill, [data-ogsb] .bb-logo-pill { background-color: #FFFFFF !important; }
+  </style>
 </head>
-<body style="margin:0;padding:0;background:${BG_IVORY};font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;color:${INK_BODY};-webkit-font-smoothing:antialiased;">
+<body bgcolor="${BG_IVORY}" class="bb-outer" style="margin:0;padding:0;background-color:${BG_IVORY};background:${BG_IVORY};font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;color:${INK_BODY};-webkit-font-smoothing:antialiased;">
   ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;">${preheader}</div>` : ''}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BG_IVORY};padding:32px 16px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BG_IVORY}" class="bb-outer" style="background-color:${BG_IVORY};background:linear-gradient(180deg,#F5EFE4 0%,${BG_IVORY} 50%,#F6F0E6 100%);padding:32px 16px;">
     <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#FFFFFF;border:1px solid ${BORDER_WARM};border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(75,0,75,0.06);">
+      <td align="center" bgcolor="${BG_IVORY}" style="background-color:transparent;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF" class="bb-card" style="max-width:600px;width:100%;background-color:#FFFFFF;border:1px solid ${BORDER_WARM};border-radius:18px;overflow:hidden;box-shadow:0 12px 32px rgba(75,0,75,0.08);">
           <!-- Top luxury plum + gold accent -->
           <tr>
-            <td style="height:5px;background:linear-gradient(90deg,${INK_PLUM} 0%,${ACTION_MAGENTA} 55%,${ACCENT_GOLD} 100%);font-size:0;line-height:0;">&nbsp;</td>
+            <td bgcolor="${INK_PLUM}" style="height:6px;background-color:${INK_PLUM};background:linear-gradient(90deg,${INK_PLUM} 0%,${ACTION_MAGENTA} 55%,${ACCENT_GOLD} 100%);font-size:0;line-height:0;">&nbsp;</td>
           </tr>
-          <!-- Brand header -->
+          <!-- Brand header with locked Blooming Buy light backdrop so dark-mode clients never distort logo -->
           <tr>
-            <td style="background:#FFFFFF;padding:28px 36px 22px;text-align:center;border-bottom:1px solid #F1E9DC;">
-              <a href="${CLIENT_URL}" style="text-decoration:none;display:inline-block;">
-                <img src="${EMAIL_LOGO_URL}" alt="Blooming Buy" width="164" style="display:block;margin:0 auto;width:164px;max-width:56%;height:auto;border:0;" />
-              </a>
-              <p style="margin:10px 0 0;color:${ACCENT_GOLD};font-size:11px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;">Style That Blooms &middot; Quality &amp; Integrity</p>
+            <td bgcolor="${BG_IVORY}" class="bb-header" style="background-color:${BG_IVORY};background:linear-gradient(180deg,#FAF5EC 0%,#FFFFFF 100%);padding:26px 36px 22px;text-align:center;border-bottom:1px solid #EFE5D5;">
+              <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;">
+                <tr>
+                  <td bgcolor="#FFFFFF" class="bb-logo-pill" style="background-color:#FFFFFF;border:1px solid ${BORDER_WARM};border-radius:14px;padding:12px 24px;text-align:center;">
+                    <a href="${CLIENT_URL}" style="text-decoration:none;display:inline-block;">
+                      <img src="${EMAIL_LOGO_URL}" alt="Blooming Buy" width="156" style="display:block;margin:0 auto;width:156px;max-width:100%;height:auto;border:0;" />
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:12px 0 0;color:#9A7A42;font-size:11px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;">Style That Blooms &middot; Quality &amp; Integrity</p>
             </td>
           </tr>
           <!-- Main content -->
           <tr>
-            <td style="padding:36px 36px 32px;color:${INK_BODY};font-size:15px;line-height:1.68;">
+            <td bgcolor="#FFFFFF" class="bb-body" style="background-color:#FFFFFF;padding:34px 36px 30px;color:${INK_BODY};font-size:15px;line-height:1.68;">
               ${body}
             </td>
           </tr>
           <!-- Clean business footer (web address only, no phone or physical address) -->
           <tr>
-            <td style="background:${SURFACE_TINT};border-top:1px solid #F1E9DC;padding:24px 36px;text-align:center;">
+            <td bgcolor="${SURFACE_TINT}" class="bb-footer" style="background-color:${SURFACE_TINT};border-top:1px solid #EFE5D5;padding:24px 36px;text-align:center;">
               <p style="margin:0 0 10px;color:${INK_MUTED};font-size:12px;line-height:1.6;">
                 ${footerNote}
               </p>
@@ -336,7 +361,23 @@ export async function sendOtpEmail(to: string, otp: string, type: string): Promi
 
 export async function sendOrderConfirmation(
   to: string,
-  order: { orderNumber: string; total: number; items: { productTitle: string; quantity: number; unitPrice: number }[] },
+  order: {
+    orderNumber: string;
+    total: number;
+    customerName?: string | null;
+    subtotal?: number;
+    discount?: number;
+    gst?: number;
+    shippingFee?: number;
+    obDiscount?: number;
+    vatInclusive?: boolean;
+    vatRatePercent?: number;
+    paymentMethod?: string;
+    shippingAddress?: string;
+    trackUrl?: string;
+    isGuest?: boolean;
+    items: { productTitle: string; quantity: number; unitPrice: number; lineTotal?: number }[];
+  },
 ): Promise<boolean> {
   const rendered = await renderEmailTemplate('order_confirmation', {
     orderNumber: order.orderNumber,
@@ -344,34 +385,103 @@ export async function sendOrderConfirmation(
   });
   if (rendered) return sendMail(to, rendered.subject, rendered.html, 'order_confirmation', { from: SYSTEM_FROM });
 
-  const itemRows = order.items.map((i, idx) => `
-    <tr style="background:${idx % 2 === 0 ? '#FFFFFF' : SURFACE_TINT};">
-      <td style="padding:12px 14px;border-bottom:1px solid #F1E9DC;color:${INK_BODY};font-size:14px;">${escapeHtml(i.productTitle)}</td>
-      <td style="padding:12px 14px;border-bottom:1px solid #F1E9DC;text-align:center;color:${INK_MUTED};font-size:14px;">${i.quantity}</td>
-      <td style="padding:12px 14px;border-bottom:1px solid #F1E9DC;text-align:right;font-weight:700;color:${INK_PLUM};font-size:14px;">৳${Number(i.unitPrice).toLocaleString()}</td>
-    </tr>`).join('');
+  const money = (n: number) => `৳${Number(n || 0).toLocaleString('en-BD')}`;
+  const greetingName = order.customerName ? `, ${escapeHtml(order.customerName.split(' ')[0])}` : '';
+  const payLabel =
+    String(order.paymentMethod || 'cod').toLowerCase() === 'cod'
+      ? 'Cash on Delivery (COD)'
+      : escapeHtml(String(order.paymentMethod || '').replace(/_/g, ' '));
+  const trackHref = order.trackUrl || `${CLIENT_URL}/en/order-tracking`;
+  const vatPct = order.vatRatePercent != null ? `${Number(order.vatRatePercent)}%` : '';
+
+  const itemRows = order.items.map((i, idx) => {
+    const lineVal = i.lineTotal != null ? Number(i.lineTotal) : Number(i.unitPrice) * Number(i.quantity || 1);
+    return `
+    <tr bgcolor="${idx % 2 === 0 ? '#FFFFFF' : SURFACE_TINT}" style="background-color:${idx % 2 === 0 ? '#FFFFFF' : SURFACE_TINT};">
+      <td style="padding:11px 14px;border-bottom:1px solid #F1E9DC;color:${INK_BODY};font-size:13.5px;">${escapeHtml(i.productTitle)}</td>
+      <td style="padding:11px 10px;border-bottom:1px solid #F1E9DC;text-align:center;color:${INK_MUTED};font-size:13.5px;">${i.quantity}</td>
+      <td style="padding:11px 14px;border-bottom:1px solid #F1E9DC;text-align:right;font-weight:700;color:${INK_PLUM};font-size:13.5px;">${money(lineVal)}</td>
+    </tr>`;
+  }).join('');
+
+  const subtotalVal = order.subtotal != null ? Number(order.subtotal) : Number(order.total);
+  const discountVal = Number(order.discount || 0);
+  const obVal = Number(order.obDiscount || 0);
+  const gstVal = Number(order.gst || 0);
+  const shipVal = order.shippingFee != null ? Number(order.shippingFee) : null;
+  const inclusive = order.vatInclusive !== false;
+
+  const summaryRows = [
+    `<tr><td style="padding:5px 0;color:${INK_MUTED};font-size:13px;">Product Subtotal</td><td style="padding:5px 0;text-align:right;color:${INK_BODY};font-weight:600;font-size:13px;">${money(subtotalVal)}</td></tr>`,
+    discountVal > 0
+      ? `<tr><td style="padding:5px 0;color:#1A7F37;font-size:13px;">Coupon Discount</td><td style="padding:5px 0;text-align:right;color:#1A7F37;font-weight:600;font-size:13px;">&minus;${money(discountVal)}</td></tr>`
+      : '',
+    gstVal > 0 && inclusive
+      ? `<tr><td style="padding:4px 0;color:${INK_MUTED};font-size:12px;">Includes VAT${vatPct ? ` (${vatPct})` : ''}</td><td style="padding:4px 0;text-align:right;color:${INK_MUTED};font-size:12px;">${money(gstVal)}</td></tr>`
+      : '',
+    gstVal > 0 && !inclusive
+      ? `<tr><td style="padding:5px 0;color:${INK_MUTED};font-size:13px;">VAT${vatPct ? ` (${vatPct})` : ''}</td><td style="padding:5px 0;text-align:right;color:${INK_BODY};font-weight:600;font-size:13px;">+${money(gstVal)}</td></tr>`
+      : '',
+    shipVal != null
+      ? `<tr><td style="padding:5px 0;color:${INK_MUTED};font-size:13px;">Delivery</td><td style="padding:5px 0;text-align:right;color:${shipVal === 0 ? '#1A7F37' : INK_BODY};font-weight:600;font-size:13px;">${shipVal === 0 ? 'Free' : money(shipVal)}</td></tr>`
+      : '',
+    obVal > 0
+      ? `<tr><td style="padding:5px 0;color:#1A7F37;font-size:13px;">Bloom Points</td><td style="padding:5px 0;text-align:right;color:#1A7F37;font-weight:600;font-size:13px;">&minus;${money(obVal)}</td></tr>`
+      : '',
+  ].filter(Boolean).join('');
 
   const body = `
-    ${eyebrow('Order Confirmed')}
-    <h2 style="margin:0 0 6px;color:${INK_PLUM};font-size:24px;font-weight:800;">Thank you for your order</h2>
-    <p style="margin:0 0 20px;color:${INK_MUTED};font-size:14px;">Order <strong style="color:${INK_PLUM};">#${escapeHtml(order.orderNumber)}</strong> has been received and is being carefully prepared for dispatch.</p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${BORDER_WARM};border-radius:12px;overflow:hidden;margin:0 0 22px;">
-      <thead><tr style="background:${INK_PLUM};">
-        <th style="padding:11px 14px;text-align:left;color:#FFFFFF;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Item</th>
-        <th style="padding:11px 14px;text-align:center;color:#FFFFFF;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Qty</th>
-        <th style="padding:11px 14px;text-align:right;color:#FFFFFF;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Price</th>
+    ${eyebrow('Order Received')}
+    <h2 style="margin:0 0 8px;color:${INK_PLUM};font-size:24px;font-weight:800;">Thank you for your order${greetingName}!</h2>
+    <p style="margin:0 0 18px;color:${INK_MUTED};font-size:14.5px;line-height:1.65;">
+      Your Blooming Buy order <strong style="color:${INK_PLUM};">#${escapeHtml(order.orderNumber)}</strong> has been received and is now being prepared for dispatch.
+    </p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${SURFACE_TINT}" style="background-color:${SURFACE_TINT};border:1px solid ${BORDER_WARM};border-radius:12px;margin:0 0 20px;">
+      <tr>
+        <td style="padding:14px 18px;font-size:13px;line-height:1.6;color:${INK_BODY};">
+          <div><strong style="color:${INK_PLUM};">Order Number:</strong> #${escapeHtml(order.orderNumber)}</div>
+          <div><strong style="color:${INK_PLUM};">Payment Method:</strong> ${payLabel}</div>
+          ${order.shippingAddress ? `<div><strong style="color:${INK_PLUM};">Delivery Address:</strong> ${escapeHtml(order.shippingAddress)}</div>` : ''}
+        </td>
+      </tr>
+    </table>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${BORDER_WARM};border-radius:12px;overflow:hidden;margin:0 0 18px;">
+      <thead><tr bgcolor="${INK_PLUM}" style="background-color:${INK_PLUM};">
+        <th style="padding:11px 14px;text-align:left;color:#FFFFFF;font-size:11.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Item</th>
+        <th style="padding:11px 10px;text-align:center;color:#FFFFFF;font-size:11.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Qty</th>
+        <th style="padding:11px 14px;text-align:right;color:#FFFFFF;font-size:11.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Amount</th>
       </tr></thead>
       <tbody>${itemRows}</tbody>
-      <tfoot><tr style="background:${SURFACE_TINT};">
-        <td colspan="2" style="padding:14px;font-weight:800;color:${INK_PLUM};font-size:14px;">Order Total</td>
-        <td style="padding:14px;text-align:right;font-weight:900;color:${ACTION_MAGENTA};font-size:18px;">৳${Number(order.total).toLocaleString()}</td>
-      </tr></tfoot>
     </table>
-    <div style="text-align:center;">${btn(`${CLIENT_URL}/en/orders`, 'Track Your Order &rarr;')}</div>`;
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${SURFACE_TINT}" style="background-color:${SURFACE_TINT};border:1px solid ${BORDER_WARM};border-radius:12px;margin:0 0 22px;">
+      <tr>
+        <td style="padding:14px 18px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${summaryRows}
+            <tr>
+              <td style="padding:10px 0 0;border-top:1px solid ${BORDER_WARM};font-weight:800;color:${INK_PLUM};font-size:15px;">Total Payable</td>
+              <td style="padding:10px 0 0;border-top:1px solid ${BORDER_WARM};text-align:right;font-weight:900;color:${ACTION_MAGENTA};font-size:18px;">${money(order.total)}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <div style="text-align:center;">
+      ${btn(trackHref, 'View Full Order &amp; Track &rarr;')}
+    </div>
+    ${order.isGuest ? `<p style="margin:14px 0 0;color:${INK_MUTED};font-size:12.5px;text-align:center;line-height:1.6;">Tip: Create a free Blooming Buy account anytime using <strong>${escapeHtml(to)}</strong> and this order will automatically appear in your order history.</p>` : ''}`;
+
   return sendMail(
     to,
-    `Order Confirmed — #${order.orderNumber} | Blooming Buy`,
-    emailWrapper(body, { variant: 'system', preheader: `Your Blooming Buy order #${order.orderNumber} is confirmed.` }),
+    `Order Received — #${order.orderNumber} | Blooming Buy`,
+    emailWrapper(body, {
+      variant: 'system',
+      preheader: `Order #${order.orderNumber} received — Total ${money(order.total)}. View your full summary inside.`,
+    }),
     'order_confirmation',
     { from: SYSTEM_FROM },
   );

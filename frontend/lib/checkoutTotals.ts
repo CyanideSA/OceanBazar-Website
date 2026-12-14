@@ -27,7 +27,11 @@ export function previewOrderTotals(
   merchandiseSubtotal: number,
   coupon: CouponPreview | null,
   obBdtDiscount: number,
-  extras?: { retailQuantityOrder?: boolean },
+  extras?: {
+    retailQuantityOrder?: boolean;
+    vatRate?: number;
+    priceInclusive?: boolean;
+  },
 ) {
   const cDisc = couponDiscountAmount(merchandiseSubtotal, coupon);
   const w = couponWaivers(coupon?.type);
@@ -36,7 +40,8 @@ export function previewOrderTotals(
     couponFreeService: w.freeService,
     couponFreeVat: w.freeVat,
     retailQuantityOrder: extras?.retailQuantityOrder,
-    priceInclusive: true,
+    vatRate: extras?.vatRate,
+    priceInclusive: extras?.priceInclusive ?? true,
   });
   return totals;
 }

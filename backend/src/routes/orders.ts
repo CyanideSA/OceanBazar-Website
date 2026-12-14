@@ -468,30 +468,48 @@ router.post('/place-guest', async (req: Request, res: Response) => {
     });
   }
 
-  // No Bloom Points earn/redeem for guests.
+  const guestAccessToken = signGuestOrderToken(order.id, guestUser.id);
+  const guestOrderUrl = guestOrderPageUrl(order.id, guestAccessToken);
+
+  // No Bloom Points earn/redeem for guests. Send full order summary email immediately for COD.
   if (method === 'cod') {
     try {
       const { sendOrderConfirmation } = await import('../services/emailService');
-      const { sendOrderConfirmationSms, sendOrderConfirmationWhatsApp } = await import('../services/smsService');
+      const { sendOrderConfirmationSms } = await import('../services/smsService');
+      const addrSummary = [
+        savedAddress.line1,
+        savedAddress.line2,
+        savedAddress.city,
+        savedAddress.district,
+        savedAddress.postalCode,
+      ]
+        .filter(Boolean)
+        .join(', ');
       if (guestUser.email) {
         sendOrderConfirmation(guestUser.email, {
           orderNumber: order.orderNumber,
+          customerName: guestUser.name,
+          subtotal: Number(order.subtotal),
+          discount: Number(order.discount),
+          gst: Number(order.gst),
+          shippingFee: Number(order.shippingFee),
           total: Number(order.total),
+          vatInclusive: taxPolicy?.priceInclusive ?? true,
+          vatRatePercent: taxPolicy?.vatRatePercent,
+          paymentMethod: method,
+          shippingAddress: addrSummary,
+          trackUrl: guestOrderUrl,
+          isGuest: true,
           items: order.items.map((i) => ({
             productTitle: i.productTitle,
             quantity: i.quantity,
             unitPrice: Number(i.unitPrice),
+            lineTotal: Number(i.lineTotal),
           })),
         }).catch(() => {});
       }
       if (guestUser.phone) {
         sendOrderConfirmationSms(guestUser.phone, order.orderNumber).catch(() => {});
-        sendOrderConfirmationWhatsApp(
-          guestUser.phone,
-          order.orderNumber,
-          Number(order.total),
-          order.items.map((i) => ({ productTitle: i.productTitle, quantity: i.quantity })),
-        ).catch(() => {});
       }
     } catch { /* non-fatal */ }
   }
@@ -562,9 +580,6 @@ router.post('/place-guest', async (req: Request, res: Response) => {
       });
     }
   }
-
-  const guestAccessToken = signGuestOrderToken(order.id, guestUser.id);
-  const guestOrderUrl = guestOrderPageUrl(order.id, guestAccessToken);
 
   res.status(201).json({
     order,
@@ -671,7 +686,7 @@ router.post('/track-public', async (req: Request, res: Response) => {
   }
   const phoneDigits = lookupDigits(phone);
   const candidates = await prisma.order.findMany({
-    where: { orderNumber },
+    where: { orderNumber: { equals: orderNumber, mode: 'insensitive' } },
     include: { user: { select: { phone: true, email: true } } },
     take: 8,
   });
@@ -719,7 +734,13 @@ router.post('/track-public', async (req: Request, res: Response) => {
     },
   });
 
+  const guestAccessToken = signGuestOrderToken(refreshed!.id, refreshed!.userId);
+  const guestOrderUrl = guestOrderPageUrl(refreshed!.id, guestAccessToken);
+
   res.json({
+    orderId: refreshed!.id,
+    guestAccessToken,
+    guestOrderUrl,
     orderNumber: refreshed!.orderNumber,
     status: refreshed!.status,
     createdAt: refreshed!.createdAt,
@@ -1119,30 +1140,46 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
   }
 
   // Confirmation email/SMS: COD with free delivery only. Pay-later with delivery fee
-  // and all online methods wait until SSL payment succeeds (payments.ts).
+  // and all online methods wait until online payment succeeds.
   if (paymentMethod === 'cod' && !requiresDeliveryFeePayment) {
     try {
-      const { sendOrderConfirmation } = await import('../services/emailService');
-      const { sendOrderConfirmationSms, sendOrderConfirmationWhatsApp } = await import('../services/smsService');
+      const { sendOrderConfirmation, CLIENT_URL } = await import('../services/emailService');
+      const { sendOrderConfirmationSms } = await import('../services/smsService');
+      const addrSummary = [
+        address.line1,
+        address.line2,
+        address.city,
+        address.district,
+        address.postalCode,
+      ]
+        .filter(Boolean)
+        .join(', ');
       if (user.email) {
         sendOrderConfirmation(user.email, {
           orderNumber: order.orderNumber,
+          customerName: user.name,
+          subtotal: Number(order.subtotal),
+          discount: Number(order.discount),
+          gst: Number(order.gst),
+          shippingFee: Number(order.shippingFee),
+          obDiscount: Number(order.obDiscount),
           total: Number(order.total),
+          vatInclusive: taxPolicy?.priceInclusive ?? true,
+          vatRatePercent: taxPolicy?.vatRatePercent,
+          paymentMethod,
+          shippingAddress: addrSummary,
+          trackUrl: `${CLIENT_URL}/en/account/orders/${order.id}`,
+          isGuest: false,
           items: order.items.map((i) => ({
             productTitle: i.productTitle,
             quantity: i.quantity,
             unitPrice: Number(i.unitPrice),
+            lineTotal: Number(i.lineTotal),
           })),
         }).catch(() => {});
       }
       if (user.phone) {
         sendOrderConfirmationSms(user.phone, order.orderNumber).catch(() => {});
-        sendOrderConfirmationWhatsApp(
-          user.phone,
-          order.orderNumber,
-          Number(order.total),
-          order.items.map((i) => ({ productTitle: i.productTitle, quantity: i.quantity })),
-        ).catch(() => {});
       }
     } catch { /* non-fatal */ }
   }

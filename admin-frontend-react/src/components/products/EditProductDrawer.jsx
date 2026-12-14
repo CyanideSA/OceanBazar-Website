@@ -281,13 +281,26 @@ function KVTable({ rows, onChange }) {
 
 const INITIAL_BAND = { minQty: "", maxQty: "", discount: "" };
 
-function parseBandsFromTierBands(tierBands) {
-  if (!Array.isArray(tierBands) || !tierBands.length) return [{ ...INITIAL_BAND }];
-  return tierBands.map((b) => ({
-    minQty: b?.minQty ?? "",
-    maxQty: b?.maxQty ?? "",
-    discount: b?.discountPct ?? "",
-  }));
+function parseBandsFromPricingRow(row) {
+  const tierBands = row?.tierBands;
+  if (Array.isArray(tierBands) && tierBands.length) {
+    return tierBands.map((b) => ({
+      minQty: b?.minQty ?? "",
+      maxQty: b?.maxQty ?? "",
+      discount: b?.discountPct ?? "",
+    }));
+  }
+  const legacy = [];
+  if (row?.tier1MinQty != null && row?.tier1Discount != null) {
+    legacy.push({ minQty: Number(row.tier1MinQty), maxQty: row?.tier2MinQty ? Number(row.tier2MinQty) - 1 : "", discount: Number(row.tier1Discount) });
+  }
+  if (row?.tier2MinQty != null && row?.tier2Discount != null) {
+    legacy.push({ minQty: Number(row.tier2MinQty), maxQty: row?.tier3MinQty ? Number(row.tier3MinQty) - 1 : "", discount: Number(row.tier2Discount) });
+  }
+  if (row?.tier3MinQty != null && row?.tier3Discount != null) {
+    legacy.push({ minQty: Number(row.tier3MinQty), maxQty: "", discount: Number(row.tier3Discount) });
+  }
+  return legacy.length ? legacy : [{ ...INITIAL_BAND }];
 }
 
 function parseRetailBandsFromForm(rows) {
@@ -464,6 +477,10 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
   const [assets, setAssets] = useState([]);
   const [banners, setBanners] = useState([]);
   const [allTags, setAllTags] = useState([]);
+  const [allBrands, setAllBrands] = useState([]);
+  const [tagSearch, setTagSearch] = useState("");
+  const [newTagInput, setNewTagInput] = useState("");
+  const [creatingTag, setCreatingTag] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState("basic");
@@ -485,17 +502,19 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
     setLoading(true);
     setOptionsReady(false);
     try {
-      const [d, a, tags, bannersRes, trustRes] = await Promise.all([
+      const [d, a, tags, bannersRes, trustRes, brandsRes] = await Promise.all([
         adminApi.productDetail(productId),
         adminApi.productAssets(productId),
         adminApi.tagGroups().catch(() => []),
         adminApi.banners({ productId }).catch(() => ({ banners: [] })),
         adminApi.productTrustBadges(productId).catch(() => ({ badgeIds: [] })),
+        adminApi.brands().catch(() => ({ brands: [] })),
       ]);
       const data = d?.product || d;
       setDetail(data);
       setAssets(Array.isArray(a) ? a : a?.assets || []);
       setBanners(bannersRes?.banners || (Array.isArray(bannersRes) ? bannersRes : []));
+      setAllBrands(Array.isArray(brandsRes) ? brandsRes : brandsRes?.brands || []);
 
       // tagGroups() returns { groups: [{ id, nameEn, tags: [{id, nameEn}] }] }
       const tagList = Array.isArray(tags) 
@@ -530,8 +549,8 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
 
       const hasWholesale = !!wholesale?.price;
       const pricingMode = data?.pricingMode || (hasWholesale ? "tiered" : "non_tiered");
-      const retailBands = parseBandsFromTierBands(retail?.tierBands);
-      const wholesaleBands = parseBandsFromTierBands(wholesale?.tierBands);
+      const retailBands = parseBandsFromPricingRow(retail);
+      const wholesaleBands = parseBandsFromPricingRow(wholesale);
 
       try {
         const [optRes, varRes] = await Promise.all([
@@ -549,9 +568,10 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         titleEn: data?.titleEn || "",
         titleBn: data?.titleBn || "",
         status: data?.status || "active",
-        brand: data?.brand || "",
+        brandId: data?.brandId || data?.brandRelation?.id || "",
+        brand: data?.brandRelation?.nameEn || data?.brand || "",
         sku: data?.sku || "",
-        moq: data?.moq || 1,
+        moq: data?.moq ?? 1,
         stock: data?.stock ?? 0,
         categoryId: primaryCat,
         categoryName,
@@ -560,11 +580,11 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         weight: data?.weight != null ? Number(data.weight) : "",
         weightUnit: data?.weightUnit || "kg",
         pricingMode,
-        retailPrice: retail?.price ? Number(retail.price) : (data?.price ? Number(data.price) : ""),
-        compareAt: retail?.compareAt ? Number(retail.compareAt) : "",
+        retailPrice: retail?.price != null ? Number(retail.price) : (data?.price != null ? Number(data.price) : ""),
+        compareAt: retail?.compareAt != null ? Number(retail.compareAt) : "",
         retailBands,
-        wholesalePrice: wholesale?.price ? Number(wholesale.price) : "",
-        wholesaleCompareAt: wholesale?.compareAt ? Number(wholesale.compareAt) : "",
+        wholesalePrice: wholesale?.price != null ? Number(wholesale.price) : "",
+        wholesaleCompareAt: wholesale?.compareAt != null ? Number(wholesale.compareAt) : "",
         wholesaleBands,
         descriptionEn: data?.descriptionEn || "",
         descriptionBn: data?.descriptionBn || "",
@@ -642,6 +662,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         titleEn: form.titleEn,
         titleBn: form.titleBn || form.titleEn,
         status: form.status,
+        brandId: form.brandId || null,
         brand: form.brand || null,
         sku: form.sku || null,
         moq: Number(form.moq) || 1,
@@ -659,10 +680,10 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         descriptionBn: form.descriptionBn || null,
         ...(attributesExtra !== undefined ? { attributesExtra } : {}),
         ...(specifications !== undefined ? { specifications } : {}),
-        ...(form.retailPrice && {
+        ...(form.retailPrice !== "" && form.retailPrice != null ? {
           retail: {
             price: Number(form.retailPrice),
-            compareAt: form.compareAt ? Number(form.compareAt) : null,
+            compareAt: form.compareAt !== "" && form.compareAt != null ? Number(form.compareAt) : null,
             ...(isTiered && retailTierBandsPayload?.length ? {
               tierBands: retailTierBandsPayload,
               tier1MinQty: null, tier1Discount: null,
@@ -674,11 +695,11 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
               tier3MinQty: null, tier3Discount: null,
             }),
           }
-        }),
-        ...(isTiered && form.wholesalePrice ? {
+        } : {}),
+        ...(isTiered && form.wholesalePrice !== "" && form.wholesalePrice != null && Number(form.wholesalePrice) > 0 ? {
           wholesale: {
             price: Number(form.wholesalePrice),
-            compareAt: form.wholesaleCompareAt ? Number(form.wholesaleCompareAt) : null,
+            compareAt: form.wholesaleCompareAt !== "" && form.wholesaleCompareAt != null ? Number(form.wholesaleCompareAt) : null,
             ...(wholesaleTierBandsPayload?.length ? {
               tierBands: wholesaleTierBandsPayload,
               tier1MinQty: null, tier1Discount: null,
@@ -690,7 +711,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
               tier3MinQty: null, tier3Discount: null,
             }),
           },
-        } : {}),
+        } : { wholesale: null }),
       });
 
       let tagIds = Array.isArray(form.selectedTagIds) ? [...form.selectedTagIds] : [];
@@ -724,8 +745,12 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
       }
 
       if (optionsReady) {
-        await adminApi.replaceProductOptions(productId, toOptionsPayload(optionDraft.options));
-        await adminApi.replaceProductVariants(productId, toVariantsPayload(optionDraft.variants));
+        const urlToId = new Map();
+        (assets || []).forEach((a) => {
+          if (a?.url && a?.id) urlToId.set(a.url, a.id);
+        });
+        await adminApi.replaceProductOptions(productId, toOptionsPayload(optionDraft.options, urlToId));
+        await adminApi.replaceProductVariants(productId, toVariantsPayload(optionDraft.variants, urlToId));
       }
 
       toast.success("Product updated successfully!");
@@ -824,14 +849,47 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Status</label>
                       <select className="crm-input" value={form.status || "active"} onChange={e => set("status", e.target.value)}>
+                        <option value="published">Published</option>
                         <option value="active">Active</option>
                         <option value="draft">Draft</option>
                         <option value="archived">Archived</option>
+                        <option value="suspended">Suspended</option>
                       </select>
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Brand</label>
-                      <input className="crm-input" value={form.brand || ""} onChange={e => set("brand", e.target.value)} placeholder="e.g. Samsung" />
+                      {allBrands.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <select
+                            className="crm-input"
+                            value={form.brandId || ""}
+                            onChange={(e) => {
+                              const nextId = e.target.value;
+                              const picked = allBrands.find((b) => String(b.id) === String(nextId));
+                              setForm((f) => ({
+                                ...f,
+                                brandId: nextId,
+                                brand: picked ? picked.nameEn : (nextId ? f.brand : ""),
+                              }));
+                            }}
+                          >
+                            <option value="">No catalog brand / Custom</option>
+                            {allBrands.map((b) => (
+                              <option key={b.id} value={b.id}>{b.nameEn}</option>
+                            ))}
+                          </select>
+                          {!form.brandId && (
+                            <input
+                              className="crm-input text-xs"
+                              value={form.brand || ""}
+                              onChange={(e) => set("brand", e.target.value)}
+                              placeholder="Or type custom brand name…"
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <input className="crm-input" value={form.brand || ""} onChange={e => set("brand", e.target.value)} placeholder="e.g. Blooming Buy" />
+                      )}
                     </div>
                   </div>
                   <div className="space-y-1.5">
@@ -1110,10 +1168,120 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     ))}
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-crm-text-dim uppercase">Product Tags</label>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-crm-text-dim uppercase">Product Tags</label>
+                      <span className="text-[11px] text-crm-text-muted">{(form.selectedTagIds || []).length} selected</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        className="crm-input flex-1 text-xs"
+                        value={newTagInput}
+                        onChange={(e) => setNewTagInput(e.target.value)}
+                        onKeyDown={async (e) => {
+                          if (e.key !== "Enter") return;
+                          e.preventDefault();
+                          const raw = newTagInput.split(",").map((s) => s.trim()).filter(Boolean);
+                          if (!raw.length || creatingTag) return;
+                          setCreatingTag(true);
+                          try {
+                            const createdIds = [];
+                            for (const name of raw) {
+                              const existing = allTags.find((t) => String(t.nameEn || "").toLowerCase() === name.toLowerCase());
+                              if (existing) {
+                                createdIds.push(existing.id);
+                              } else {
+                                const res = await adminApi.createTag({ nameEn: name, nameBn: name });
+                                const tagObj = res?.tag || res;
+                                if (tagObj?.id != null) {
+                                  setAllTags((prev) => (prev.some((t) => sameId(t.id, tagObj.id)) ? prev : [...prev, tagObj]));
+                                  createdIds.push(tagObj.id);
+                                }
+                              }
+                            }
+                            if (createdIds.length) {
+                              setForm((f) => {
+                                const cur = f.selectedTagIds || [];
+                                const merged = [...cur];
+                                createdIds.forEach((cid) => {
+                                  if (!merged.some((x) => sameId(x, cid))) merged.push(cid);
+                                });
+                                return { ...f, selectedTagIds: merged };
+                              });
+                              setNewTagInput("");
+                              toast.success(createdIds.length === 1 ? "Tag added" : `${createdIds.length} tags added`);
+                            }
+                          } catch (err) {
+                            toast.error(err?.response?.data?.error || "Failed to add tag");
+                          } finally {
+                            setCreatingTag(false);
+                          }
+                        }}
+                        placeholder="Add new tag(s), comma-separated (press Enter)…"
+                      />
+                      <button
+                        type="button"
+                        disabled={creatingTag || !newTagInput.trim()}
+                        onClick={async () => {
+                          const raw = newTagInput.split(",").map((s) => s.trim()).filter(Boolean);
+                          if (!raw.length || creatingTag) return;
+                          setCreatingTag(true);
+                          try {
+                            const createdIds = [];
+                            for (const name of raw) {
+                              const existing = allTags.find((t) => String(t.nameEn || "").toLowerCase() === name.toLowerCase());
+                              if (existing) {
+                                createdIds.push(existing.id);
+                              } else {
+                                const res = await adminApi.createTag({ nameEn: name, nameBn: name });
+                                const tagObj = res?.tag || res;
+                                if (tagObj?.id != null) {
+                                  setAllTags((prev) => (prev.some((t) => sameId(t.id, tagObj.id)) ? prev : [...prev, tagObj]));
+                                  createdIds.push(tagObj.id);
+                                }
+                              }
+                            }
+                            if (createdIds.length) {
+                              setForm((f) => {
+                                const cur = f.selectedTagIds || [];
+                                const merged = [...cur];
+                                createdIds.forEach((cid) => {
+                                  if (!merged.some((x) => sameId(x, cid))) merged.push(cid);
+                                });
+                                return { ...f, selectedTagIds: merged };
+                              });
+                              setNewTagInput("");
+                              toast.success(createdIds.length === 1 ? "Tag added" : `${createdIds.length} tags added`);
+                            }
+                          } catch (err) {
+                            toast.error(err?.response?.data?.error || "Failed to add tag");
+                          } finally {
+                            setCreatingTag(false);
+                          }
+                        }}
+                        className="crm-btn crm-btn-primary text-xs px-3 shrink-0 disabled:opacity-50"
+                      >
+                        {creatingTag ? "Adding…" : "+ Add Tag"}
+                      </button>
+                    </div>
+                    <input
+                      className="crm-input text-xs"
+                      value={tagSearch}
+                      onChange={(e) => setTagSearch(e.target.value)}
+                      placeholder="Filter existing tags…"
+                    />
                     <div className="flex flex-wrap gap-2 p-3 bg-crm-bg-hover rounded-xl max-h-48 overflow-y-auto">
-                      {allTags.map(tag => {
+                      {allTags
+                        .filter((tag) => {
+                          const q = tagSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            String(tag.nameEn || "").toLowerCase().includes(q) ||
+                            String(tag.nameBn || "").toLowerCase().includes(q) ||
+                            String(tag.slug || "").toLowerCase().includes(q)
+                          );
+                        })
+                        .map(tag => {
                         const selected = (form.selectedTagIds || []).some((id) => sameId(id, tag.id));
                         return (
                           <button key={tag.id} type="button"
@@ -1135,7 +1303,6 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                       })}
                       {allTags.length === 0 && <p className="text-xs text-crm-text-muted">No tags available</p>}
                     </div>
-                    <p className="text-xs text-crm-text-muted">{(form.selectedTagIds || []).length} tag(s) selected</p>
                   </div>
 
                   <ProductTrustBadgeField

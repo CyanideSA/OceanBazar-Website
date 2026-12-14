@@ -6,7 +6,7 @@ import { GtmHeadScript, GtmNoscript } from '@/components/analytics/GtmSnippet';
 import AdsSession from '@/components/analytics/AdsSession';
 import './globals.css';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://bloomingbuy.shop';
 
 const poppins = Poppins({
   subsets: ['latin'],
