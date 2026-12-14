@@ -278,8 +278,8 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
         ...(b.seoDescription !== undefined && { seoDescription: b.seoDescription }),
         ...(b.weight !== undefined && { weight: b.weight }),
         ...(b.weightUnit !== undefined && { weightUnit: b.weightUnit }),
-        ...(b.specifications !== undefined && { specifications: b.specifications as Prisma.InputJsonValue }),
-        ...(b.attributesExtra !== undefined && { attributesExtra: b.attributesExtra as Prisma.InputJsonValue }),
+        ...(b.specifications !== undefined && { specifications: jsonOrDbNull(b.specifications) }),
+        ...(b.attributesExtra !== undefined && { attributesExtra: jsonOrDbNull(b.attributesExtra) }),
       },
     });
 
@@ -597,52 +597,99 @@ router.get('/products/:id/assets', async (req: Request, res: Response) => {
 });
 
 router.post('/products/:id/assets/upload', requireRole('super_admin', 'admin'), memUpload.single('file'), async (req: Request, res: Response) => {
-  const productId = routeParam(req.params.id);
-  if (!req.file) { res.status(400).json({ error: 'No file' }); return; }
-  const mime = req.file.mimetype || '';
-  const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
-  const uploaded = await uploadMedia(req.file.buffer, 'products', { resourceType: rt });
-  const count = await prisma.productAsset.count({ where: { productId } });
-  const assetType = (req.body.assetType as string) || (mime.startsWith('video/') ? 'video' : 'image');
-  const asset = await prisma.productAsset.create({
-    data: {
-      productId,
-      url: uploaded.secureUrl || uploaded.url,
-      assetType,
-      isPrimary: req.body.isPrimary === 'true' || count === 0,
-      sortOrder: count,
-      mimeType: mime || null,
-      fileSize: req.file.size ? BigInt(req.file.size) : null,
-    },
-  });
-  res.status(201).json({ asset });
+  try {
+    const productId = routeParam(req.params.id);
+    if (!req.file) { res.status(400).json({ error: 'No file' }); return; }
+    const mime = req.file.mimetype || '';
+    const requestedType = String(req.body.assetType || '').toLowerCase();
+    const isVideo = requestedType === 'video' || mime.startsWith('video/');
+    const rt: 'image' | 'video' | 'auto' = isVideo ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
+    const uploaded = await uploadMedia(req.file.buffer, isVideo ? 'products/videos' : 'products', { resourceType: rt });
+    const count = await prisma.productAsset.count({ where: { productId } });
+    const assetType = isVideo ? 'video' : (requestedType || 'image');
+    const shouldBePrimary = !isVideo && (req.body.isPrimary === 'true' || count === 0);
+    const asset = await prisma.productAsset.create({
+      data: {
+        productId,
+        url: uploaded.secureUrl || uploaded.url,
+        assetType,
+        isPrimary: shouldBePrimary,
+        sortOrder: count,
+        mimeType: mime || null,
+        fileSize: req.file.size ? BigInt(req.file.size) : null,
+      },
+    });
+    void invalidateStorefrontCatalogCache();
+    res.status(201).json({
+      asset: {
+        ...asset,
+        fileSize: asset.fileSize != null ? Number(asset.fileSize) : null,
+      },
+    });
+  } catch (err: any) {
+    console.error('[studio] POST /products/:id/assets/upload failed:', err?.message || err);
+    res.status(err?.http_code && err.http_code >= 400 && err.http_code < 500 ? err.http_code : 500).json({
+      error: err?.message || 'Asset upload failed',
+    });
+  }
 });
 
 router.put('/products/:id/assets/:assetId', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { url, assetType, isPrimary, sortOrder, altEn, altBn } = req.body;
-  const asset = await prismaAny.productAsset.update({
-    where: { id: routeParam(req.params.assetId) },
-    data: {
-      ...(url !== undefined && { url }),
-      ...(assetType !== undefined && { assetType }),
-      ...(isPrimary !== undefined && { isPrimary }),
-      ...(sortOrder !== undefined && { sortOrder }),
-      ...(altEn !== undefined && { altEn }),
-      ...(altBn !== undefined && { altBn }),
-    },
-  });
-  res.json({ asset });
+  try {
+    const productId = routeParam(req.params.id);
+    const assetId = parseInt(routeParam(req.params.assetId), 10);
+    if (!Number.isFinite(assetId)) { res.status(400).json({ error: 'Invalid assetId' }); return; }
+    const { url, assetType, isPrimary, sortOrder, altEn, altBn } = req.body || {};
+    if (isPrimary === true) {
+      await prisma.productAsset.updateMany({ where: { productId, assetType: 'image' }, data: { isPrimary: false } });
+    }
+    const asset = await prisma.productAsset.update({
+      where: { id: assetId },
+      data: {
+        ...(url !== undefined && { url }),
+        ...(assetType !== undefined && { assetType }),
+        ...(isPrimary !== undefined && { isPrimary: Boolean(isPrimary) }),
+        ...(sortOrder !== undefined && { sortOrder: Number(sortOrder) }),
+        ...(altEn !== undefined && { altEn }),
+        ...(altBn !== undefined && { altBn }),
+      },
+    });
+    void invalidateStorefrontCatalogCache();
+    res.json({ asset: { ...asset, fileSize: asset.fileSize != null ? Number(asset.fileSize) : null } });
+  } catch (err: any) {
+    console.error('[studio] PUT /products/:id/assets/:assetId failed:', err?.message || err);
+    res.status(500).json({ error: err?.message || 'Failed to update asset' });
+  }
 });
 
 router.delete('/products/:id/assets/:assetId', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  await prismaAny.productAsset.delete({ where: { id: routeParam(req.params.assetId) } });
-  res.json({ ok: true });
+  try {
+    const assetId = parseInt(routeParam(req.params.assetId), 10);
+    if (!Number.isFinite(assetId)) { res.status(400).json({ error: 'Invalid assetId' }); return; }
+    await prisma.productAsset.delete({ where: { id: assetId } });
+    void invalidateStorefrontCatalogCache();
+    res.json({ ok: true });
+  } catch (err: any) {
+    console.error('[studio] DELETE /products/:id/assets/:assetId failed:', err?.message || err);
+    res.status(500).json({ error: err?.message || 'Failed to delete asset' });
+  }
 });
 
 router.patch('/products/:id/assets/reorder', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const items = req.body as Array<{ id: string; sortOrder: number }>;
-  await Promise.all(items.map((item) => prismaAny.productAsset.update({ where: { id: item.id }, data: { sortOrder: item.sortOrder } })));
-  res.json({ ok: true });
+  try {
+    const items = Array.isArray(req.body) ? (req.body as Array<{ id: number | string; sortOrder: number }>) : [];
+    await Promise.all(
+      items
+        .map((item) => ({ id: Number(item.id), sortOrder: Number(item.sortOrder) }))
+        .filter((item) => Number.isFinite(item.id))
+        .map((item) => prisma.productAsset.update({ where: { id: item.id }, data: { sortOrder: item.sortOrder } })),
+    );
+    void invalidateStorefrontCatalogCache();
+    res.json({ ok: true });
+  } catch (err: any) {
+    console.error('[studio] PATCH /products/:id/assets/reorder failed:', err?.message || err);
+    res.status(500).json({ error: err?.message || 'Failed to reorder assets' });
+  }
 });
 
 // ─── Product Pricing ─────────────────────────────────────────────────────────
@@ -694,13 +741,20 @@ router.get('/products/:id/tags', async (req: Request, res: Response) => {
 });
 
 router.put('/products/:id/tags', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const productId = routeParam(req.params.id);
-  const { tagIds } = req.body as { tagIds: number[] };
-  await prismaAny.productTag.deleteMany({ where: { productId } });
-  if (tagIds?.length) {
-    await prismaAny.productTag.createMany({ data: tagIds.map((tagId) => ({ productId, tagId })), skipDuplicates: true });
+  try {
+    const productId = routeParam(req.params.id);
+    const rawIds = Array.isArray(req.body?.tagIds) ? req.body.tagIds : [];
+    const tagIds = rawIds.map((t: unknown) => Number(t)).filter((n: number) => Number.isFinite(n));
+    await prismaAny.productTag.deleteMany({ where: { productId } });
+    if (tagIds.length) {
+      await prismaAny.productTag.createMany({ data: tagIds.map((tagId: number) => ({ productId, tagId })), skipDuplicates: true });
+    }
+    void invalidateStorefrontCatalogCache();
+    res.json({ ok: true });
+  } catch (err: any) {
+    console.error('[studio] PUT /products/:id/tags failed:', err?.message || err);
+    res.status(500).json({ error: err?.message || 'Failed to update tags' });
   }
-  res.json({ ok: true });
 });
 
 // ─── Product trust badges ────────────────────────────────────────────────────
@@ -1076,41 +1130,64 @@ router.get('/banners', async (req: Request, res: Response) => {
 });
 
 router.post('/banners', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { productId, categoryId, imageUrl, linkUrl, title, placement, sortOrder, enabled } = req.body;
-  const banner = await prisma.productBanner.create({
-    data: {
-      productId: productId ?? null,
-      categoryId: categoryId ?? null,
-      imageUrl,
-      linkUrl: linkUrl ?? null,
-      title: title ?? null,
-      placement: placement ?? 'ALL',
-      sortOrder: sortOrder ?? 0,
-      enabled: enabled ?? true,
-    },
-  });
-  res.status(201).json({ banner });
+  try {
+    const { productId, categoryId, imageUrl, linkUrl, title, placement, sortOrder, enabled } = req.body || {};
+    if (!imageUrl) { res.status(400).json({ error: 'imageUrl is required' }); return; }
+    const banner = await prisma.productBanner.create({
+      data: {
+        productId: productId ?? null,
+        categoryId: categoryId ?? null,
+        imageUrl,
+        linkUrl: linkUrl ?? null,
+        title: title ?? null,
+        placement: placement ?? 'ALL',
+        sortOrder: Number(sortOrder ?? 0),
+        enabled: enabled ?? true,
+      },
+    });
+    void invalidateStorefrontCatalogCache();
+    res.status(201).json({ banner });
+  } catch (err: any) {
+    console.error('[studio] POST /banners failed:', err?.message || err);
+    res.status(500).json({ error: err?.message || 'Failed to create banner' });
+  }
 });
 
 router.put('/banners/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { imageUrl, linkUrl, title, placement, sortOrder, enabled } = req.body;
-  const banner = await prisma.productBanner.update({
-    where: { id: parseInt(routeParam(req.params.id)) },
-    data: {
-      ...(imageUrl !== undefined && { imageUrl }),
-      ...(linkUrl !== undefined && { linkUrl }),
-      ...(title !== undefined && { title }),
-      ...(placement !== undefined && { placement }),
-      ...(sortOrder !== undefined && { sortOrder }),
-      ...(enabled !== undefined && { enabled }),
-    },
-  });
-  res.json({ banner });
+  try {
+    const id = parseInt(routeParam(req.params.id), 10);
+    if (!Number.isFinite(id)) { res.status(400).json({ error: 'Invalid banner id' }); return; }
+    const { imageUrl, linkUrl, title, placement, sortOrder, enabled } = req.body || {};
+    const banner = await prisma.productBanner.update({
+      where: { id },
+      data: {
+        ...(imageUrl !== undefined && { imageUrl }),
+        ...(linkUrl !== undefined && { linkUrl }),
+        ...(title !== undefined && { title }),
+        ...(placement !== undefined && { placement }),
+        ...(sortOrder !== undefined && { sortOrder: Number(sortOrder) }),
+        ...(enabled !== undefined && { enabled: Boolean(enabled) }),
+      },
+    });
+    void invalidateStorefrontCatalogCache();
+    res.json({ banner });
+  } catch (err: any) {
+    console.error('[studio] PUT /banners/:id failed:', err?.message || err);
+    res.status(500).json({ error: err?.message || 'Failed to update banner' });
+  }
 });
 
-router.delete('/banners/:id', requireRole('super_admin'), async (req: Request, res: Response) => {
-  await prisma.productBanner.delete({ where: { id: parseInt(routeParam(req.params.id)) } });
-  res.json({ ok: true });
+router.delete('/banners/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  try {
+    const id = parseInt(routeParam(req.params.id), 10);
+    if (!Number.isFinite(id)) { res.status(400).json({ error: 'Invalid banner id' }); return; }
+    await prisma.productBanner.delete({ where: { id } });
+    void invalidateStorefrontCatalogCache();
+    res.json({ ok: true });
+  } catch (err: any) {
+    console.error('[studio] DELETE /banners/:id failed:', err?.message || err);
+    res.status(500).json({ error: err?.message || 'Failed to delete banner' });
+  }
 });
 
 // ─── Tag Groups + Tags ───────────────────────────────────────────────────────

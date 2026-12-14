@@ -2816,15 +2816,22 @@ router.post('/media/upload', requireAdmin, memUpload.single('file'), async (req:
 });
 
 router.post('/media/upload-multiple', requireAdmin, memUpload.array('files', 20), async (req: Request, res: Response) => {
-  const files = req.files as Express.Multer.File[];
-  if (!files || files.length === 0) { res.status(400).json({ error: 'No files' }); return; }
-  const folder = (req.body.folder as string) || 'media';
-  const results = await Promise.all(files.map(f => {
-    const mime = f.mimetype || '';
-    const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
-    return uploadMedia(f.buffer, folder, { resourceType: rt });
-  }));
-  res.json({ results });
+  try {
+    const files = req.files as Express.Multer.File[];
+    if (!files || files.length === 0) { res.status(400).json({ error: 'No files' }); return; }
+    const folder = String((req.body.folder as string) || 'media').replace(/^\/+|\/+$/g, '') || 'media';
+    const results = await Promise.all(files.map((f) => {
+      const mime = f.mimetype || '';
+      const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
+      return uploadMedia(f.buffer, folder, { resourceType: rt });
+    }));
+    res.json({ results });
+  } catch (err: any) {
+    console.error('[admin/media/upload-multiple]', err?.message || err);
+    res.status(err?.http_code && err.http_code >= 400 && err.http_code < 500 ? err.http_code : 500).json({
+      error: err?.message || 'Upload failed',
+    });
+  }
 });
 
 router.delete('/media/delete', requireAdmin, async (req: Request, res: Response) => {
@@ -2873,8 +2880,15 @@ router.post('/products/upload', requireAdmin, memUpload.single('file'), async (r
   if (!req.file) { res.status(400).json({ error: 'No file' }); return; }
   const mime = req.file.mimetype || '';
   const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
-  const result = await uploadMedia(req.file.buffer, 'products', { resourceType: rt });
-  res.json(result);
+  try {
+    const result = await uploadMedia(req.file.buffer, 'products', { resourceType: rt });
+    res.json(result);
+  } catch (err: any) {
+    console.error('[admin/products/upload]', err?.message || err);
+    res.status(err?.http_code && err.http_code >= 400 && err.http_code < 500 ? err.http_code : 500).json({
+      error: err?.message || 'Upload failed',
+    });
+  }
 });
 
 // ─── Wholesale approve/revoke (CRM calls) ───────────────────────────────────

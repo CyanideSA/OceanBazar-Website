@@ -253,7 +253,7 @@ export const adminApi = {
     return api
       .post("/api/admin/media/upload", formData, {
         headers: { "Content-Type": "multipart/form-data" },
-        timeout: 120000,
+        timeout: 180000,
       })
       .then((r) => r.data);
   },
@@ -262,7 +262,8 @@ export const adminApi = {
     formData.append("file", file);
     return api
       .post("/api/admin/products/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" }
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 180000,
       })
       .then((r) => r.data);
   },
@@ -315,7 +316,8 @@ export const adminApi = {
     formData.append("assetType", assetType);
     formData.append("isPrimary", String(isPrimary));
     return api.post(`/api/admin/products/${productId}/assets/upload`, formData, {
-      headers: { "Content-Type": "multipart/form-data" }
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 180000,
     }).then((r) => r.data);
   },
   updateProductAsset: (productId, assetId, payload) =>
@@ -663,14 +665,14 @@ export const adminApi = {
     fd.append("file", file);
     if (folder) fd.append("folder", folder);
     if (tags) fd.append("tags", tags);
-    return api.post("/api/admin/media/upload", fd, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data);
+    return api.post("/api/admin/media/upload", fd, { headers: { "Content-Type": "multipart/form-data" }, timeout: 180000 }).then((r) => r.data);
   },
   mediaUploadMultiple: (files, folder, tags) => {
     const fd = new FormData();
     files.forEach((f) => fd.append("files", f));
     if (folder) fd.append("folder", folder);
     if (tags) fd.append("tags", tags);
-    return api.post("/api/admin/media/upload-multiple", fd, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data);
+    return api.post("/api/admin/media/upload-multiple", fd, { headers: { "Content-Type": "multipart/form-data" }, timeout: 180000 }).then((r) => r.data);
   },
   mediaList: (params) => api.get("/api/admin/media/list", { params: params || {} }).then((r) => r.data),
   mediaDelete: (publicId, resourceType, url) => {

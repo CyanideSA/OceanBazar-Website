@@ -45,7 +45,7 @@ const INITIAL_FORM = {
   descriptionBn: "",
   seoTitle: "", seoDescription: "",
   keyAttributes: [{ key: "", value: "" }],
-  specifications: [],
+  specifications: [{ key: "", value: "" }],
   isFeatured: false, isBestRated: false, isBestSeller: false, isTopTrending: false,
   selectedTrustBadgeIds: [],
   complianceConfirmed: false,
@@ -552,25 +552,43 @@ function MediaUploader({ assets, onChange }) {
   };
 
   const handleFiles = async (files) => {
-    if (!files.length) return;
+    if (!files || !files.length) return;
+    const remaining = 20 - assets.length;
+    if (remaining <= 0) {
+      toast.error("Maximum 20 images allowed");
+      return;
+    }
+    const batch = Array.from(files).slice(0, remaining);
     setUploading(true);
     const newAssets = [...assets];
-    for (const file of Array.from(files)) {
+    let uploadedCount = 0;
+    for (const file of batch) {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 50 MB upload limit`);
+        continue;
+      }
       try {
         const result = await uploadFile(file);
+        const url = result?.secureUrl || result?.url;
+        if (!url) throw new Error("Server returned no image URL");
         newAssets.push({
-          url: result.secureUrl || result.url,
+          url,
           publicId: result.publicId,
           assetType: "image",
           isPrimary: newAssets.length === 0,
           sortOrder: newAssets.length,
           _localName: file.name,
         });
-      } catch {
-        toast.error(`Failed to upload ${file.name}. Check file size and try again.`);
+        uploadedCount++;
+      } catch (err) {
+        const msg = err?.response?.data?.error || err?.message || "Check file size and try again.";
+        toast.error(`Failed to upload ${file.name}`, msg);
       }
     }
-    onChange(newAssets);
+    if (uploadedCount > 0) {
+      onChange(newAssets);
+      toast.success(uploadedCount === 1 ? "Image uploaded" : `Uploaded ${uploadedCount} images`);
+    }
     setUploading(false);
   };
 
@@ -662,10 +680,14 @@ function MediaUploader({ assets, onChange }) {
 
 /* ─── Unlimited key-value rows ─────────────────────────────────────────── */
 function KVTable({ rows, onChange, addLabel = "Add Row" }) {
-  const add = () => onChange([...rows, { key: "", value: "" }]);
-  const remove = (i) => onChange(rows.filter((_, j) => j !== i));
+  const safeRows = Array.isArray(rows) && rows.length ? rows : [{ key: "", value: "" }];
+  const add = () => onChange([...safeRows, { key: "", value: "" }]);
+  const remove = (i) => {
+    const next = safeRows.filter((_, j) => j !== i);
+    onChange(next.length ? next : [{ key: "", value: "" }]);
+  };
   const update = (i, field, val) => {
-    const next = [...rows];
+    const next = [...safeRows];
     next[i] = { ...next[i], [field]: val };
     onChange(next);
   };
@@ -680,7 +702,7 @@ function KVTable({ rows, onChange, addLabel = "Add Row" }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, i) => (
+          {safeRows.map((row, i) => (
             <tr key={i} className="border-b border-crm-border/50">
               <td className="py-1 px-1">
                 <input
@@ -1106,7 +1128,12 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
             sortOrder: i,
             enabled: true,
           });
-        } catch { /* non-fatal */ }
+        } catch (bannerErr) {
+          toast.error(
+            `Banner #${i + 1} failed to attach`,
+            bannerErr?.response?.data?.error || bannerErr?.message || "Banner save failed"
+          );
+        }
       }
 
       const createdAssets = updated?.product?.productAssets?.length

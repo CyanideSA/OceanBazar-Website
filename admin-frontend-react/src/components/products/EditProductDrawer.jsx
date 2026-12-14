@@ -38,13 +38,20 @@ function AssetGrid({ productId, assets, onReload }) {
   const upload = async (files) => {
     if (!files?.length) return;
     setUploading(true);
+    let ok = 0;
     for (const file of Array.from(files)) {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 50 MB upload limit`);
+        continue;
+      }
       try {
-        await adminApi.uploadProductAsset(productId, file, "image", assets.length === 0);
-      } catch {
-        toast.error(`Failed to upload ${file.name}`);
+        await adminApi.uploadProductAsset(productId, file, "image", assets.length === 0 && ok === 0);
+        ok++;
+      } catch (err) {
+        toast.error(`Failed to upload ${file.name}`, err?.response?.data?.error || err?.message || "Upload failed");
       }
     }
+    if (ok > 0) toast.success(ok === 1 ? "Image uploaded" : `Uploaded ${ok} images`);
     setUploading(false);
     onReload();
   };
@@ -76,7 +83,7 @@ function AssetGrid({ productId, assets, onReload }) {
         <p className="text-xs text-crm-text-dim">Drop images or click to upload</p>
         {uploading && <p className="text-xs text-crm-primary mt-1 animate-pulse">Uploading…</p>}
         <input ref={fileRef} type="file" multiple accept="image/*" className="hidden"
-          onChange={e => upload(e.target.files)} />
+          onChange={e => { upload(e.target.files); e.target.value = ""; }} />
       </div>
       {assets.length > 0 && (
         <div className="grid grid-cols-4 gap-2">
@@ -88,11 +95,11 @@ function AssetGrid({ productId, assets, onReload }) {
               )}
               <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col gap-1 items-center justify-center transition-opacity">
                 {!a.isPrimary && (
-                  <button onClick={() => setPrimary(a.id)} className="text-[10px] bg-crm-primary text-white px-2 py-0.5 rounded font-semibold">
+                  <button type="button" onClick={() => setPrimary(a.id)} className="text-[10px] bg-crm-primary text-white px-2 py-0.5 rounded font-semibold">
                     Set Primary
                   </button>
                 )}
-                <button onClick={() => remove(a.id)} className="text-[10px] bg-crm-danger text-white px-2 py-0.5 rounded font-semibold">
+                <button type="button" onClick={() => remove(a.id)} className="text-[10px] bg-crm-danger text-white px-2 py-0.5 rounded font-semibold">
                   Remove
                 </button>
               </div>
@@ -113,13 +120,20 @@ function VideoAssetSection({ productId, assets, onReload }) {
   const upload = async (files) => {
     if (!files?.length) return;
     setUploading(true);
+    let ok = 0;
     for (const file of Array.from(files)) {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 50 MB upload limit`);
+        continue;
+      }
       try {
         await adminApi.uploadProductAsset(productId, file, "video", false);
-      } catch {
-        toast.error(`Failed to upload ${file.name}`);
+        ok++;
+      } catch (err) {
+        toast.error(`Failed to upload ${file.name}`, err?.response?.data?.error || err?.message || "Upload failed");
       }
     }
+    if (ok > 0) toast.success(ok === 1 ? "Video uploaded" : `Uploaded ${ok} videos`);
     setUploading(false);
     onReload();
   };
@@ -144,15 +158,15 @@ function VideoAssetSection({ productId, assets, onReload }) {
         <p className="text-xs text-crm-text-dim">Drop videos or click to upload (max 5)</p>
         {uploading && <p className="text-xs text-crm-purple mt-1 animate-pulse">Uploading...</p>}
         <input ref={fileRef} type="file" multiple accept="video/*" className="hidden"
-          onChange={e => upload(e.target.files)} />
+          onChange={e => { upload(e.target.files); e.target.value = ""; }} />
       </div>
       {assets.length > 0 && (
         <div className="space-y-2">
           {assets.map(a => (
             <div key={a.id} className="flex items-center gap-3 p-2 bg-crm-bg-hover rounded-lg border border-crm-border">
-              <FiFilm size={18} className="text-crm-purple flex-shrink-0" />
+              <video src={normalizeProductImageUrl(a.url)} muted playsInline controls className="w-24 h-14 rounded object-cover bg-black flex-shrink-0" />
               <p className="text-xs text-crm-text-dim truncate flex-1">{a.url?.split("/").pop() || "Video"}</p>
-              <button onClick={() => remove(a.id)} className="text-crm-text-muted hover:text-crm-danger p-1">
+              <button type="button" onClick={() => remove(a.id)} className="text-crm-text-muted hover:text-crm-danger p-1">
                 <FiTrash2 size={13} />
               </button>
             </div>
@@ -172,7 +186,12 @@ function BannerSection({ productId, banners, productTitle, onReload }) {
   const upload = async (files) => {
     if (!files?.length) return;
     setUploading(true);
+    let ok = 0;
     for (const file of Array.from(files)) {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 50 MB upload limit`);
+        continue;
+      }
       try {
         const r = await adminApi.uploadMedia(file, "banners");
         await adminApi.createBanner({
@@ -180,13 +199,15 @@ function BannerSection({ productId, banners, productTitle, onReload }) {
           imageUrl: r.secureUrl || r.url,
           title: productTitle || null,
           placement: "product",
-          sortOrder: banners.length,
+          sortOrder: banners.length + ok,
           enabled: true,
         });
-      } catch {
-        toast.error(`Failed to upload banner ${file.name}`);
+        ok++;
+      } catch (err) {
+        toast.error(`Failed to upload banner ${file.name}`, err?.response?.data?.error || err?.message || "Upload failed");
       }
     }
+    if (ok > 0) toast.success(ok === 1 ? "Banner uploaded" : `Uploaded ${ok} banners`);
     setUploading(false);
     onReload();
   };

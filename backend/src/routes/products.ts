@@ -876,7 +876,10 @@ export function formatProduct(p: ProductPayload, lang: string, opts?: { orderCou
     ? (p.descriptionBn || p.descriptionEn)
     : (p.descriptionEn || p.descriptionBn);
   const sortedImages = [...p.productAssets].sort((a, b) => a.sortOrder - b.sortOrder);
-  const primaryImage = sortedImages.find((i) => i.isPrimary) ?? sortedImages[0];
+  const primaryImage =
+    sortedImages.find((i) => i.isPrimary && i.assetType !== 'video') ??
+    sortedImages.find((i) => i.assetType !== 'video') ??
+    sortedImages[0];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const retailPricing = p.pricing.find((pr: any) => pr.customerType === 'retail');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
