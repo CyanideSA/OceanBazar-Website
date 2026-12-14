@@ -6,6 +6,7 @@ import { requireRole } from '../../middleware/auth';
 import { routeParam } from '../../utils/params';
 import { recordAdminAudit } from '../../lib/adminAudit';
 import { requireAdminReauth } from '../../middleware/adminReauth';
+import { sendTeamInviteEmail } from '../../services/emailService';
 
 const router = Router();
 
@@ -33,42 +34,81 @@ router.get('/members/:id', async (req: Request, res: Response) => {
   res.json({ member });
 });
 
-// POST /api/admin/team/members — create staff/admin
+// POST /api/admin/team/members — create staff/admin & send official Blooming Buy invite email
 router.post('/members', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { name, username, email, password, role } = req.body;
-  if (!name || !username || !email || !password) {
-    res.status(400).json({ error: 'name, username, email, password required' });
-    return;
+  try {
+    const { name, username, email, password, role } = req.body || {};
+    if (!name || !username || !email || !password) {
+      res.status(400).json({ error: 'name, username, email, password required' });
+      return;
+    }
+
+    // Only super_admin can create admin/super_admin
+    const callerRole = req.admin!.role;
+    if (role === 'super_admin' && callerRole !== 'super_admin') {
+      res.status(403).json({ error: 'Only super_admin can create super_admin accounts' });
+      return;
+    }
+
+    const cleanEmail = String(email).trim();
+    const cleanUsername = String(username).trim();
+    const cleanName = String(name).trim();
+
+    const existing = await prisma.adminUser.findFirst({
+      where: { OR: [{ username: cleanUsername }, { email: cleanEmail }] },
+    });
+    if (existing) { res.status(409).json({ error: 'Username or email already exists' }); return; }
+
+    const passwordHash = await bcrypt.hash(String(password), 12);
+    const member = await prisma.adminUser.create({
+      data: {
+        name: cleanName,
+        username: cleanUsername,
+        email: cleanEmail,
+        passwordHash,
+        role: (role as 'super_admin' | 'admin' | 'staff') || 'staff',
+        mustChangePassword: true,
+        twoFaEnabled: false,
+        twoFaSecret: null,
+      },
+    });
+
+    let inviterName = 'Blooming Buy Leadership';
+    try {
+      const inviter = await prisma.adminUser.findUnique({
+        where: { id: req.admin!.adminId },
+        select: { name: true },
+      });
+      if (inviter?.name) inviterName = inviter.name;
+    } catch { /* non-fatal */ }
+
+    const emailSent = await sendTeamInviteEmail({
+      to: cleanEmail,
+      name: cleanName,
+      username: cleanUsername,
+      password: String(password),
+      role: member.role,
+      invitedBy: inviterName,
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        adminId: req.admin!.adminId,
+        action: 'CREATE_TEAM_MEMBER',
+        targetType: 'admin_user',
+        targetId: String(member.id),
+        details: { username: cleanUsername, role: member.role, emailSent },
+      },
+    });
+
+    res.status(201).json({
+      member: { id: member.id, name: member.name, username: member.username, email: member.email, role: member.role },
+      emailSent,
+    });
+  } catch (err: any) {
+    console.error('[team] create member failed:', err?.message || err);
+    res.status(500).json({ error: 'Failed to invite team member' });
   }
-
-  // Only super_admin can create admin/super_admin
-  const callerRole = req.admin!.role;
-  if (role === 'super_admin' && callerRole !== 'super_admin') {
-    res.status(403).json({ error: 'Only super_admin can create super_admin accounts' });
-    return;
-  }
-
-  const existing = await prisma.adminUser.findFirst({
-    where: { OR: [{ username }, { email }] },
-  });
-  if (existing) { res.status(409).json({ error: 'Username or email already exists' }); return; }
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  const member = await prisma.adminUser.create({
-    data: {
-      name, username, email, passwordHash,
-      role: (role as 'super_admin' | 'admin' | 'staff') || 'staff',
-      mustChangePassword: true,
-      twoFaEnabled: false,
-      twoFaSecret: null,
-    },
-  });
-
-  await prisma.auditLog.create({
-    data: { adminId: req.admin!.adminId, action: 'CREATE_TEAM_MEMBER', targetType: 'admin_user', targetId: String(member.id), details: { username, role: member.role } },
-  });
-
-  res.status(201).json({ member: { id: member.id, name: member.name, username: member.username, email: member.email, role: member.role } });
 });
 
 // PUT /api/admin/team/members/:id — edit role/details

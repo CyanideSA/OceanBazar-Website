@@ -2,7 +2,8 @@ import React, { useEffect, useState, useMemo } from "react";
 import {
   FiSettings, FiGlobe, FiLayout, FiCreditCard, FiSave,
   FiRefreshCw, FiMail, FiFacebook, FiInstagram,
-  FiYoutube, FiImage, FiGrid, FiClock, FiStar, FiTruck, FiZap, FiAward,
+  FiYoutube, FiImage, FiGrid, FiClock, FiStar, FiTruck, FiZap,
+  FiChevronDown, FiChevronRight, FiSearch, FiLayers, FiBell,
 } from "react-icons/fi";
 import { adminApi, resolveAdminApiBase } from "../lib/api";
 import { getAdminUser } from "../lib/auth";
@@ -12,7 +13,51 @@ import {
   HeroSlidesRowEditor, TestimonialsRowEditor, WelcomePopupsRowEditor,
   FrequentlySearchedRowEditor, HomepageEditsRowEditor,
 } from "../components/SiteContentRowEditors";
-import TrustBadgesPanel from "../components/trust-badges/TrustBadgesPanel";
+
+function countJsonItems(raw) {
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function CollapsibleContentCard({ id, title, subtitle, icon: Icon, count, isOpen, onToggle, children }) {
+  return (
+    <div className="rounded-xl border border-crm-border bg-crm-bg overflow-hidden transition-colors">
+      <button
+        type="button"
+        onClick={() => onToggle(id)}
+        aria-expanded={isOpen}
+        className="w-full flex items-center justify-between gap-3 px-4 py-3.5 min-h-[52px] text-left hover:bg-crm-bg-hover transition-colors"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-crm-primary-dim text-crm-primary">
+            <Icon size={17} />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-bold text-crm-text-bright tracking-wide">{title}</span>
+              <span className="rounded-full bg-crm-bg-alt border border-crm-border px-2 py-0.5 text-[11px] font-semibold text-crm-text-dim">
+                {count} {count === 1 ? "item" : "items"}
+              </span>
+            </div>
+            {subtitle ? <p className="text-xs text-crm-text-muted truncate mt-0.5">{subtitle}</p> : null}
+          </div>
+        </div>
+        <span className="text-crm-text-dim shrink-0">
+          {isOpen ? <FiChevronDown size={18} /> : <FiChevronRight size={18} />}
+        </span>
+      </button>
+      {isOpen && (
+        <div className="border-t border-crm-border bg-crm-bg-alt/40 p-4 sm:p-5">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const TABS = [
   { key: "general", label: "General & Contact", icon: FiGlobe },
@@ -29,6 +74,26 @@ export default function GlobalSettingsPage() {
   const webhookBase = useMemo(() => resolveAdminApiBase().replace(/\/$/, ""), []);
 
   const [activeTab, setActiveTab] = useState("general");
+  const [openContentSections, setOpenContentSections] = useState({
+    heroSlides: false,
+    testimonials: false,
+    popups: false,
+    frequentlySearched: false,
+    homepageEdits: false,
+  });
+  const toggleContentSection = (key) =>
+    setOpenContentSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  const allContentOpen = Object.values(openContentSections).every(Boolean);
+  const toggleAllContentSections = () => {
+    const next = !allContentOpen;
+    setOpenContentSections({
+      heroSlides: next,
+      testimonials: next,
+      popups: next,
+      frequentlySearched: next,
+      homepageEdits: next,
+    });
+  };
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -347,48 +412,99 @@ export default function GlobalSettingsPage() {
             )}
 
             {activeTab === "content" && (
-              <div className="space-y-8">
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2 flex items-center gap-2">
-                    <FiImage /> Homepage Hero Slides
-                  </h3>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3 flex-wrap pb-1">
+                  <p className="text-xs text-crm-text-dim">
+                    Click any section to expand and edit. Manage Trust Badges directly from the sidebar menu.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={toggleAllContentSections}
+                    className="crm-btn crm-btn-secondary text-xs min-h-[36px]"
+                  >
+                    {allContentOpen ? "Collapse all" : "Expand all"}
+                  </button>
+                </div>
+
+                <CollapsibleContentCard
+                  id="heroSlides"
+                  title="Homepage Hero Slides"
+                  subtitle="Full-bleed banners, mobile art, and clickable overlays"
+                  icon={FiImage}
+                  count={countJsonItems(sf.heroSlidesJson)}
+                  isOpen={openContentSections.heroSlides}
+                  onToggle={toggleContentSection}
+                >
                   <HeroSlidesRowEditor
                     jsonString={sf.heroSlidesJson}
                     onJsonChange={next => setSf({...sf, heroSlidesJson: next})}
                     disabled={!canEdit}
                   />
-                </div>
+                </CollapsibleContentCard>
 
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2 flex items-center gap-2">
-                    <FiStar /> Customer Testimonials
-                  </h3>
+                <CollapsibleContentCard
+                  id="testimonials"
+                  title="Customer Testimonials"
+                  subtitle="Verified buyer reviews shown before the storefront footer"
+                  icon={FiStar}
+                  count={countJsonItems(sf.testimonialsJson)}
+                  isOpen={openContentSections.testimonials}
+                  onToggle={toggleContentSection}
+                >
                   <TestimonialsRowEditor
                     jsonString={sf.testimonialsJson}
                     onJsonChange={next => setSf({...sf, testimonialsJson: next})}
                     disabled={!canEdit}
                   />
-                </div>
+                </CollapsibleContentCard>
 
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2 flex items-center gap-2">
-                    <FiAward /> Trust Badges
-                  </h3>
-                  <TrustBadgesPanel disabled={!canEdit} />
-                </div>
+                <CollapsibleContentCard
+                  id="popups"
+                  title="Welcome Popups"
+                  subtitle="Promotional and first-visit storefront popups"
+                  icon={FiBell}
+                  count={countJsonItems(sf.popupsJson)}
+                  isOpen={openContentSections.popups}
+                  onToggle={toggleContentSection}
+                >
+                  <WelcomePopupsRowEditor
+                    jsonString={sf.popupsJson}
+                    onJsonChange={next => setSf({...sf, popupsJson: next})}
+                    disabled={!canEdit}
+                  />
+                </CollapsibleContentCard>
 
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2">Welcome Popups</h3>
-                  <WelcomePopupsRowEditor jsonString={sf.popupsJson} onJsonChange={next => setSf({...sf, popupsJson: next})} disabled={!canEdit} />
-                </div>
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2">Frequently Searched</h3>
-                  <FrequentlySearchedRowEditor jsonString={sf.frequentJson} onJsonChange={next => setSf({...sf, frequentJson: next})} disabled={!canEdit} />
-                </div>
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2">The Edit</h3>
-                  <HomepageEditsRowEditor jsonString={sf.editsJson} onJsonChange={next => setSf({...sf, editsJson: next})} disabled={!canEdit} />
-                </div>
+                <CollapsibleContentCard
+                  id="frequentlySearched"
+                  title="Frequently Searched"
+                  subtitle="Quick search chips below the storefront hero"
+                  icon={FiSearch}
+                  count={countJsonItems(sf.frequentJson)}
+                  isOpen={openContentSections.frequentlySearched}
+                  onToggle={toggleContentSection}
+                >
+                  <FrequentlySearchedRowEditor
+                    jsonString={sf.frequentJson}
+                    onJsonChange={next => setSf({...sf, frequentJson: next})}
+                    disabled={!canEdit}
+                  />
+                </CollapsibleContentCard>
+
+                <CollapsibleContentCard
+                  id="homepageEdits"
+                  title="The Edit"
+                  subtitle="Curated homepage collection cards (Nails, Tops, Sheet masks…)"
+                  icon={FiLayers}
+                  count={countJsonItems(sf.editsJson)}
+                  isOpen={openContentSections.homepageEdits}
+                  onToggle={toggleContentSection}
+                >
+                  <HomepageEditsRowEditor
+                    jsonString={sf.editsJson}
+                    onJsonChange={next => setSf({...sf, editsJson: next})}
+                    disabled={!canEdit}
+                  />
+                </CollapsibleContentCard>
               </div>
             )}
 

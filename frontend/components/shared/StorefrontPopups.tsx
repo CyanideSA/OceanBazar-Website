@@ -72,14 +72,15 @@ export default function StorefrontPopups() {
   const [queue, setQueue] = useState<CrmStorefrontPopup[]>([]);
   const [active, setActive] = useState<CrmStorefrontPopup | null>(null);
 
+  const rawPopups = (settings as { storefrontPopups?: CrmStorefrontPopup[] })?.storefrontPopups;
+
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_E2E_DISABLE_POPUPS === '1') return;
     if (typeof window !== 'undefined' && window.localStorage.getItem('ob_e2e_disable_popups') === '1') {
       return;
     }
 
-    const raw = (settings as { storefrontPopups?: CrmStorefrontPopup[] })?.storefrontPopups;
-    const list = Array.isArray(raw) ? raw : [];
+    const list = Array.isArray(rawPopups) ? rawPopups : [];
     const filtered = list
       .filter((p) => p && p.enabled !== false && p.id)
       .filter((p) => popupInWindow(p))
@@ -91,8 +92,12 @@ export default function StorefrontPopups() {
         return true;
       })
       .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-    setQueue(filtered);
-  }, [isAuthenticated, settings]);
+    setQueue((prev) =>
+      prev.length === filtered.length && prev.every((item, idx) => item.id === filtered[idx].id)
+        ? prev
+        : filtered,
+    );
+  }, [isAuthenticated, rawPopups]);
 
   useEffect(() => {
     if (!queue.length) {

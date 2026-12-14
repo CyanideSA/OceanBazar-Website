@@ -1,23 +1,19 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { FiMail, FiSend, FiInbox, FiRefreshCw, FiList, FiCornerUpLeft, FiAlertTriangle, FiEdit2, FiTrash2, FiSettings } from "react-icons/fi";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  FiMail, FiSend, FiInbox, FiRefreshCw, FiList, FiEdit2, FiTrash2,
+  FiSettings, FiSearch, FiCheckCircle, FiAlertCircle, FiEye, FiX, FiArrowUpRight,
+} from "react-icons/fi";
 import { adminApi } from "../lib/api";
 import { useToast } from "../components/ToastProvider";
 import EmailBuilder from "../components/email/EmailBuilder";
 import { format } from "date-fns";
 
-const FOLDERS = [
-  { key: "Inbox", label: "Inbox" },
-  { key: "SentItems", label: "Sent" },
-  { key: "Drafts", label: "Drafts" },
-  { key: "JunkEmail", label: "Spam" },
-];
-
 const TABS = [
-  { key: "inbox", label: "Mailbox", icon: FiInbox },
   { key: "compose", label: "Compose", icon: FiSend },
-  { key: "system", label: "System Templates", icon: FiSettings },
-  { key: "templates", label: "Templates", icon: FiList },
   { key: "logs", label: "Sent Log", icon: FiList },
+  { key: "inbox", label: "Contact Inbox", icon: FiInbox },
+  { key: "system", label: "System Templates", icon: FiSettings },
+  { key: "templates", label: "Custom Templates", icon: FiEdit2 },
 ];
 
 const SYSTEM_CATEGORIES = [
@@ -40,6 +36,9 @@ const SYSTEM_CATEGORIES = [
   { value: "marketing", label: "Marketing" },
 ];
 
+const CONTACT_SENDER = "Blooming Buy <contact@bloomingbuy.shop>";
+const SYSTEM_SENDER = "Blooming Buy <no-reply@bloomingbuy.shop>";
+
 const emptyTemplateForm = () => ({
   name: "",
   subject: "",
@@ -50,16 +49,26 @@ const emptyTemplateForm = () => ({
 
 export default function EmailInboxPage() {
   const toast = useToast();
-  const [tab, setTab] = useState("inbox");
+  const [tab, setTab] = useState("compose");
   const [status, setStatus] = useState(null);
-  const [mailbox, setMailbox] = useState("");
   const [messages, setMessages] = useState([]);
-  const [selected, setSelected] = useState(null);
+  const [selectedLog, setSelectedLog] = useState(null);
   const [logs, setLogs] = useState([]);
+  const [logSearch, setLogSearch] = useState("");
   const [loading, setLoading] = useState(false);
-  const [reply, setReply] = useState("");
-  const [compose, setCompose] = useState({ to: "", subject: "", body: "", from: "", cc: "", bcc: "" });
-  const [folder, setFolder] = useState("Inbox");
+  const [sending, setSending] = useState(false);
+  const [testingSmtp, setTestingSmtp] = useState(false);
+  const [showCcBcc, setShowCcBcc] = useState(false);
+  const [showPreview, setShowPreview] = useState(true);
+  const [compose, setCompose] = useState({
+    to: "",
+    subject: "",
+    body: "",
+    from: CONTACT_SENDER,
+    cc: "",
+    bcc: "",
+  });
+
   const [templates, setTemplates] = useState([]);
   const [newTemplate, setNewTemplate] = useState(emptyTemplateForm());
   const [editingTemplateId, setEditingTemplateId] = useState(null);
@@ -67,47 +76,25 @@ export default function EmailInboxPage() {
   const [systemCategory, setSystemCategory] = useState(SYSTEM_CATEGORIES[0].value);
   const [systemForm, setSystemForm] = useState(emptyTemplateForm());
   const [systemSaving, setSystemSaving] = useState(false);
-  const [junkFolderId, setJunkFolderId] = useState("");
 
   const loadStatus = useCallback(async () => {
     try {
       const s = await adminApi.emailStatus();
       setStatus(s);
-      if (s?.mailboxes?.length && !mailbox) setMailbox(s.mailboxes[0]);
-      if (s?.defaultSender) setCompose((c) => ({ ...c, from: c.from || s.defaultSender }));
-    } catch {
-      /* ignore */
-    }
-  }, [mailbox]);
+    } catch { /* ignore */ }
+  }, []);
 
   const loadInbox = useCallback(async () => {
     setLoading(true);
     try {
-      const r = await adminApi.emailInbox({ mailbox: mailbox || undefined, folder, top: 25 });
+      const r = await adminApi.emailInbox({ top: 50 });
       setMessages(r?.messages || []);
     } catch {
-      toast.error("Failed to load inbox");
+      setMessages([]);
     } finally {
       setLoading(false);
     }
-  }, [mailbox, folder, toast]);
-
-  const loadFolders = useCallback(async () => {
-    try {
-      const r = await adminApi.emailFolders({ mailbox: mailbox || undefined });
-      const junk = (r?.folders || []).find((f) => f.displayName === "Junk Email" || f.displayName === "Spam");
-      if (junk) setJunkFolderId(junk.id);
-    } catch { /* ignore */ }
-  }, [mailbox]);
-
-  const loadTemplates = useCallback(async () => {
-    try {
-      const r = await adminApi.emailTemplates();
-      setTemplates(r?.templates || []);
-    } catch {
-      toast.error("Failed to load templates");
-    }
-  }, [toast]);
+  }, []);
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -115,73 +102,89 @@ export default function EmailInboxPage() {
       const r = await adminApi.emailLogs({ channel: "email", limit: 100 });
       setLogs(r?.logs || []);
     } catch {
-      toast.error("Failed to load email log");
+      toast.error("Failed to load sent log");
     } finally {
       setLoading(false);
     }
   }, [toast]);
 
-  useEffect(() => { loadStatus(); }, [loadStatus]);
-  useEffect(() => { loadTemplates(); }, [loadTemplates]);
+  const loadTemplates = useCallback(async () => {
+    try {
+      const r = await adminApi.emailTemplates();
+      setTemplates(r?.templates || []);
+    } catch { /* ignore */ }
+  }, []);
 
   useEffect(() => {
-    if (tab === "inbox" && status?.graphConfigured) { loadInbox(); loadFolders(); }
+    loadStatus();
+    loadTemplates();
+  }, [loadStatus, loadTemplates]);
+
+  useEffect(() => {
     if (tab === "logs") loadLogs();
-    if (tab === "templates" || tab === "system") loadTemplates();
-  }, [tab, status, loadInbox, loadLogs, loadTemplates, loadFolders]);
+    if (tab === "inbox") loadInbox();
+    if (tab === "system" || tab === "templates") loadTemplates();
+  }, [tab, loadLogs, loadInbox, loadTemplates]);
 
   useEffect(() => {
     const existing = templates.find((t) => t.category === systemCategory);
-    const catLabel = SYSTEM_CATEGORIES.find((c) => c.value === systemCategory)?.label || systemCategory;
     if (existing) {
       setSystemForm({
-        name: existing.name,
-        subject: existing.subject,
+        name: existing.name || "",
+        subject: existing.subject || "",
         bodyHtml: existing.bodyHtml || "",
         designJson: existing.designJson ?? null,
-        category: existing.category,
-      });
-    } else {
-      setSystemForm({
-        ...emptyTemplateForm(),
-        name: catLabel,
         category: systemCategory,
       });
+    } else {
+      const label = SYSTEM_CATEGORIES.find((c) => c.value === systemCategory)?.label || systemCategory;
+      setSystemForm({ name: label, subject: "", bodyHtml: "", designJson: null, category: systemCategory });
     }
   }, [systemCategory, templates]);
 
-  const openMessage = async (m) => {
-    try {
-      const r = await adminApi.emailMessage(m.id, { mailbox: mailbox || undefined });
-      setSelected(r?.message || null);
-      setReply("");
-    } catch {
-      toast.error("Failed to open message");
-    }
-  };
-
-  const sendReply = async () => {
-    if (!reply.trim() || !selected) return;
-    try {
-      await adminApi.emailReply(selected.id, { body: reply, mailbox: mailbox || undefined });
-      toast.success("Reply sent");
-      setReply("");
-    } catch {
-      toast.error("Reply failed");
-    }
-  };
-
-  const sendCompose = async () => {
-    if (!compose.to || !compose.subject || !compose.body) {
-      toast.error("To, subject and body are required");
+  const sendCompose = async (e) => {
+    if (e) e.preventDefault();
+    if (!compose.to.trim() || !compose.subject.trim() || !compose.body.trim()) {
+      toast.error("Recipient, subject, and message body are required");
       return;
     }
+    setSending(true);
     try {
-      await adminApi.emailSend(compose);
-      toast.success("Email sent");
-      setCompose((c) => ({ ...c, to: "", subject: "", body: "" }));
-    } catch {
-      toast.error("Send failed");
+      const bodyHtml = compose.body.includes("<")
+        ? compose.body
+        : compose.body
+            .split(/\n{2,}/)
+            .map((p) => `<p style="margin:0 0 14px;">${p.replace(/\n/g, "<br/>")}</p>`)
+            .join("");
+      await adminApi.emailSend({
+        to: compose.to.trim(),
+        subject: compose.subject.trim(),
+        body: bodyHtml,
+        from: compose.from || CONTACT_SENDER,
+        ...(compose.cc.trim() ? { cc: compose.cc.trim() } : {}),
+        ...(compose.bcc.trim() ? { bcc: compose.bcc.trim() } : {}),
+      });
+      toast.success(`Email sent to ${compose.to.trim()}`);
+      setCompose((c) => ({ ...c, to: "", subject: "", body: "", cc: "", bcc: "" }));
+      loadLogs();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "Failed to send email");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const runSmtpTest = async () => {
+    const to = window.prompt("Send a Blooming Buy test email to:");
+    if (!to || !to.trim()) return;
+    setTestingSmtp(true);
+    try {
+      await adminApi.emailTest({ to: to.trim() });
+      toast.success(`Test email sent to ${to.trim()} from no-reply@bloomingbuy.shop`);
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "SMTP test failed");
+    } finally {
+      setTestingSmtp(false);
     }
   };
 
@@ -276,158 +279,441 @@ export default function EmailInboxPage() {
     (t) => !SYSTEM_CATEGORIES.some((c) => c.value === t.category)
   );
 
+  const filteredLogs = useMemo(() => {
+    const q = logSearch.trim().toLowerCase();
+    if (!q) return logs;
+    return logs.filter((l) =>
+      [l.toAddress, l.fromAddress, l.subject, l.status, l.refId]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [logs, logSearch]);
+
+  const isContactSender = compose.from.toLowerCase().includes("contact@");
+
   return (
     <div className="space-y-6 animate-fade-in">
+      {/* Header */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-xl bg-crm-primary-dim text-crm-primary"><FiMail size={24} /></div>
           <div>
-            <h2 className="text-2xl font-bold text-crm-text-bright">Email · Brevo SMTP</h2>
-            <p className="text-crm-text-dim text-sm">Compose, templates and sent log via smtp-relay.brevo.com</p>
+            <h2 className="text-2xl font-bold text-crm-text-bright">Blooming Buy Mail</h2>
+            <p className="text-crm-text-dim text-sm">Branded business email workspace powered by Brevo SMTP</p>
           </div>
         </div>
-        {status?.mailboxes?.length > 0 && (
-          <select className="crm-input max-w-xs" value={mailbox} onChange={(e) => setMailbox(e.target.value)}>
-            {status.mailboxes.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-        )}
+        <button
+          type="button"
+          className="crm-btn crm-btn-secondary text-xs min-h-[38px]"
+          disabled={testingSmtp}
+          onClick={runSmtpTest}
+        >
+          {testingSmtp ? <FiRefreshCw className="animate-spin" /> : <FiSend />}
+          {testingSmtp ? "Testing…" : "Send Test Email"}
+        </button>
       </div>
 
-      {status && (
-        <div className={`crm-card flex items-start justify-between gap-3 ${status.smtpConfigured ? "border-emerald-500/40" : "border-crm-warning"}`}>
-          <div className="text-sm text-crm-text">
-            <strong>Brevo SMTP</strong> · {status.host || "smtp-relay.brevo.com"}:{status.port || 587}
-            {status.smtpConfigured
-              ? " · credentials detected (BREVO_SMTP_USER / BREVO_SMTP_PASS or SMTP_USER / SMTP_PASS)."
-              : " · set BREVO_SMTP_USER and BREVO_SMTP_PASS to send live mail. Until then messages are logged only."}
+      {/* Sender Identity & Brevo Status Bar */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="crm-card p-4 flex items-start gap-3">
+          <span className={`mt-0.5 ${status?.smtpConfigured ? "text-emerald-600" : "text-amber-600"}`}>
+            {status?.smtpConfigured ? <FiCheckCircle size={18} /> : <FiAlertCircle size={18} />}
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wider text-crm-text-dim">Delivery Engine</p>
+            <p className="text-sm font-bold text-crm-text-bright mt-0.5">
+              {status?.smtpConfigured ? "Brevo SMTP Active" : "Brevo SMTP Pending"}
+            </p>
+            <p className="text-[11px] text-crm-text-muted truncate">{status?.host || "smtp-relay.brevo.com"}:{status?.port || 587}</p>
           </div>
-          <button type="button" className="crm-btn text-xs shrink-0" onClick={async () => {
-            const to = window.prompt("Send a test email to");
-            if (!to) return;
-            try {
-              await adminApi.emailTest({ to });
-              toast.success("Test email sent");
-            } catch (err) {
-              toast.error(err?.response?.data?.error || "SMTP test failed");
-            }
-          }}>Test SMTP</button>
         </div>
-      )}
+        <div className="crm-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-crm-text-dim">Two-Way Address</p>
+            <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Incoming + Outgoing</span>
+          </div>
+          <p className="text-sm font-bold text-crm-text-bright mt-1">contact@bloomingbuy.shop</p>
+          <p className="text-[11px] text-crm-text-muted mt-0.5">Customer replies, partnerships &amp; manual outreach</p>
+        </div>
+        <div className="crm-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-crm-text-dim">System Address</p>
+            <span className="rounded-full bg-purple-50 border border-purple-200 px-2 py-0.5 text-[10px] font-bold text-crm-primary">Outgoing Only</span>
+          </div>
+          <p className="text-sm font-bold text-crm-text-bright mt-1">no-reply@bloomingbuy.shop</p>
+          <p className="text-[11px] text-crm-text-muted mt-0.5">OTP, orders, invoices &amp; team invitations</p>
+        </div>
+      </div>
 
+      {/* Navigation Tabs */}
       <div className="flex gap-2 border-b border-crm-border flex-wrap">
         {TABS.map((t) => (
-          <button key={t.key} onClick={() => { setTab(t.key); setSelected(null); }}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition ${tab === t.key ? "border-crm-primary text-crm-primary" : "border-transparent text-crm-text-dim hover:text-crm-text-bright"}`}>
-            <t.icon size={16} /> {t.label}
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => { setTab(t.key); setSelectedLog(null); }}
+            className={`flex items-center gap-2 px-4 py-2.5 min-h-[42px] text-sm font-semibold border-b-2 -mb-px transition ${
+              tab === t.key
+                ? "border-crm-primary text-crm-primary"
+                : "border-transparent text-crm-text-dim hover:text-crm-text-bright"
+            }`}
+          >
+            <t.icon size={15} /> {t.label}
           </button>
         ))}
-        <button onClick={() => (tab === "logs" ? loadLogs() : tab === "inbox" ? loadInbox() : loadTemplates())} className="ml-auto crm-btn-ghost flex items-center gap-2 text-sm">
+        <button
+          type="button"
+          onClick={() => (tab === "logs" ? loadLogs() : tab === "inbox" ? loadInbox() : loadTemplates())}
+          className="ml-auto crm-btn-ghost flex items-center gap-2 text-xs min-h-[38px]"
+        >
           <FiRefreshCw size={14} /> Refresh
         </button>
       </div>
 
-      {loading && tab !== "system" && tab !== "templates" && (
-        <div className="flex justify-center py-12"><div className="animate-spin h-8 w-8 border-b-2 border-crm-primary rounded-full" /></div>
-      )}
+      {/* COMPOSE TAB */}
+      {tab === "compose" && (
+        <div className={`grid gap-6 ${showPreview ? "xl:grid-cols-[1.15fr_0.85fr]" : "max-w-3xl"}`}>
+          <form onSubmit={sendCompose} className="crm-card space-y-4">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="font-bold text-crm-text-bright">Compose Branded Email</h3>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCcBcc((v) => !v)}
+                  className="text-xs font-semibold text-crm-primary hover:underline px-2 py-1"
+                >
+                  {showCcBcc ? "Hide CC/BCC" : "+ CC / BCC"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPreview((v) => !v)}
+                  className="crm-btn crm-btn-secondary text-xs min-h-[34px]"
+                >
+                  <FiEye size={13} /> {showPreview ? "Hide preview" : "Live preview"}
+                </button>
+              </div>
+            </div>
 
-      {tab === "inbox" && status?.graphConfigured && !loading && (
-        <div className="grid grid-cols-1 lg:grid-cols-[160px_1fr_1fr] gap-4">
-          <div className="crm-card p-2 space-y-1">
-            {FOLDERS.map((f) => (
-              <button key={f.key} onClick={() => setFolder(f.key)}
-                className={`w-full text-left rounded-lg px-3 py-2 text-sm font-medium ${folder === f.key ? "bg-crm-primary-dim text-crm-primary" : "text-crm-text-dim hover:bg-crm-bg-hover"}`}>
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <div className="crm-card overflow-hidden">
-            <ul className="divide-y divide-crm-border/50 max-h-[560px] overflow-y-auto">
-              {messages.map((m) => (
-                <li key={m.id}>
-                  <button onClick={() => openMessage(m)} className={`w-full text-left py-3 px-2 hover:bg-crm-primary-dim/30 rounded-lg ${selected?.id === m.id ? "bg-crm-primary-dim/40" : ""}`}>
-                    <div className="flex justify-between gap-2">
-                      <span className={`truncate text-sm ${m.isRead ? "text-crm-text-dim" : "font-bold text-crm-text-bright"}`}>{m.fromName || m.from}</span>
-                      <span className="text-[11px] text-crm-text-dim shrink-0">{m.receivedAt ? format(new Date(m.receivedAt), "MMM d HH:mm") : ""}</span>
-                    </div>
-                    <div className="text-sm text-crm-text-bright truncate">{m.subject}</div>
-                    <div className="text-xs text-crm-text-dim truncate">{m.preview}</div>
-                  </button>
-                </li>
-              ))}
-              {messages.length === 0 && <li className="py-10 text-center text-crm-text-dim text-sm">No messages</li>}
-            </ul>
-          </div>
-          <div className="crm-card">
-            {selected ? (
-              <div className="space-y-3">
-                <h3 className="font-bold text-crm-text-bright">{selected.subject}</h3>
-                <p className="text-xs text-crm-text-dim">From: {selected.fromName} &lt;{selected.from}&gt;</p>
-                <div className="border border-crm-border rounded-lg p-3 max-h-[320px] overflow-y-auto bg-white text-black text-sm"
-                  dangerouslySetInnerHTML={{ __html: selected.bodyHtml || selected.preview }} />
-                <textarea className="crm-input w-full" rows={4} placeholder="Write a reply…" value={reply} onChange={(e) => setReply(e.target.value)} />
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={sendReply} className="crm-btn-primary flex items-center gap-2"><FiCornerUpLeft size={16} /> Send reply</button>
-                  {junkFolderId && folder !== "JunkEmail" && (
-                    <button onClick={() => adminApi.emailMove(selected.id, { mailbox, destinationFolderId: junkFolderId }).then(() => { toast.success("Moved to spam"); loadInbox(); })} className="crm-btn-ghost text-sm">Mark spam</button>
-                  )}
+            {/* Sender Identity Picker */}
+            <div className="space-y-1.5">
+              <label className="text-xs text-crm-text-dim uppercase font-bold">Send From</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {[
+                  { value: CONTACT_SENDER, email: "contact@bloomingbuy.shop", tag: "Two-way · Replies enabled" },
+                  { value: SYSTEM_SENDER, email: "no-reply@bloomingbuy.shop", tag: "Outgoing only · No replies" },
+                ].map((opt) => {
+                  const active = compose.from === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setCompose((c) => ({ ...c, from: opt.value }))}
+                      className={`text-left rounded-xl border p-3 transition min-h-[56px] ${
+                        active
+                          ? "border-crm-primary bg-crm-primary-dim/50 ring-1 ring-crm-primary/30"
+                          : "border-crm-border bg-crm-bg hover:bg-crm-bg-hover"
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-crm-text-bright">{opt.email}</div>
+                      <div className="text-[11px] text-crm-text-muted mt-0.5">{opt.tag}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs text-crm-text-dim uppercase font-bold">Recipient (To)</label>
+                <input
+                  className="crm-input w-full"
+                  type="email"
+                  required
+                  value={compose.to}
+                  onChange={(e) => setCompose({ ...compose, to: e.target.value })}
+                  placeholder="customer@example.com"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-crm-text-dim uppercase font-bold">Quick Template</label>
+                <select
+                  className="crm-input w-full"
+                  value=""
+                  onChange={(e) => {
+                    const t = templates.find((x) => x.id === e.target.value);
+                    if (t) setCompose((c) => ({ ...c, subject: t.subject, body: t.bodyHtml }));
+                  }}
+                >
+                  <option value="">Insert saved template…</option>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name} ({t.category})</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {showCcBcc && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs text-crm-text-dim uppercase font-bold">CC</label>
+                  <input className="crm-input w-full" value={compose.cc} onChange={(e) => setCompose({ ...compose, cc: e.target.value })} placeholder="optional@example.com" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-crm-text-dim uppercase font-bold">BCC</label>
+                  <input className="crm-input w-full" value={compose.bcc} onChange={(e) => setCompose({ ...compose, bcc: e.target.value })} placeholder="optional@example.com" />
                 </div>
               </div>
-            ) : (
-              <div className="py-16 text-center text-crm-text-dim text-sm">Select a message to read</div>
             )}
-          </div>
-        </div>
-      )}
 
-      {tab === "compose" && (
-        <div className="crm-card max-w-2xl space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-crm-text-dim uppercase font-bold">From</label>
-              {status?.mailboxes?.length ? (
-                <select className="crm-input w-full" value={compose.from} onChange={(e) => setCompose({ ...compose, from: e.target.value })}>
-                  {status.mailboxes.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-              ) : (
-                <input className="crm-input w-full" value={compose.from} onChange={(e) => setCompose({ ...compose, from: e.target.value })} placeholder="no-reply@bloomingbuy.shop" />
-              )}
+            <div className="space-y-1">
+              <label className="text-xs text-crm-text-dim uppercase font-bold">Subject</label>
+              <input
+                className="crm-input w-full"
+                required
+                value={compose.subject}
+                onChange={(e) => setCompose({ ...compose, subject: e.target.value })}
+                placeholder="Write a crisp, high-clarity subject line…"
+              />
             </div>
-            <div>
-              <label className="text-xs text-crm-text-dim uppercase font-bold">To</label>
-              <input className="crm-input w-full" value={compose.to} onChange={(e) => setCompose({ ...compose, to: e.target.value })} placeholder="customer@example.com" />
+
+            <div className="space-y-1">
+              <label className="text-xs text-crm-text-dim uppercase font-bold">Message</label>
+              <textarea
+                className="crm-input w-full min-h-[190px]"
+                rows={8}
+                required
+                value={compose.body}
+                onChange={(e) => setCompose({ ...compose, body: e.target.value })}
+                placeholder="Write your message (plain paragraphs or HTML). It is automatically wrapped in the Blooming Buy executive email layout."
+              />
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-crm-text-dim uppercase font-bold">CC</label>
-              <input className="crm-input w-full" value={compose.cc} onChange={(e) => setCompose({ ...compose, cc: e.target.value })} />
+
+            <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
+              <span className="text-[11px] text-crm-text-muted">
+                Wrapped automatically in Blooming Buy branded card · bloomingbuy.shop footer only
+              </span>
+              <button
+                type="submit"
+                disabled={sending}
+                className="crm-btn crm-btn-primary min-h-[42px] px-6"
+              >
+                {sending ? <FiRefreshCw className="animate-spin" /> : <FiSend size={15} />}
+                {sending ? "Sending…" : "Send Email"}
+              </button>
             </div>
-            <div>
-              <label className="text-xs text-crm-text-dim uppercase font-bold">BCC</label>
-              <input className="crm-input w-full" value={compose.bcc} onChange={(e) => setCompose({ ...compose, bcc: e.target.value })} />
+          </form>
+
+          {/* Live Branded Email Preview */}
+          {showPreview && (
+            <div className="crm-card p-4 bg-[#FAF8F4] border-[#E8DCC8] space-y-3">
+              <div className="flex items-center justify-between text-xs text-[#6E5A7A]">
+                <span className="font-bold uppercase tracking-wider">Live Customer Preview</span>
+                <span>{isContactSender ? "Two-way footer" : "No-reply footer"}</span>
+              </div>
+              <div className="rounded-2xl overflow-hidden bg-white border border-[#E8DCC8] shadow-sm">
+                <div className="h-1.5" style={{ background: "linear-gradient(90deg,#4B004B 0%,#830283 55%,#C9A86A 100%)" }} />
+                <div className="px-6 py-5 text-center border-b border-[#F1E9DC]">
+                  <img src="/brand/blooming-buy-logo-480.png" alt="Blooming Buy" className="h-10 mx-auto object-contain" />
+                  <p className="mt-2 text-[10px] font-bold tracking-[0.2em] uppercase text-[#C9A86A]">
+                    Style That Blooms · Quality &amp; Integrity
+                  </p>
+                </div>
+                <div className="px-6 py-6 text-sm text-[#2D1F36] leading-relaxed min-h-[160px]">
+                  {compose.subject ? (
+                    <h4 className="text-base font-extrabold text-[#4B004B] mb-3">{compose.subject}</h4>
+                  ) : null}
+                  {compose.body.trim() ? (
+                    <div
+                      className="prose prose-sm max-w-none"
+                      dangerouslySetInnerHTML={{
+                        __html: compose.body.includes("<")
+                          ? compose.body
+                          : compose.body.replace(/\n/g, "<br/>"),
+                      }}
+                    />
+                  ) : (
+                    <p className="text-[#9A8AA6] italic">Start typing on the left to preview how your Blooming Buy email will look…</p>
+                  )}
+                </div>
+                <div className="bg-[#FBF7F0] border-t border-[#F1E9DC] px-6 py-4 text-center text-[11px] text-[#6E5A7A] space-y-1.5">
+                  <p>
+                    {isContactSender
+                      ? "Have a question? Reply directly to this email or write to contact@bloomingbuy.shop."
+                      : "This is an automated email from no-reply@bloomingbuy.shop (outgoing only). Need assistance? Reach us at contact@bloomingbuy.shop."}
+                  </p>
+                  <p className="font-bold text-[#4B004B]">bloomingbuy.shop · © {new Date().getFullYear()} Blooming Buy</p>
+                </div>
+              </div>
             </div>
-          </div>
-          <div>
-            <label className="text-xs text-crm-text-dim uppercase font-bold">Subject</label>
-            <input className="crm-input w-full" value={compose.subject} onChange={(e) => setCompose({ ...compose, subject: e.target.value })} />
-          </div>
-          {templates.length > 0 && (
-            <select className="crm-input" onChange={(e) => {
-              const t = templates.find((x) => x.id === e.target.value);
-              if (t) setCompose((c) => ({ ...c, subject: t.subject, body: t.bodyHtml }));
-            }}>
-              <option value="">Insert template…</option>
-              {templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.category})</option>)}
-            </select>
           )}
-          <div>
-            <label className="text-xs text-crm-text-dim uppercase font-bold">Message (HTML allowed)</label>
-            <textarea className="crm-input w-full" rows={8} value={compose.body} onChange={(e) => setCompose({ ...compose, body: e.target.value })} />
-          </div>
-          <button onClick={sendCompose} className="crm-btn-primary flex items-center gap-2"><FiSend size={16} /> Send email</button>
         </div>
       )}
 
+      {/* SENT LOG TAB */}
+      {tab === "logs" && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-crm-text-muted" size={15} />
+              <input
+                className="crm-input pl-9 w-full"
+                placeholder="Search recipient, subject, or status…"
+                value={logSearch}
+                onChange={(e) => setLogSearch(e.target.value)}
+              />
+            </div>
+            <span className="text-xs text-crm-text-dim">{filteredLogs.length} sent record{filteredLogs.length === 1 ? "" : "s"}</span>
+          </div>
+
+          {loading ? (
+            <div className="flex justify-center py-12"><div className="animate-spin h-8 w-8 border-b-2 border-crm-primary rounded-full" /></div>
+          ) : (
+            <div className="crm-card overflow-hidden">
+              <div className="crm-table-container">
+                <table className="crm-table text-sm">
+                  <thead>
+                    <tr>
+                      <th>When</th>
+                      <th>From</th>
+                      <th>To</th>
+                      <th>Subject</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLogs.map((l) => (
+                      <tr
+                        key={l.id}
+                        onClick={() => setSelectedLog(l)}
+                        className="cursor-pointer hover:bg-crm-bg-hover transition-colors"
+                      >
+                        <td className="text-xs text-crm-text-dim whitespace-nowrap">
+                          {l.createdAt ? format(new Date(l.createdAt), "MMM d, HH:mm") : "—"}
+                        </td>
+                        <td className="text-xs text-crm-text-dim truncate max-w-[180px]">{l.fromAddress || "no-reply@bloomingbuy.shop"}</td>
+                        <td className="truncate max-w-[190px] font-medium text-crm-text-bright">{l.toAddress || "—"}</td>
+                        <td className="truncate max-w-[280px]">{l.subject || "—"}</td>
+                        <td>
+                          <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            l.status === "sent"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : l.status === "failed"
+                                ? "bg-red-50 text-red-700"
+                                : "bg-stone-100 text-stone-600"
+                          }`}>
+                            {l.status || "logged"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredLogs.length === 0 && (
+                      <tr><td colSpan={5} className="py-10 text-center text-crm-text-dim">No matching email logs yet.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {selectedLog && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setSelectedLog(null)}>
+              <div className="bg-crm-bg-alt border border-crm-border rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h4 className="font-bold text-crm-text-bright">{selectedLog.subject || "(No subject)"}</h4>
+                    <p className="text-xs text-crm-text-dim mt-1">
+                      From: {selectedLog.fromAddress || "no-reply@bloomingbuy.shop"} → To: {selectedLog.toAddress}
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => setSelectedLog(null)} className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-crm-bg-hover" aria-label="Close">
+                    <FiX size={18} />
+                  </button>
+                </div>
+                {selectedLog.body ? (
+                  <div className="rounded-xl border border-crm-border bg-white p-4 text-sm text-[#2D1F36] max-h-[320px] overflow-y-auto" dangerouslySetInnerHTML={{ __html: selectedLog.body }} />
+                ) : (
+                  <p className="text-xs text-crm-text-dim">Template: {selectedLog.refId || "system"} · Status: {selectedLog.status}</p>
+                )}
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="crm-btn crm-btn-primary text-xs"
+                    onClick={() => {
+                      setCompose((c) => ({
+                        ...c,
+                        from: CONTACT_SENDER,
+                        to: selectedLog.toAddress || "",
+                        subject: selectedLog.subject?.startsWith("Re:") ? selectedLog.subject : `Re: ${selectedLog.subject || ""}`,
+                      }));
+                      setSelectedLog(null);
+                      setTab("compose");
+                    }}
+                  >
+                    <FiSend size={13} /> Follow up via contact@bloomingbuy.shop
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* CONTACT INBOX TAB */}
+      {tab === "inbox" && (
+        <div className="space-y-4">
+          <div className="crm-card space-y-3 border-crm-primary/25">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <h3 className="text-base font-bold text-crm-text-bright">Reading Incoming Mail for contact@bloomingbuy.shop</h3>
+                <p className="text-xs text-crm-text-dim mt-0.5">
+                  Brevo SMTP handles fast outgoing delivery. Incoming messages to <strong className="text-crm-text-bright">contact@bloomingbuy.shop</strong> are routed via your Cloudflare DNS.
+                </p>
+              </div>
+              <a
+                href="https://dash.cloudflare.com"
+                target="_blank"
+                rel="noreferrer"
+                className="crm-btn crm-btn-primary text-xs min-h-[38px]"
+              >
+                Open Cloudflare Email Routing <FiArrowUpRight size={14} />
+              </a>
+            </div>
+            <ol className="list-decimal list-inside text-xs text-crm-text space-y-1.5 bg-crm-bg rounded-xl p-4 border border-crm-border">
+              <li>In <strong>Cloudflare Dashboard → bloomingbuy.shop → Email → Email Routing</strong>, click <strong>Enable Email Routing</strong> (Cloudflare adds the MX records automatically in 1 click).</li>
+              <li>Create a route: <strong>contact@bloomingbuy.shop → your personal Gmail / inbox</strong> (keep <strong>no-reply@bloomingbuy.shop</strong> set to Drop / not routed so it stays strictly outgoing-only).</li>
+              <li>To reply directly as <strong>contact@bloomingbuy.shop</strong>, either use the <strong>Compose</strong> tab right here in Blooming Buy Admin CRM, or add <strong>contact@bloomingbuy.shop</strong> under Gmail <em>Settings → Send mail as</em> using your Brevo SMTP login.</li>
+            </ol>
+          </div>
+
+          {messages.length > 0 && (
+            <div className="crm-card space-y-2">
+              <h4 className="font-bold text-sm text-crm-text-bright">Logged Inbound Messages</h4>
+              <ul className="divide-y divide-crm-border">
+                {messages.map((m) => (
+                  <li key={m.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-crm-text-bright truncate">{m.subject}</p>
+                      <p className="text-xs text-crm-text-dim truncate">From: {m.from} · {m.preview}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="crm-btn crm-btn-secondary text-xs shrink-0"
+                      onClick={() => {
+                        setCompose((c) => ({ ...c, from: CONTACT_SENDER, to: m.from, subject: `Re: ${m.subject}` }));
+                        setTab("compose");
+                      }}
+                    >
+                      Reply
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SYSTEM TEMPLATES TAB */}
       {tab === "system" && (
         <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
           <div className="crm-card p-2 space-y-1 max-h-[720px] overflow-y-auto">
@@ -466,6 +752,7 @@ export default function EmailInboxPage() {
         </div>
       )}
 
+      {/* CUSTOM TEMPLATES TAB */}
       {tab === "templates" && (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="crm-card space-y-3">
@@ -504,35 +791,13 @@ export default function EmailInboxPage() {
                     <p className="text-xs text-crm-text-dim truncate">{t.subject}</p>
                   </div>
                   <div className="flex gap-1 shrink-0">
-                    <button type="button" className="crm-btn-ghost p-1.5" onClick={() => startEditTemplate(t)} title="Edit"><FiEdit2 size={14} /></button>
-                    <button type="button" className="crm-btn-ghost p-1.5 text-crm-danger" onClick={() => deleteTemplate(t.id)} title="Delete"><FiTrash2 size={14} /></button>
+                    <button type="button" className="crm-btn-ghost p-1.5 min-h-[32px] min-w-[32px]" onClick={() => startEditTemplate(t)} title="Edit"><FiEdit2 size={14} /></button>
+                    <button type="button" className="crm-btn-ghost p-1.5 min-h-[32px] min-w-[32px] text-crm-danger" onClick={() => deleteTemplate(t.id)} title="Delete"><FiTrash2 size={14} /></button>
                   </div>
                 </li>
               ))}
               {customTemplates.length === 0 && <li className="text-crm-text-dim py-4">No custom templates yet.</li>}
             </ul>
-          </div>
-        </div>
-      )}
-
-      {tab === "logs" && !loading && (
-        <div className="crm-card overflow-hidden">
-          <div className="crm-table-container">
-            <table className="crm-table text-sm">
-              <thead><tr><th>When</th><th>To</th><th>Subject</th><th>Provider</th><th>Status</th></tr></thead>
-              <tbody>
-                {logs.map((l) => (
-                  <tr key={l.id}>
-                    <td className="text-xs text-crm-text-dim">{l.createdAt ? format(new Date(l.createdAt), "MMM d HH:mm") : "—"}</td>
-                    <td className="truncate max-w-[180px]">{l.toAddress || "—"}</td>
-                    <td className="truncate max-w-[260px]">{l.subject || "—"}</td>
-                    <td className="text-xs">{l.provider || "—"}</td>
-                    <td><span className={`text-xs font-semibold ${l.status === "sent" ? "text-crm-success" : l.status === "failed" ? "text-crm-danger" : "text-crm-text-dim"}`}>{l.status}</span></td>
-                  </tr>
-                ))}
-                {logs.length === 0 && <tr><td colSpan={5} className="py-10 text-center text-crm-text-dim">No email activity yet</td></tr>}
-              </tbody>
-            </table>
           </div>
         </div>
       )}
