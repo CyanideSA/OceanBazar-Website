@@ -135,6 +135,7 @@ export default function HomeTestimonials({
 
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [mobilePaused, setMobilePaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const { ref, revealed, prepared } = useScrollCinemaReveal({
     sessionKey: OB_SESSION_REVEAL.testimonials,
@@ -241,40 +242,59 @@ export default function HomeTestimonials({
           </div>
         )}
 
-        {/* Mobile: snap carousel */}
-        <div className="ob-cinema-reveal__item md:hidden" style={{ ['--ob-stagger' as string]: 3 }}>
+        {/* Mobile: smooth dual marquee (matching desktop) */}
+        {!reducedMotion ? (
           <div
-            className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            aria-live="polite"
+            className="ob-cinema-reveal__item relative overflow-hidden md:hidden"
+            style={{ ['--ob-stagger' as string]: 3 }}
+            onTouchStart={() => setMobilePaused(true)}
+            onTouchEnd={() => setMobilePaused(false)}
+            onTouchCancel={() => setMobilePaused(false)}
+            onFocusCapture={() => setMobilePaused(true)}
+            onBlurCapture={() => setMobilePaused(false)}
           >
-            {items.map((item, i) => (
-              <div
-                key={item.id || i}
-                className="snap-center"
-                style={{ scrollSnapAlign: 'center' }}
-                aria-hidden={i !== active}
-              >
-                <Card item={item} locale={locale} shopLabel={shopLabel} />
-              </div>
-            ))}
-          </div>
-          {items.length > 1 ? (
-            <div className="mt-4 flex justify-center gap-2">
-              {items.map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={`Go to testimonial ${i + 1}`}
-                  onClick={() => setActive(i)}
-                  className={cn(
-                    'h-2 rounded-full transition-all',
-                    i === active ? 'w-6 bg-[#4B004B]' : 'w-2 bg-[#4B004B]/30',
-                  )}
-                />
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-[#FAF8F4] to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-[#FAF8F4] to-transparent" />
+            <div
+              className={cn('mb-3 flex w-max gap-3', mobilePaused ? '[animation-play-state:paused]' : '')}
+              style={{ animation: `ob-testi-marquee-m ${Math.max(24, items.length * 7)}s linear infinite` }}
+            >
+              {rowA.map((item, i) => (
+                <Card key={`ma-${item.id || i}`} item={item} locale={locale} shopLabel={shopLabel} />
               ))}
             </div>
-          ) : null}
-        </div>
+            <div
+              className={cn('flex w-max gap-3', mobilePaused ? '[animation-play-state:paused]' : '')}
+              style={{ animation: `ob-testi-marquee-m-rev ${Math.max(28, items.length * 8)}s linear infinite` }}
+            >
+              {rowB.map((item, i) => (
+                <Card key={`mb-${item.id || i}`} item={item} locale={locale} shopLabel={shopLabel} />
+              ))}
+            </div>
+            <style>{`
+              @keyframes ob-testi-marquee-m { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+              @keyframes ob-testi-marquee-m-rev { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+            `}</style>
+          </div>
+        ) : (
+          <div className="ob-cinema-reveal__item md:hidden" style={{ ['--ob-stagger' as string]: 3 }}>
+            <div
+              className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              aria-live="polite"
+            >
+              {items.map((item, i) => (
+                <div
+                  key={item.id || i}
+                  className="snap-center"
+                  style={{ scrollSnapAlign: 'center' }}
+                  aria-hidden={i !== active}
+                >
+                  <Card item={item} locale={locale} shopLabel={shopLabel} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="ob-cinema-reveal__item mt-8 flex justify-center" style={{ ['--ob-stagger' as string]: 4 }}>
           <Link
