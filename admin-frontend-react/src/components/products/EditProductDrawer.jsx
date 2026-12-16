@@ -16,6 +16,7 @@ import OptionsVariantsEditor, {
   toVariantsPayload,
 } from "./OptionsVariantsEditor";
 import ProductTrustBadgeField from "../trust-badges/ProductTrustBadgeField";
+import ProductBlogPostsField from "../blog/ProductBlogPostsField";
 
 /* ── Tiny section header ─────────────────────────────────────────────── */
 function SectionHeader({ icon: Icon, label }) {
@@ -502,13 +503,14 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
     setLoading(true);
     setOptionsReady(false);
     try {
-      const [d, a, tags, bannersRes, trustRes, brandsRes] = await Promise.all([
+      const [d, a, tags, bannersRes, trustRes, brandsRes, blogRes] = await Promise.all([
         adminApi.productDetail(productId),
         adminApi.productAssets(productId),
         adminApi.tagGroups().catch(() => []),
         adminApi.banners({ productId }).catch(() => ({ banners: [] })),
         adminApi.productTrustBadges(productId).catch(() => ({ badgeIds: [] })),
         adminApi.brands().catch(() => ({ brands: [] })),
+        adminApi.productBlogPosts(productId).catch(() => ({ postIds: [] })),
       ]);
       const data = d?.product || d;
       setDetail(data);
@@ -598,6 +600,9 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         selectedTrustBadgeIds: Array.isArray(trustRes?.badgeIds)
           ? trustRes.badgeIds
           : (trustRes?.badges || []).map((badge) => badge.id).filter(Boolean),
+        selectedBlogPostIds: Array.isArray(blogRes?.postIds)
+          ? blogRes.postIds
+          : (blogRes?.posts || []).map((p) => p.id).filter(Boolean),
       });
     } catch (err) {
       toast.error("Failed to load product details");
@@ -734,6 +739,14 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         await adminApi.setProductTrustBadges(productId, form.selectedTrustBadgeIds || []);
       } catch (badgeErr) {
         toast.error(badgeErr?.response?.data?.error || badgeErr?.message || "Product saved but trust badges failed to update");
+        onSaved?.();
+        return;
+      }
+
+      try {
+        await adminApi.setProductBlogPosts(productId, form.selectedBlogPostIds || []);
+      } catch (blogErr) {
+        toast.error(blogErr?.response?.data?.error || blogErr?.message || "Product saved but linked blog posts failed to update");
         onSaved?.();
         return;
       }
@@ -1308,6 +1321,12 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                   <ProductTrustBadgeField
                     value={form.selectedTrustBadgeIds || []}
                     onChange={(ids) => set("selectedTrustBadgeIds", ids)}
+                    disabled={saving}
+                  />
+
+                  <ProductBlogPostsField
+                    value={form.selectedBlogPostIds || []}
+                    onChange={(ids) => set("selectedBlogPostIds", ids)}
                     disabled={saving}
                   />
                 </div>

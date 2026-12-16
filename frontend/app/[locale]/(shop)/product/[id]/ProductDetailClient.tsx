@@ -23,6 +23,7 @@ import ProductStarRating from '@/components/product/ProductStarRating';
 import ProductDetailTabs from '@/components/product/ProductDetailTabs';
 import ProductBannerCarousel from '@/components/product/ProductBannerCarousel';
 import ProductRelatedSections from '@/components/product/ProductRelatedSections';
+import ProductBlogPosts from '@/components/product/ProductBlogPosts';
 import ProductActionsBar from '@/components/product/ProductActionsBar';
 import type { ProductDetail } from '@/types';
 import {
@@ -579,6 +580,12 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
         tab={detailTab}
         onTab={setDetailTab as any}
         reviews={reviews}
+      />
+
+      <ProductBlogPosts
+        productId={product.id}
+        locale={locale}
+        initialPosts={(product as any)?.blogPosts || []}
       />
 
       <RecentlyViewedProducts excludeId={product.id} />

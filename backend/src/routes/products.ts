@@ -731,8 +731,70 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
     orderBy: { sortOrder: 'asc' },
     select: { id: true, imageUrl: true, linkUrl: true, title: true, sortOrder: true },
   }).catch(() => []);
+  const now = new Date();
+  const blogLinks = await (prisma as any).blogPostProduct.findMany({
+    where: {
+      productId: product.id,
+      post: {
+        status: 'published',
+        OR: [{ publishedAt: null }, { publishedAt: { lte: now } }],
+      },
+    },
+    orderBy: [{ post: { isPinned: 'desc' } }, { post: { publishedAt: 'desc' } }],
+    take: 6,
+    include: {
+      post: {
+        select: {
+          id: true,
+          slug: true,
+          titleEn: true,
+          titleBn: true,
+          excerptEn: true,
+          excerptBn: true,
+          coverImageUrl: true,
+          isPinned: true,
+          readingTimeMin: true,
+          videoCount: true,
+          publishedAt: true,
+          createdAt: true,
+          groups: {
+            orderBy: { sortOrder: 'asc' },
+            include: { group: { select: { id: true, slug: true, nameEn: true, nameBn: true, color: true } } },
+          },
+        },
+      },
+    },
+  }).catch(() => []);
+  const blogPosts = (blogLinks as any[])
+    .map((l) => {
+      const p = l?.post;
+      if (!p) return null;
+      return {
+        id: p.id,
+        slug: p.slug,
+        title: lang === 'bn' ? (p.titleBn || p.titleEn) : (p.titleEn || p.titleBn),
+        titleEn: p.titleEn,
+        titleBn: p.titleBn || '',
+        excerpt: lang === 'bn' ? (p.excerptBn || p.excerptEn || '') : (p.excerptEn || p.excerptBn || ''),
+        coverImageUrl: p.coverImageUrl || null,
+        isPinned: Boolean(p.isPinned),
+        readingTimeMin: Number(p.readingTimeMin ?? 1),
+        videoCount: Number(p.videoCount ?? 0),
+        publishedAt: p.publishedAt || p.createdAt,
+        groups: (p.groups || [])
+          .map((g: any) => g?.group)
+          .filter(Boolean)
+          .map((g: any) => ({
+            id: g.id,
+            slug: g.slug,
+            name: lang === 'bn' ? (g.nameBn || g.nameEn) : (g.nameEn || g.nameBn),
+            color: g.color || '#4B004B',
+          })),
+      };
+    })
+    .filter(Boolean);
   const formatted = formatProduct(product as ProductPayload, lang, { orderCount });
-  res.json({ product: { ...formatted, banners } });
+  res.json({ product: { ...formatted, banners, blogPosts } });
 });
 
 // ─── Helper ───────────────────────────────────────────────────────────────────

@@ -355,6 +355,33 @@ export const adminApi = {
   setProductTrustBadges: (productId, badgeIds) =>
     api.put(`/api/admin/products/${productId}/trust-badges`, { badgeIds }).then((r) => r.data),
 
+  blogPosts: (params) => api.get("/api/admin/blog/posts", { params: params || {} }).then((r) => r.data),
+  blogPost: (id) => api.get(`/api/admin/blog/posts/${id}`).then((r) => r.data),
+  createBlogPost: (payload) => api.post("/api/admin/blog/posts", payload).then((r) => r.data),
+  updateBlogPost: (id, payload) => api.put(`/api/admin/blog/posts/${id}`, payload).then((r) => r.data),
+  toggleBlogPostPin: (id, payload) => api.patch(`/api/admin/blog/posts/${id}/pin`, payload || {}).then((r) => r.data),
+  reorderPinnedBlogPosts: (ids) => api.put("/api/admin/blog/posts/pins/reorder", { ids }).then((r) => r.data),
+  duplicateBlogPost: (id) => api.post(`/api/admin/blog/posts/${id}/duplicate`).then((r) => r.data),
+  deleteBlogPost: (id) => api.delete(`/api/admin/blog/posts/${id}`).then((r) => r.data),
+
+  blogGroups: () => api.get("/api/admin/blog/groups").then((r) => r.data),
+  blogGroup: (id) => api.get(`/api/admin/blog/groups/${id}`).then((r) => r.data),
+  createBlogGroup: (payload) => api.post("/api/admin/blog/groups", payload).then((r) => r.data),
+  updateBlogGroup: (id, payload) => api.put(`/api/admin/blog/groups/${id}`, payload).then((r) => r.data),
+  deleteBlogGroup: (id) => api.delete(`/api/admin/blog/groups/${id}`).then((r) => r.data),
+  reorderBlogGroups: (ids) => api.put("/api/admin/blog/groups/reorder", { ids }).then((r) => r.data),
+  setBlogGroupPosts: (id, postIds) => api.put(`/api/admin/blog/groups/${id}/posts`, { postIds }).then((r) => r.data),
+
+  blogComments: (params) => api.get("/api/admin/blog/comments", { params: params || {} }).then((r) => r.data),
+  replyBlogComment: (id, body) => api.post(`/api/admin/blog/comments/${id}/reply`, { body }).then((r) => r.data),
+  setBlogCommentStatus: (id, status) => api.patch(`/api/admin/blog/comments/${id}/status`, { status }).then((r) => r.data),
+  deleteBlogComment: (id) => api.delete(`/api/admin/blog/comments/${id}`).then((r) => r.data),
+
+  productBlogPosts: (productId) =>
+    api.get(`/api/admin/products/${productId}/blog-posts`).then((r) => r.data),
+  setProductBlogPosts: (productId, postIds) =>
+    api.put(`/api/admin/products/${productId}/blog-posts`, { postIds }).then((r) => r.data),
+
   catalogSearch: (q) => api.get("/api/admin/search", { params: { q } }).then((r) => r.data),
 
   brands: () => api.get("/api/admin/brands").then((r) => r.data),

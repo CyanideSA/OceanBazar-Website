@@ -382,9 +382,33 @@ export const abApi = {
   stats: () => api.get('/ab/stats'),
 };
 
-// â”€â”€â”€ Trust Badges â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Trust Badges ────────────────────────────────────────────────────────────
 export const trustBadgesApi = {
   list: () => api.get('/trust-badges'),
   get: (slugOrId: string, params?: Record<string, string | number>) =>
     api.get(`/trust-badges/${encodeURIComponent(slugOrId)}`, { params }),
+};
+
+// ─── Blooming Blog ───────────────────────────────────────────────────────────
+export const blogApi = {
+  slideshow: (lang = 'en', limit = 8) =>
+    api.get('/blog/slideshow', { params: { lang, limit } }),
+  posts: (params?: Record<string, string | number>) =>
+    api.get('/blog/posts', { params }),
+  post: (slugOrId: string, lang = 'en') =>
+    api.get(`/blog/posts/${encodeURIComponent(slugOrId)}`, { params: { lang } }),
+  groups: (lang = 'en') =>
+    api.get('/blog/groups', { params: { lang } }),
+  group: (slugOrId: string, params?: Record<string, string | number>) =>
+    api.get(`/blog/groups/${encodeURIComponent(slugOrId)}`, { params }),
+  byProduct: (productId: string, lang = 'en') =>
+    api.get(`/blog/by-product/${encodeURIComponent(productId)}`, { params: { lang } }),
+  comments: (slugOrId: string, params?: Record<string, string | number>) =>
+    api.get(`/blog/posts/${encodeURIComponent(slugOrId)}/comments`, { params }),
+  addComment: (slugOrId: string, body: string) =>
+    api.post(`/blog/posts/${encodeURIComponent(slugOrId)}/comments`, { body }),
+  updateComment: (commentId: string, body: string) =>
+    api.put(`/blog/comments/${encodeURIComponent(commentId)}`, { body }),
+  deleteComment: (commentId: string) =>
+    api.delete(`/blog/comments/${encodeURIComponent(commentId)}`),
 };

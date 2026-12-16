@@ -1,4 +1,5 @@
 import type { FlashActivePayload, FlashCampaign } from '@/lib/flashDeals';
+import type { BlogPostSummary } from '@/lib/blog';
 import type { Category, Product } from '@/types';
 import {
   fetchCategoriesList,
@@ -47,6 +48,7 @@ export type HomeCatalog = {
   trustBadges: unknown[];
   frequentlySearched: unknown[];
   homepageEdits: unknown[];
+  blogSlideshow: BlogPostSummary[];
 };
 
 /**
@@ -67,12 +69,13 @@ export async function fetchHomeCatalog(locale: string): Promise<HomeCatalog> {
     trustBadges: [],
     frequentlySearched: [],
     homepageEdits: [],
+    blogSlideshow: [],
   };
 
   if (shouldSkipBuildFetch()) return empty;
 
   const keys = Object.keys(SECTION_COLLECTIONS) as HomeSectionKey[];
-  const [sectionResults, flash, categories, brandsPayload, settings, trustPayload] = await Promise.all([
+  const [sectionResults, flash, categories, brandsPayload, settings, trustPayload, blogPayload] = await Promise.all([
     Promise.all(
       keys.map(async (key) => {
         const collection = SECTION_COLLECTIONS[key];
@@ -102,6 +105,11 @@ export async function fetchHomeCatalog(locale: string): Promise<HomeCatalog> {
       60,
       ['trust-badges'],
     ),
+    fetchStorefrontJson<{ posts?: BlogPostSummary[] }>(
+      `${STOREFRONT_API_URL}/api/blog/slideshow?lang=${encodeURIComponent(locale)}&limit=8`,
+      30,
+      ['blog-slideshow'],
+    ),
   ]);
 
   const flashCampaigns = (flash?.campaigns ?? []).filter((c) => (c.products?.length ?? 0) > 0);
@@ -125,5 +133,6 @@ export async function fetchHomeCatalog(locale: string): Promise<HomeCatalog> {
         : [],
     frequentlySearched: Array.isArray(settings?.frequentlySearched) ? settings.frequentlySearched : [],
     homepageEdits: Array.isArray(settings?.homepageEdits) ? settings.homepageEdits : [],
+    blogSlideshow: Array.isArray(blogPayload?.posts) ? blogPayload!.posts! : [],
   };
 }

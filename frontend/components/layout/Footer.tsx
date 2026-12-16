@@ -139,6 +139,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             <div>
               <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-[#4c1d95]">{t('business')}</h4>
               <ul className="space-y-1.5 text-sm text-[#3d2a48]">
+                <li><Link href={`/${locale}/blog`} className="block py-1 font-semibold text-[#4B004B] transition-colors hover:text-[#830283]">{t('bloomingBlog')}</Link></li>
                 <li><Link href={`/${locale}/marketing`} className="block py-1 transition-colors hover:text-[#5b21b6]">{t('whyOceanBazar')}</Link></li>
                 <li><Link href={`/${locale}/contact`} className="block py-1 transition-colors hover:text-[#5b21b6]">{t('contactUs')}</Link></li>
                 <li><Link href={`/${locale}/business-inquiries`} className="block py-1 transition-colors hover:text-[#5b21b6]">{t('businessInquiries')}</Link></li>

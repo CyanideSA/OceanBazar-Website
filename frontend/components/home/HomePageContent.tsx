@@ -8,6 +8,7 @@ import ProductSection from '@/components/home/ProductSection';
 import ShopTheEdit from '@/components/home/ShopTheEdit';
 import TrustBadgesSection from '@/components/home/TrustBadgesSection';
 import HomeTestimonials from '@/components/home/HomeTestimonials';
+import HomeBlogSlideshow from '@/components/home/HomeBlogSlideshow';
 import type { HomeCatalog } from '@/lib/fetchHomeCatalog';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 
@@ -57,6 +58,7 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
       <ProductSection titleKey="trending" initialProducts={catalog?.sections?.trending?.products} />
       <TrustBadgesSection initialBadges={trustBadges as never} />
       <HomeTestimonials testimonials={testimonials as never} carouselMs={carouselMs} />
+      <HomeBlogSlideshow initialPosts={catalog?.blogSlideshow} />
     </div>
   );
 }

@@ -16,9 +16,15 @@ export async function POST(req: NextRequest) {
     revalidateTag('storefront-settings');
     revalidateTag('storefront-products');
     revalidateTag('trust-badges');
+    revalidateTag('blog-slideshow');
+    revalidateTag('blog-posts');
+    revalidateTag('blog-groups');
     revalidatePath('/[locale]', 'page');
     revalidatePath('/en', 'page');
     revalidatePath('/bn', 'page');
+    revalidatePath('/[locale]/blog', 'page');
+    revalidatePath('/en/blog', 'page');
+    revalidatePath('/bn/blog', 'page');
 
     return NextResponse.json({ ok: true, revalidated: true, at: Date.now() });
   } catch (err) {

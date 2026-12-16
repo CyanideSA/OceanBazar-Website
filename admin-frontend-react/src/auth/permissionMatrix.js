@@ -11,6 +11,7 @@ const PERMISSIONS = {
   brands:       { view: ["SUPER_ADMIN", "ADMIN", "STAFF"], edit: ["SUPER_ADMIN", "ADMIN"], delete: ["SUPER_ADMIN"] },
   tags:         { view: ["SUPER_ADMIN", "ADMIN", "STAFF"], edit: ["SUPER_ADMIN", "ADMIN"], delete: ["SUPER_ADMIN", "ADMIN"] },
   trustBadges:  { view: ["SUPER_ADMIN", "ADMIN", "STAFF"], edit: ["SUPER_ADMIN", "ADMIN"], delete: ["SUPER_ADMIN", "ADMIN"] },
+  blog:         { view: ["SUPER_ADMIN", "ADMIN", "STAFF"], edit: ["SUPER_ADMIN", "ADMIN"], delete: ["SUPER_ADMIN", "ADMIN"] },
   customers:    { view: ["SUPER_ADMIN", "ADMIN", "STAFF"], edit: ["SUPER_ADMIN", "ADMIN"], delete: ["SUPER_ADMIN", "ADMIN"] },
   inventory:    { view: ["SUPER_ADMIN", "ADMIN", "STAFF", "WAREHOUSE"], edit: ["SUPER_ADMIN", "ADMIN", "WAREHOUSE"] },
   warehouses:   { view: ["SUPER_ADMIN", "ADMIN", "STAFF", "WAREHOUSE"], edit: ["SUPER_ADMIN", "ADMIN", "WAREHOUSE"] },

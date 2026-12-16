@@ -8,7 +8,7 @@ import {
   FiChevronRight, FiSearch, FiVolume2, FiVolumeX, FiLogOut,
   FiActivity, FiStar, FiFileText, FiHelpCircle, FiImage,
   FiChevronDown, FiCommand, FiClock, FiCheck, FiSun, FiMoon, FiLock,
-  FiMail, FiTrendingUp, FiZap, FiTarget, FiCpu, FiLink, FiAward
+  FiMail, FiTrendingUp, FiZap, FiTarget, FiCpu, FiLink, FiAward, FiBookOpen
 } from "react-icons/fi";
 import { getAccessibleModules } from "../auth/permissionMatrix";
 import { adminApi } from "../lib/api";
@@ -27,6 +27,7 @@ const NAV_GROUPS = [
     { key: "brands", label: "Brands", icon: FiAward },
     { key: "tags", label: "Tags", icon: FiTag },
     { key: "trustBadges", label: "Trust Badges", icon: FiShield },
+    { key: "blog", label: "Blooming Blog", icon: FiBookOpen },
     { key: "searchAnalytics", label: "Search Analytics", icon: FiSearch },
   ]},
   { title: "Commerce", items: [

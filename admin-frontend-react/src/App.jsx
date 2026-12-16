@@ -56,6 +56,7 @@ const QaPage = lazy(() => import("./pages/QaPage"));
 const TagsPage = lazy(() => import("./pages/TagsPage"));
 const BrandsPage = lazy(() => import("./pages/BrandsPage"));
 const FinanceVatPage = lazy(() => import("./pages/FinanceVatPage"));
+const BlogPage = lazy(() => import("./pages/BlogPage"));
 
 function canAccess(role, moduleKey) {
   return hasPermission(role, moduleKey, "view");
@@ -440,6 +441,7 @@ export default function App() {
     tags: <TagsPage />,
     brands: <BrandsPage />,
     financeVat: <FinanceVatPage />,
+    blog: <BlogPage />,
   };
 
   const renderContent = () => {

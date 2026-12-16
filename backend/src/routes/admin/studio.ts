@@ -911,6 +911,85 @@ router.put('/products/:id/trust-badges', requireRole('super_admin', 'admin'), as
   }
 });
 
+router.get('/products/:id/blog-posts', async (req: Request, res: Response) => {
+  try {
+    const productId = productIdParam(req);
+    const links = await prismaAny.blogPostProduct.findMany({
+      where: { productId },
+      orderBy: { sortOrder: 'asc' },
+      include: {
+        post: {
+          select: {
+            id: true,
+            slug: true,
+            titleEn: true,
+            titleBn: true,
+            coverImageUrl: true,
+            status: true,
+            isPinned: true,
+            publishedAt: true,
+          },
+        },
+      },
+    });
+    const posts = links.map((link: { post?: Record<string, unknown> | null }) => link.post).filter(Boolean);
+    res.json({
+      posts,
+      postIds: links.map((link: { postId: string }) => link.postId),
+    });
+  } catch (err: any) {
+    console.error('[studio] GET /products/:id/blog-posts failed:', err);
+    res.status(500).json({ error: err?.message || 'Failed to load product blog posts' });
+  }
+});
+
+router.put('/products/:id/blog-posts', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  try {
+    const productId = productIdParam(req);
+    const postIds = Array.isArray(req.body?.postIds)
+      ? [...new Set((req.body.postIds as unknown[]).map((id) => String(id || '').trim()).filter(Boolean))]
+      : null;
+    if (!postIds) {
+      res.status(400).json({ error: 'postIds must be an array' });
+      return;
+    }
+    const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
+    if (!product) {
+      res.status(404).json({ error: 'Product not found' });
+      return;
+    }
+    if (postIds.length) {
+      const found = await prismaAny.blogPost.findMany({
+        where: { id: { in: postIds } },
+        select: { id: true },
+      });
+      const foundSet = new Set(found.map((p: { id: string }) => p.id));
+      const missing = postIds.filter((id) => !foundSet.has(id));
+      if (missing.length) {
+        res.status(400).json({ error: 'Unknown blog posts', missing });
+        return;
+      }
+    }
+    await prismaAny.$transaction([
+      prismaAny.blogPostProduct.deleteMany({ where: { productId } }),
+      ...(postIds.length
+        ? [prismaAny.blogPostProduct.createMany({
+            data: postIds.map((postId, sortOrder) => ({ productId, postId, sortOrder })),
+            skipDuplicates: true,
+          })]
+        : []),
+    ]);
+    try {
+      const { invalidateCache, invalidateStorefrontCatalogCache } = await import('../../cache/cacheMiddleware');
+      await Promise.all([invalidateCache('bff:blog'), invalidateStorefrontCatalogCache()]);
+    } catch { /* non-fatal */ }
+    res.json({ ok: true, postIds });
+  } catch (err: any) {
+    console.error('[studio] PUT /products/:id/blog-posts failed:', err);
+    res.status(500).json({ error: err?.message || 'Failed to update product blog posts' });
+  }
+});
+
 // ─── Product Variants ────────────────────────────────────────────────────────
 
 router.get('/products/:id/variants', async (req: Request, res: Response) => {

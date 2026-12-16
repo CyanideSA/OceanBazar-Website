@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { shouldSkipLoopbackBffDuringBuild } from '@/lib/shouldSkipLoopbackBffDuringBuild';
 import { fetchProductPathsForStaticExport } from '@/lib/staticExportProductPaths';
 import { fetchSeoMeta } from '@/lib/seoMeta';
+import { STOREFRONT_API_URL } from '@/lib/fetchStorefrontCatalog';
 
 function stripHtml(html: string | null | undefined): string {
   if (!html) return '';
@@ -20,8 +21,8 @@ interface Props {
   params: Promise<{ id: string; locale: string }>;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
+const API_URL = STOREFRONT_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://bloomingbuy.shop').replace(/\/$/, '');
 
 async function getProduct(id: string, locale: string) {
   if (shouldSkipLoopbackBffDuringBuild()) return null;
