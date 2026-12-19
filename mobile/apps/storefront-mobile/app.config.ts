@@ -24,6 +24,7 @@ const config: ExpoConfig = {
   android: {
     package: 'com.bloomingbuy.store',
     versionCode: 1,
+    googleServicesFile: './google-services.json',
     adaptiveIcon: {
       backgroundColor: '#FAF8F4',
     },
@@ -54,6 +55,7 @@ const config: ExpoConfig = {
     'expo-secure-store',
     'expo-font',
     'expo-video',
+    'expo-notifications',
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL || 'https://api.bloomingbuy.shop/api',

@@ -24,6 +24,7 @@ const config: ExpoConfig = {
   android: {
     package: 'com.bloomingbuy.admin',
     versionCode: 1,
+    googleServicesFile: './google-services.json',
     adaptiveIcon: {
       backgroundColor: '#4B004B',
     },
@@ -43,6 +44,7 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-secure-store',
     'expo-font',
+    'expo-notifications',
     'expo-local-authentication',
     ['expo-camera', { cameraPermission: 'Allow Blooming Buy Admin to scan SKU barcodes and take product photos.' }],
     ['expo-image-picker', { photosPermission: 'Allow Blooming Buy Admin to select product images.' }],
