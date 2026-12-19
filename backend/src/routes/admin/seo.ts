@@ -89,7 +89,7 @@ router.post('/bulk-generate', aiGenerationLimiter, requireRole('super_admin', 'a
 
 /** POST /api/admin/seo/sitemap/ping — notify search engines of the sitemap */
 router.post('/sitemap/ping', requireRole('super_admin', 'admin'), async (_req: Request, res: Response) => {
-  const site = (process.env.CLIENT_URL || 'https://oceanbazar.com.bd').replace(/\/$/, '');
+  const site = (process.env.CLIENT_URL || 'https://bloomingbuy.shop').replace(/\/$/, '');
   const sitemapUrl = `${site}/sitemap.xml`;
   const targets = [
     `https://www.google.com/ping?sitemap=${encodeURIComponent(sitemapUrl)}`,

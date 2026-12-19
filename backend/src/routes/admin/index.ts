@@ -30,6 +30,8 @@ import teamRouter from './team';
 import auditLogsRouter from './audit-logs';
 import globalSettingsRouter from './global-settings';
 import trustBadgesAdminRouter from './trust-badges';
+import blogAdminRouter from './blog';
+import mobileAdminRouter from './mobile';
 import analyticsRouter from './analytics';
 import financeRouter from './finance';
 import codOtpRouter from './cod-otp';
@@ -1031,6 +1033,8 @@ router.use('/team', requireAdmin, teamRouter);
 router.use('/audit-logs', requireAdmin, auditLogsRouter);
 router.use('/global-settings', requireAdmin, globalSettingsRouter);
 router.use('/trust-badges', requireAdmin, trustBadgesAdminRouter);
+router.use('/blog', requireAdmin, blogAdminRouter);
+router.use('/mobile', requireAdmin, mobileAdminRouter);
 router.use('/analytics', requireAdmin, analyticsRouter);
 router.use('/finance', financeRouter);
 router.use('/cod-otp', codOtpRouter); // auth handled inside per-route (requireAdmin)
@@ -1150,23 +1154,31 @@ router.get('/live/stream', async (req: Request, res: Response) => {
 // unmatched paths can fall through to the Java coreApiProxy (which returns
 // {"detail":"Invalid admin token"} and triggers CRM logout via the axios 401 interceptor).
 router.get('/overview', requireAdmin, async (_req, res: Response) => {
-  const [totalOrders, totalRevenue, totalUsers, pendingTickets, totalProducts] = await Promise.all([
+  const [totalOrders, totalRevenue, grossOrderValue, totalUsers, pendingTickets, totalProducts, lowStockCount] = await Promise.all([
     prisma.order.count(),
     prisma.order.aggregate({
       _sum: { total: true },
       where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } },
     }),
+    prisma.order.aggregate({
+      _sum: { total: true },
+      where: { status: { not: 'cancelled' } },
+    }),
     prisma.user.count(),
     prisma.ticket.count({ where: { status: { in: ['open', 'in_progress'] } } }),
     prisma.product.count({ where: { status: { in: ['active', 'published'] } } }),
+    prisma.product.count({ where: { status: { not: 'deleted' }, stock: { lt: 10 } } }),
   ]);
   res.json({
     totalOrders,
     totalRevenue: Number(totalRevenue._sum.total ?? 0),
+    grossOrderValue: Number(grossOrderValue._sum.total ?? 0),
     totalUsers,
+    totalCustomers: totalUsers,
     pendingTickets,
     totalProducts,
     publishedProducts: totalProducts,
+    lowStockCount,
   });
 });
 
@@ -1311,8 +1323,25 @@ router.get('/products', requireAdmin, async (req: Request, res: Response) => {
   if (search) {
     where.OR = [
       { titleEn: { contains: search, mode: 'insensitive' } },
+      { titleBn: { contains: search, mode: 'insensitive' } },
       { sku: { contains: search, mode: 'insensitive' } },
       { id: { contains: search, mode: 'insensitive' } },
+      { brand: { contains: search, mode: 'insensitive' } },
+      { brandRelation: { nameEn: { contains: search, mode: 'insensitive' } } },
+      { brandRelation: { nameBn: { contains: search, mode: 'insensitive' } } },
+      {
+        productTags: {
+          some: {
+            tags: {
+              OR: [
+                { name_en: { contains: search, mode: 'insensitive' } },
+                { name_bn: { contains: search, mode: 'insensitive' } },
+                { slug: { contains: search, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
+      },
     ];
   }
 
@@ -1348,6 +1377,22 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         return;
       }
     }
+    const compareAtVal =
+      data.compareAt != null && Number.isFinite(Number(data.compareAt))
+        ? Number(data.compareAt)
+        : data.compareAtPrice != null && Number.isFinite(Number(data.compareAtPrice))
+          ? Number(data.compareAtPrice)
+          : null;
+    const rawAssets: Array<{ url: string; assetType?: string; isPrimary?: boolean; sortOrder?: number }> = Array.isArray(data.productAssets)
+      ? (data.productAssets as Array<{ url: string; assetType?: string; isPrimary?: boolean; sortOrder?: number }>).filter((a) => a && typeof a.url === 'string' && a.url.trim())
+      : Array.isArray(data.images)
+        ? (data.images as unknown[])
+            .map((img, i) => {
+              const url = typeof img === 'string' ? img : String((img as { url?: string })?.url || '');
+              return { url: url.trim(), assetType: 'image', isPrimary: i === 0, sortOrder: i };
+            })
+            .filter((a) => a.url.length > 0)
+        : [];
     const product = await prisma.product.create({
       data: {
         id: newId,
@@ -1359,9 +1404,15 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         brandId: (data.brandId as string) || undefined,
         brandLogoUrl: data.brandLogoUrl as string | undefined,
         sku: data.sku as string | undefined,
-        pricingMode: (data.pricingMode as string) || 'tiered',
+        pricingMode: (data.pricingMode as string) || 'non_tiered',
         moq: (data.moq as number) || 1,
         stock: (data.stock as number) || 0,
+        ...(data.weight != null && Number.isFinite(Number(data.weight)) ? { weight: Number(data.weight) } : {}),
+        ...(typeof data.weightUnit === 'string' && data.weightUnit.trim() ? { weightUnit: data.weightUnit.trim() } : {}),
+        ...(typeof data.seoTitle === 'string' ? { seoTitle: data.seoTitle } : {}),
+        ...(typeof data.seoDescription === 'string' ? { seoDescription: data.seoDescription } : {}),
+        ...(data.specifications != null ? { specifications: data.specifications as any } : {}),
+        ...(data.attributesExtra != null ? { attributesExtra: data.attributesExtra as any } : {}),
         status: (data.status as 'active' | 'draft' | 'archived') || 'draft',
         isFeatured: Boolean(data.isFeatured),
         isBestSeller: Boolean(data.isBestSeller),
@@ -1373,18 +1424,33 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
               },
             }
           : {}),
+        ...(rawAssets.length > 0
+          ? {
+              productAssets: {
+                create: rawAssets.map((a, idx) => ({
+                  url: a.url,
+                  assetType: a.assetType || 'image',
+                  isPrimary: a.isPrimary ?? idx === 0,
+                  sortOrder: a.sortOrder ?? idx,
+                })),
+              },
+            }
+          : {}),
         pricing: {
           create: [
             {
               customerType: 'retail',
               price: Number.isFinite(Number(data.retailPrice)) ? Number(data.retailPrice) : 0,
-              compareAt: data.compareAt != null && Number.isFinite(Number(data.compareAt)) ? Number(data.compareAt) : null,
+              compareAt: compareAtVal,
               tier1MinQty: null,
               tier1Discount: null,
               tier2MinQty: null,
               tier2Discount: null,
               tier3MinQty: null,
               tier3Discount: null,
+              ...(Array.isArray((data.retail as any)?.tierBands) && (data.retail as any).tierBands.length > 0
+                ? { tierBands: (data.retail as any).tierBands }
+                : {}),
             },
             ...(data.wholesalePrice != null
               ? [
@@ -1398,14 +1464,55 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
                     tier2Discount: null,
                     tier3MinQty: null,
                     tier3Discount: null,
+                    ...(Array.isArray((data.wholesale as any)?.tierBands) && (data.wholesale as any).tierBands.length > 0
+                      ? { tierBands: (data.wholesale as any).tierBands }
+                      : {}),
                   },
                 ]
               : []),
           ],
         },
       },
-      include: { pricing: true, productCategories: true },
+      include: { pricing: true, productCategories: true, productAssets: { orderBy: { sortOrder: 'asc' } } },
     });
+    // Attach search tags (by IDs or tag names)
+    if (Array.isArray(data.tagIds) && data.tagIds.length > 0) {
+      try {
+        const ids = (data.tagIds as unknown[]).map((x) => Number(x)).filter((n) => Number.isFinite(n));
+        if (ids.length) {
+          await prismaAny.productTag.createMany({
+            data: ids.map((tagId) => ({ productId: newId, tagId })),
+            skipDuplicates: true,
+          });
+        }
+      } catch { /* non-fatal */ }
+    } else if (Array.isArray(data.tags) && data.tags.length > 0) {
+      try {
+        for (const rawTag of data.tags as unknown[]) {
+          const tagName = String(typeof rawTag === 'string' ? rawTag : (rawTag as { name?: string })?.name || '').trim();
+          if (!tagName) continue;
+          const slug = generateSlug(tagName) || tagName.toLowerCase().replace(/\s+/g, '-');
+          const tagRow = await prisma.tags.upsert({
+            where: { slug },
+            update: {},
+            create: { name_en: tagName, name_bn: tagName, slug },
+          });
+          await prismaAny.productTag.create({ data: { productId: newId, tagId: tagRow.id } }).catch(() => {});
+        }
+      } catch { /* non-fatal */ }
+    }
+    // Attach trust badges if supplied
+    if (Array.isArray(data.trustBadgeIds) && data.trustBadgeIds.length > 0) {
+      try {
+        const badgeIds = (data.trustBadgeIds as unknown[]).map((b) => String(b).trim()).filter(Boolean);
+        if (badgeIds.length) {
+          await prismaAny.productTrustBadge.createMany({
+            data: badgeIds.map((badgeId, sortOrder) => ({ productId: newId, badgeId, sortOrder })),
+            skipDuplicates: true,
+          });
+        }
+      } catch { /* non-fatal */ }
+    }
     // Keep legacy products.category_id in sync when the column still exists (NOT NULL historically caused 502).
     if (categoryId) {
       try {
@@ -2816,15 +2923,22 @@ router.post('/media/upload', requireAdmin, memUpload.single('file'), async (req:
 });
 
 router.post('/media/upload-multiple', requireAdmin, memUpload.array('files', 20), async (req: Request, res: Response) => {
-  const files = req.files as Express.Multer.File[];
-  if (!files || files.length === 0) { res.status(400).json({ error: 'No files' }); return; }
-  const folder = (req.body.folder as string) || 'media';
-  const results = await Promise.all(files.map(f => {
-    const mime = f.mimetype || '';
-    const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
-    return uploadMedia(f.buffer, folder, { resourceType: rt });
-  }));
-  res.json({ results });
+  try {
+    const files = req.files as Express.Multer.File[];
+    if (!files || files.length === 0) { res.status(400).json({ error: 'No files' }); return; }
+    const folder = String((req.body.folder as string) || 'media').replace(/^\/+|\/+$/g, '') || 'media';
+    const results = await Promise.all(files.map((f) => {
+      const mime = f.mimetype || '';
+      const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
+      return uploadMedia(f.buffer, folder, { resourceType: rt });
+    }));
+    res.json({ results });
+  } catch (err: any) {
+    console.error('[admin/media/upload-multiple]', err?.message || err);
+    res.status(err?.http_code && err.http_code >= 400 && err.http_code < 500 ? err.http_code : 500).json({
+      error: err?.message || 'Upload failed',
+    });
+  }
 });
 
 router.delete('/media/delete', requireAdmin, async (req: Request, res: Response) => {
@@ -2873,8 +2987,15 @@ router.post('/products/upload', requireAdmin, memUpload.single('file'), async (r
   if (!req.file) { res.status(400).json({ error: 'No file' }); return; }
   const mime = req.file.mimetype || '';
   const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
-  const result = await uploadMedia(req.file.buffer, 'products', { resourceType: rt });
-  res.json(result);
+  try {
+    const result = await uploadMedia(req.file.buffer, 'products', { resourceType: rt });
+    res.json(result);
+  } catch (err: any) {
+    console.error('[admin/products/upload]', err?.message || err);
+    res.status(err?.http_code && err.http_code >= 400 && err.http_code < 500 ? err.http_code : 500).json({
+      error: err?.message || 'Upload failed',
+    });
+  }
 });
 
 // ─── Wholesale approve/revoke (CRM calls) ───────────────────────────────────

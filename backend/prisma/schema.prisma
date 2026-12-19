@@ -32,6 +32,8 @@ model User {
   savedAddresses SavedAddress[]
   socialAccounts SocialAccount[]
   tickets        Ticket[]
+  blogComments   BlogComment[]
+  mobileTokens   MobileDeviceToken[]
 
   @@map("users")
 }
@@ -121,6 +123,9 @@ model AdminUser {
   auditLogs          AuditLog[]
   tickets            Ticket[]
   sessions           AdminSession[]
+  blogPosts          BlogPost[]
+  blogComments       BlogComment[]
+  mobileTokens       MobileDeviceToken[]
 
   @@map("admin_users")
 }
@@ -257,7 +262,10 @@ model Product {
   productBanners    ProductBanner[]
   pricing           ProductPricing[]
   productTags       ProductTag[]
+  trustBadges       ProductTrustBadge[]
+  blogPosts         BlogPostProduct[]
   variants          ProductVariant[]
+  options           ProductOption[]
   productReviews    ProductReview[]
   orderItems        OrderItem[]
   cartItems         CartItem[]
@@ -319,22 +327,53 @@ model ProductPricing {
 }
 
 model ProductVariant {
-  id            String   @id(map: "product_variants_pkey1") @db.Char(8)
-  productId     String   @map("product_id") @db.Char(8)
-  sku           String?  @db.VarChar(100)
-  nameEn        String   @map("name_en") @db.VarChar(255)
-  nameBn        String   @map("name_bn") @db.VarChar(255)
-  attributes    Json
-  priceOverride Decimal? @map("price_override") @db.Decimal(12, 2)
-  stock         Int      @default(0)
-  weight        Decimal? @db.Decimal(8, 3)
-  isActive      Boolean  @default(true) @map("is_active")
-  sortOrder     Int      @default(0) @map("sort_order")
-  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  cartItems     CartItem[]
-  orderItems    OrderItem[]
+  id             String   @id(map: "product_variants_pkey1") @db.Char(8)
+  productId      String   @map("product_id") @db.Char(8)
+  sku            String?  @db.VarChar(100)
+  nameEn         String   @map("name_en") @db.VarChar(255)
+  nameBn         String   @map("name_bn") @db.VarChar(255)
+  attributes     Json
+  priceOverride  Decimal? @map("price_override") @db.Decimal(12, 2)
+  compareAtPrice Decimal? @map("compare_at_price") @db.Decimal(12, 2)
+  optionValueIds Json?    @map("option_value_ids")
+  assetIds       Json?    @map("asset_ids")
+  stock          Int      @default(0)
+  weight         Decimal? @db.Decimal(8, 3)
+  isActive       Boolean  @default(true) @map("is_active")
+  sortOrder      Int      @default(0) @map("sort_order")
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
 
   @@map("product_variants")
+}
+
+model ProductOption {
+  id        String               @id @db.VarChar(32)
+  productId String               @map("product_id") @db.Char(8)
+  nameEn    String               @map("name_en") @db.VarChar(100)
+  nameBn    String?              @map("name_bn") @db.VarChar(100)
+  kind      String               @default("text") @db.VarChar(16)
+  sortOrder Int                  @default(0) @map("sort_order")
+  values    ProductOptionValue[]
+  product   Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_options")
+}
+
+model ProductOptionValue {
+  id        String        @id @db.VarChar(32)
+  optionId  String        @map("option_id") @db.VarChar(32)
+  valueEn   String        @map("value_en") @db.VarChar(100)
+  valueBn   String?       @map("value_bn") @db.VarChar(100)
+  hex       String?       @db.VarChar(9)
+  assetIds  Json?         @map("asset_ids")
+  sortOrder Int           @default(0) @map("sort_order")
+  option    ProductOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@index([optionId])
+  @@map("product_option_values")
 }
 
 model Cart {
@@ -866,6 +905,40 @@ model ProductTag {
 
   @@id([productId, tagId])
   @@map("product_tags")
+}
+
+model TrustBadge {
+  id            String              @id @default(cuid()) @db.VarChar(32)
+  slug          String              @unique @db.VarChar(120)
+  nameEn        String              @map("name_en") @db.VarChar(120)
+  nameBn        String?             @map("name_bn") @db.VarChar(120)
+  descriptionEn String?             @map("description_en") @db.VarChar(280)
+  descriptionBn String?             @map("description_bn") @db.VarChar(280)
+  iconType      String              @default("preset") @map("icon_type") @db.VarChar(10)
+  iconKey       String?             @map("icon_key") @db.VarChar(40)
+  iconUrl       String?             @map("icon_url")
+  color         String?             @db.VarChar(16)
+  active        Boolean             @default(true)
+  showOnHome    Boolean             @default(true) @map("show_on_home")
+  sortOrder     Int                 @default(0) @map("sort_order")
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  products      ProductTrustBadge[]
+
+  @@index([active, sortOrder], map: "idx_trust_badges_active_sort")
+  @@map("trust_badges")
+}
+
+model ProductTrustBadge {
+  productId String     @map("product_id") @db.Char(8)
+  badgeId   String     @map("badge_id") @db.VarChar(32)
+  sortOrder Int        @default(0) @map("sort_order")
+  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  badge     TrustBadge @relation(fields: [badgeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([productId, badgeId], map: "product_trust_badges_pkey")
+  @@index([badgeId], map: "idx_product_trust_badges_badge")
+  @@map("product_trust_badges")
 }
 
 model return_requests {
@@ -1822,4 +1895,159 @@ model edi_documents {
 
   @@index([status], map: "idx_edi_documents_status")
   @@index([doc_type], map: "idx_edi_documents_type")
+}
+
+// ─── Blooming Blog Publishing System ─────────────────────────────────────────
+
+model BlogGroup {
+  id            String          @id @default(cuid()) @db.VarChar(32)
+  slug          String          @unique @db.VarChar(120)
+  nameEn        String          @map("name_en") @db.VarChar(140)
+  nameBn        String?         @map("name_bn") @db.VarChar(140)
+  descriptionEn String?         @map("description_en") @db.VarChar(400)
+  descriptionBn String?         @map("description_bn") @db.VarChar(400)
+  coverImageUrl String?         @map("cover_image_url") @db.VarChar(500)
+  color         String?         @default("#4B004B") @db.VarChar(24)
+  active        Boolean         @default(true)
+  showOnBlog    Boolean         @default(true) @map("show_on_blog")
+  sortOrder     Int             @default(0) @map("sort_order")
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  posts         BlogPostGroup[]
+
+  @@index([active, sortOrder], map: "idx_blog_groups_active_sort")
+  @@map("blog_groups")
+}
+
+model BlogPost {
+  id              String            @id @default(cuid()) @db.VarChar(32)
+  slug            String            @unique @db.VarChar(160)
+  titleEn         String            @map("title_en") @db.VarChar(220)
+  titleBn         String?           @map("title_bn") @db.VarChar(220)
+  excerptEn       String?           @map("excerpt_en") @db.VarChar(500)
+  excerptBn       String?           @map("excerpt_bn") @db.VarChar(500)
+  contentJsonEn   Json?             @map("content_json_en")
+  contentHtmlEn   String?           @map("content_html_en")
+  contentJsonBn   Json?             @map("content_json_bn")
+  contentHtmlBn   String?           @map("content_html_bn")
+  coverImageUrl   String?           @map("cover_image_url") @db.VarChar(500)
+  showCoverInPost Boolean           @default(true) @map("show_cover_in_post")
+  status          String            @default("draft") @db.VarChar(20)
+  isPinned        Boolean           @default(false) @map("is_pinned")
+  pinOrder        Int               @default(0) @map("pin_order")
+  showInSlideshow Boolean           @default(true) @map("show_in_slideshow")
+  commentsEnabled Boolean           @default(true) @map("comments_enabled")
+  readingTimeMin  Int               @default(1) @map("reading_time_min")
+  imageCount      Int               @default(0) @map("image_count")
+  videoCount      Int               @default(0) @map("video_count")
+  viewCount       Int               @default(0) @map("view_count")
+  authorId        Int?              @map("author_id")
+  authorName      String?           @map("author_name") @db.VarChar(120)
+  seoTitle        String?           @map("seo_title") @db.VarChar(255)
+  seoDescription  String?           @map("seo_description") @db.VarChar(360)
+  publishedAt     DateTime?         @map("published_at") @db.Timestamptz(6)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  author          AdminUser?        @relation(fields: [authorId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  groups          BlogPostGroup[]
+  products        BlogPostProduct[]
+  comments        BlogComment[]
+
+  @@index([status, isPinned, pinOrder, publishedAt], map: "idx_blog_posts_feed")
+  @@index([status, showInSlideshow, isPinned, pinOrder], map: "idx_blog_posts_slideshow")
+  @@map("blog_posts")
+}
+
+model BlogPostGroup {
+  postId    String    @map("post_id") @db.VarChar(32)
+  groupId   String    @map("group_id") @db.VarChar(32)
+  sortOrder Int       @default(0) @map("sort_order")
+  post      BlogPost  @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  group     BlogGroup @relation(fields: [groupId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([postId, groupId], map: "blog_post_groups_pkey")
+  @@index([groupId, sortOrder], map: "idx_blog_post_groups_group")
+  @@map("blog_post_groups")
+}
+
+model BlogPostProduct {
+  postId    String   @map("post_id") @db.VarChar(32)
+  productId String   @map("product_id") @db.Char(8)
+  sortOrder Int      @default(0) @map("sort_order")
+  noteEn    String?  @map("note_en") @db.VarChar(180)
+  noteBn    String?  @map("note_bn") @db.VarChar(180)
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([postId, productId], map: "blog_post_products_pkey")
+  @@index([productId, sortOrder], map: "idx_blog_post_products_product")
+  @@map("blog_post_products")
+}
+
+model BlogComment {
+  id           String        @id @default(cuid()) @db.VarChar(32)
+  postId       String        @map("post_id") @db.VarChar(32)
+  userId       String?       @map("user_id") @db.Char(8)
+  adminId      Int?          @map("admin_id")
+  parentId     String?       @map("parent_id") @db.VarChar(32)
+  authorName   String        @map("author_name") @db.VarChar(120)
+  isAdminReply Boolean       @default(false) @map("is_admin_reply")
+  body         String
+  status       String        @default("visible") @db.VarChar(20)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  post         BlogPost      @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  admin        AdminUser?    @relation(fields: [adminId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  parent       BlogComment?  @relation("BlogCommentReplies", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  replies      BlogComment[] @relation("BlogCommentReplies")
+
+  @@index([postId, status, createdAt], map: "idx_blog_comments_post")
+  @@index([parentId], map: "idx_blog_comments_parent")
+  @@index([userId], map: "idx_blog_comments_user")
+  @@map("blog_comments")
+}
+
+// ─── Mobile Apps Foundation (FCM Push Tokens & Self-Hosted OTA Releases) ────
+
+model MobileDeviceToken {
+  id         String     @id @default(cuid()) @db.VarChar(32)
+  userId     String?    @map("user_id") @db.Char(8)
+  adminId    Int?       @map("admin_id")
+  app        String     @default("store") @db.VarChar(16)
+  platform   String     @default("android") @db.VarChar(16)
+  fcmToken   String     @unique @map("fcm_token") @db.VarChar(512)
+  deviceId   String?    @map("device_id") @db.VarChar(128)
+  locale     String     @default("en") @db.VarChar(8)
+  appVersion String?    @map("app_version") @db.VarChar(32)
+  lastSeenAt DateTime   @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  admin      AdminUser? @relation(fields: [adminId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId, app], map: "idx_mobile_tokens_user_app")
+  @@index([adminId, app], map: "idx_mobile_tokens_admin_app")
+  @@map("mobile_device_tokens")
+}
+
+model MobileAppRelease {
+  id             String   @id @default(cuid()) @db.VarChar(32)
+  app            String   @unique @db.VarChar(16)
+  runtimeVersion String   @default("1.0.0") @map("runtime_version") @db.VarChar(32)
+  otaVersion     String   @default("1.0.0-ota.0") @map("ota_version") @db.VarChar(64)
+  minVersion     String   @default("1.0.0") @map("min_version") @db.VarChar(32)
+  latestVersion  String   @default("1.0.0") @map("latest_version") @db.VarChar(32)
+  forceUpdate    Boolean  @default(false) @map("force_update")
+  releaseNotesEn String?  @map("release_notes_en")
+  releaseNotesBn String?  @map("release_notes_bn")
+  bundleUrl      String?  @map("bundle_url") @db.VarChar(500)
+  playStoreUrl   String?  @map("play_store_url") @db.VarChar(500)
+  appStoreUrl    String?  @map("app_store_url") @db.VarChar(500)
+  checksum       String?  @db.VarChar(128)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("mobile_app_releases")
 }

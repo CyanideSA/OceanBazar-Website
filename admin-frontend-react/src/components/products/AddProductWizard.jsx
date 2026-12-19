@@ -3,22 +3,26 @@ import {
   FiX, FiChevronLeft, FiChevronRight, FiCheck, FiInfo, FiImage,
   FiDollarSign, FiHash, FiLayers, FiFlag, FiEye, FiPlus, FiTrash2,
   FiUpload, FiStar, FiTrendingUp, FiPackage, FiRefreshCw, FiSearch,
-  FiAlertCircle, FiFilm,
+  FiAlertCircle, FiFilm, FiGrid,
 } from "react-icons/fi";
 import { adminApi } from "../../lib/api";
 import { useToast } from "../ToastProvider";
 import RichTextEditor from "./RichTextEditor";
+import { kvRowsToPayload } from "./productKv";
 import MultiMediaUploader from "./MultiMediaUploader";
 import { normalizeProductImageUrl } from "../../utils/mediaUrl";
+import OptionsVariantsEditor, { toOptionsPayload, toVariantsPayload } from "./OptionsVariantsEditor";
+import ProductTrustBadgeField from "../trust-badges/ProductTrustBadgeField";
 
 const STEPS = [
   { id: 1, label: "Basic Info",     icon: FiInfo },
   { id: 2, label: "Media",          icon: FiImage },
   { id: 3, label: "Pricing",        icon: FiDollarSign },
   { id: 4, label: "Inventory",      icon: FiHash },
-  { id: 5, label: "Description",    icon: FiLayers },
-  { id: 6, label: "Final Flags",    icon: FiFlag },
-  { id: 7, label: "Preview",        icon: FiEye },
+  { id: 5, label: "Options & Variants", icon: FiGrid },
+  { id: 6, label: "Description",    icon: FiLayers },
+  { id: 7, label: "Final Flags",    icon: FiFlag },
+  { id: 8, label: "Preview",        icon: FiEye },
 ];
 
 const INITIAL_BAND = { minQty: "", maxQty: "", discount: "" };
@@ -34,14 +38,19 @@ const INITIAL_FORM = {
   wholesalePrice: "", wholesaleCompareAt: "",
   wholesaleBands: [{ ...INITIAL_BAND }],
   stock: "", sku: "", moq: "1",
+  weight: "", weightUnit: "kg",
   categoryId: "", categoryName: "",
   brandId: "", brandName: "",
   descriptionEn: "",
   descriptionBn: "",
+  seoTitle: "", seoDescription: "",
   keyAttributes: [{ key: "", value: "" }],
-  specifications: [],
-  isFeatured: false, isBestRated: false, isTopTrending: false,
-  complianceConfirmed: false,
+  specifications: [{ key: "", value: "" }],
+  isFeatured: false, isBestRated: false, isBestSeller: false, isTopTrending: false,
+  selectedTrustBadgeIds: [],
+  complianceConfirmed: true,
+  optionGroups: [],
+  optionVariants: [],
 };
 
 function stripRetailBandsForApi(normalized) {
@@ -543,25 +552,43 @@ function MediaUploader({ assets, onChange }) {
   };
 
   const handleFiles = async (files) => {
-    if (!files.length) return;
+    if (!files || !files.length) return;
+    const remaining = 20 - assets.length;
+    if (remaining <= 0) {
+      toast.error("Maximum 20 images allowed");
+      return;
+    }
+    const batch = Array.from(files).slice(0, remaining);
     setUploading(true);
     const newAssets = [...assets];
-    for (const file of Array.from(files)) {
+    let uploadedCount = 0;
+    for (const file of batch) {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 50 MB upload limit`);
+        continue;
+      }
       try {
         const result = await uploadFile(file);
+        const url = result?.secureUrl || result?.url;
+        if (!url) throw new Error("Server returned no image URL");
         newAssets.push({
-          url: result.secureUrl || result.url,
+          url,
           publicId: result.publicId,
           assetType: "image",
           isPrimary: newAssets.length === 0,
           sortOrder: newAssets.length,
           _localName: file.name,
         });
-      } catch {
-        toast.error(`Failed to upload ${file.name}. Check file size and try again.`);
+        uploadedCount++;
+      } catch (err) {
+        const msg = err?.response?.data?.error || err?.message || "Check file size and try again.";
+        toast.error(`Failed to upload ${file.name}`, msg);
       }
     }
-    onChange(newAssets);
+    if (uploadedCount > 0) {
+      onChange(newAssets);
+      toast.success(uploadedCount === 1 ? "Image uploaded" : `Uploaded ${uploadedCount} images`);
+    }
     setUploading(false);
   };
 
@@ -653,10 +680,14 @@ function MediaUploader({ assets, onChange }) {
 
 /* ─── Unlimited key-value rows ─────────────────────────────────────────── */
 function KVTable({ rows, onChange, addLabel = "Add Row" }) {
-  const add = () => onChange([...rows, { key: "", value: "" }]);
-  const remove = (i) => onChange(rows.filter((_, j) => j !== i));
+  const safeRows = Array.isArray(rows) && rows.length ? rows : [{ key: "", value: "" }];
+  const add = () => onChange([...safeRows, { key: "", value: "" }]);
+  const remove = (i) => {
+    const next = safeRows.filter((_, j) => j !== i);
+    onChange(next.length ? next : [{ key: "", value: "" }]);
+  };
   const update = (i, field, val) => {
-    const next = [...rows];
+    const next = [...safeRows];
     next[i] = { ...next[i], [field]: val };
     onChange(next);
   };
@@ -671,7 +702,7 @@ function KVTable({ rows, onChange, addLabel = "Add Row" }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, i) => (
+          {safeRows.map((row, i) => (
             <tr key={i} className="border-b border-crm-border/50">
               <td className="py-1 px-1">
                 <input
@@ -866,7 +897,61 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
   const [showCategoryPicker, setShowCategoryPicker] = useState(false);
   const [allTags, setAllTags] = useState([]);
   const [tagSearch, setTagSearch] = useState("");
+  const [newTagInput, setNewTagInput] = useState("");
+  const [addingTag, setAddingTag] = useState(false);
   const [obTopTrendingTagId, setObTopTrendingTagId] = useState(null);
+
+  const handleAddInlineTags = async () => {
+    const parts = newTagInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!parts.length || addingTag) return;
+    setAddingTag(true);
+    try {
+      const addedTags = [];
+      for (const name of parts) {
+        const existingLocal = allTags.find(
+          (t) =>
+            (t.nameEn || "").toLowerCase() === name.toLowerCase() ||
+            (t.nameBn || "").toLowerCase() === name.toLowerCase()
+        );
+        if (existingLocal) {
+          addedTags.push(existingLocal);
+          continue;
+        }
+        const res = await adminApi.createTag({ nameEn: name, nameBn: name });
+        const created = res?.tag || res;
+        if (created?.id) {
+          addedTags.push(created);
+        }
+      }
+      if (addedTags.length) {
+        setAllTags((prev) => {
+          const map = new Map(prev.map((t) => [t.id, t]));
+          for (const t of addedTags) map.set(t.id, t);
+          return Array.from(map.values());
+        });
+        setForm((f) => {
+          const existingIds = new Set(f.selectedTagIds.map((s) => s.id || s));
+          const merged = [...f.selectedTagIds];
+          for (const t of addedTags) {
+            if (!existingIds.has(t.id)) {
+              merged.push(t);
+              existingIds.add(t.id);
+            }
+          }
+          return { ...f, selectedTagIds: merged };
+        });
+        setNewTagInput("");
+        toast.success(addedTags.length === 1 ? `Tag "${addedTags[0].nameEn}" added` : `${addedTags.length} tags added`);
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "Failed to add tag");
+    } finally {
+      setAddingTag(false);
+    }
+  };
 
   const set = useCallback((field, value) => {
     setForm((f) => ({ ...f, [field]: value }));
@@ -899,7 +984,7 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
     if (!form.titleEn.trim()) e.titleEn = "Product name is required";
     if (step >= 3 && (!form.retailPrice || Number(form.retailPrice) <= 0))
       e.retailPrice = "Retail price is required";
-    if (step >= 6 && !form.complianceConfirmed)
+    if (step >= 7 && !form.complianceConfirmed)
       e.complianceConfirmed = "Please confirm compliance before publishing";
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -922,8 +1007,8 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
   const handlePublish = async () => {    if (publishInFlightRef.current || submitting) return;
     if (!form.complianceConfirmed) {
       setErrors({ complianceConfirmed: "You must confirm compliance before publishing" });
-      toast.error("Compliance required", "Check the compliance box on Step 6 (Final Flags) before publishing.");
-      setStep(6);
+      toast.error("Compliance required", "Check the compliance box on Step 7 (Final Flags) before publishing.");
+      setStep(7);
       return;
     }
     if (!form.titleEn.trim()) { toast.error("Product name is required"); return; }
@@ -963,6 +1048,7 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         titleBn: form.titleBn.trim() || form.titleEn.trim(),
         isFeatured: form.isFeatured,
         isBestRated: form.isBestRated,
+        isBestSeller: !!form.isBestSeller,
         pricingMode: form.pricingMode,
         retailPrice: Number(form.retailPrice),
         compareAt: form.compareAt ? Number(form.compareAt) : undefined,
@@ -997,14 +1083,15 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         })),
       ];
       // Step 2: Full update with description, assets, attributes, specs, pricing tiers
-      const attrsFilled = form.keyAttributes.filter((r) => r.key.trim() && r.value.trim());
-      const specsFilled = form.specifications.filter((r) => r.key.trim() && r.value.trim());
-
-      await adminApi.updateProduct(productId, {
+      const updated = await adminApi.updateProduct(productId, {
         titleEn: form.titleEn.trim(),
         titleBn: form.titleBn.trim() || form.titleEn.trim(),
         descriptionEn: form.descriptionEn || null,
         descriptionBn: form.descriptionBn || null,
+        seoTitle: form.seoTitle?.trim() || null,
+        seoDescription: form.seoDescription?.trim() || null,
+        weight: form.weight !== "" && form.weight != null ? Number(form.weight) : null,
+        weightUnit: form.weightUnit || null,
         brand: form.brandName || null,
         brandId: form.brandId || null,
         sku: form.sku || null,
@@ -1012,9 +1099,10 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         stock: Number(form.stock) || 0,
         isFeatured: form.isFeatured,
         isBestRated: form.isBestRated,
+        isBestSeller: !!form.isBestSeller,
         pricingMode: form.pricingMode,
-        attributesExtra: attrsFilled.length ? JSON.stringify(attrsFilled) : null,
-        specifications: specsFilled.length ? JSON.stringify(specsFilled) : null,
+        attributesExtra: kvRowsToPayload(form.keyAttributes),
+        specifications: kvRowsToPayload(form.specifications),
         categoryId: form.categoryId || undefined,
         status: "active",
         retail: {
@@ -1056,8 +1144,30 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         ...(form.isTopTrending && obTopTrendingTagId ? [obTopTrendingTagId] : []),
       ].filter(Boolean);
 
-      if (tagIds.length) {
-        await adminApi.setProductTags(productId, tagIds).catch(() => {});
+      if (form.isTopTrending && !obTopTrendingTagId) {
+        toast.error("Top Trending tag missing", "No tag with slug ob_top_trending was found, so that flag was not applied.");
+      }
+      try {
+        if (tagIds.length) await adminApi.setProductTags(productId, tagIds);
+      } catch (tagErr) {
+        toast.error(
+          "Product published, but tags failed",
+          tagErr?.response?.data?.error || tagErr?.message || "Failed to update tags"
+        );
+        onSuccess?.();
+        onClose();
+        return;
+      }
+
+      try {
+        if ((form.selectedTrustBadgeIds || []).length) {
+          await adminApi.setProductTrustBadges(productId, form.selectedTrustBadgeIds);
+        }
+      } catch (badgeErr) {
+        toast.error(
+          "Product published, but trust badges failed",
+          badgeErr?.response?.data?.error || badgeErr?.message || "Failed to update trust badges"
+        );
       }
 
       // Step 4: Create banners
@@ -1072,7 +1182,26 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
             sortOrder: i,
             enabled: true,
           });
-        } catch { /* non-fatal */ }
+        } catch (bannerErr) {
+          toast.error(
+            `Banner #${i + 1} failed to attach`,
+            bannerErr?.response?.data?.error || bannerErr?.message || "Banner save failed"
+          );
+        }
+      }
+
+      const createdAssets = updated?.product?.productAssets?.length
+        ? updated.product.productAssets
+        : await adminApi.productAssets(productId).catch(() => []);
+      const urlToId = {};
+      for (const asset of createdAssets || []) {
+        if (asset?.url && asset.id != null) urlToId[asset.url] = asset.id;
+      }
+      const optionsPayload = toOptionsPayload(form.optionGroups, urlToId);
+      const variantsPayload = toVariantsPayload(form.optionVariants, urlToId);
+      if (optionsPayload.length || variantsPayload.length) {
+        await adminApi.replaceProductOptions(productId, optionsPayload);
+        await adminApi.replaceProductVariants(productId, variantsPayload);
       }
 
       toast.success("Product published successfully!");      onSuccess?.();
@@ -1116,17 +1245,78 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
           </div>
 
           {/* Tags */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Product Tags</label>
+          <div className="space-y-2.5">
+            <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Product Tags (multi-select &amp; searchable)</label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                value={newTagInput}
+                onChange={(e) => setNewTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddInlineTags();
+                  }
+                }}
+                placeholder="Type new tag(s), separated by commas (e.g. Churi, Bridal, কাঁচের চুড়ি)…"
+                className="crm-input flex-1"
+              />
+              <button
+                type="button"
+                disabled={addingTag || !newTagInput.trim()}
+                onClick={handleAddInlineTags}
+                className="crm-btn crm-btn-primary shrink-0 disabled:opacity-50"
+              >
+                <FiPlus size={14} /> {addingTag ? "Adding…" : "Add Tag(s)"}
+              </button>
+            </div>
+            {form.selectedTagIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-crm-primary/25 bg-crm-primary-dim/30 p-2">
+                <span className="text-[11px] font-semibold text-crm-primary mr-1">Selected ({form.selectedTagIds.length}):</span>
+                {form.selectedTagIds.map((sel) => {
+                  const id = sel.id || sel;
+                  const tagObj = typeof sel === "object" ? sel : allTags.find((t) => t.id === id);
+                  const label = tagObj?.nameEn || tagObj?.nameBn || `#${id}`;
+                  return (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1 rounded-full bg-crm-primary px-2.5 py-0.5 text-xs font-medium text-white"
+                    >
+                      {label}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${label}`}
+                        onClick={() =>
+                          set(
+                            "selectedTagIds",
+                            form.selectedTagIds.filter((s) => (s.id || s) !== id)
+                          )
+                        }
+                        className="ml-0.5 rounded-full hover:bg-white/20 p-0.5"
+                      >
+                        <FiX size={11} />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
             <input
               value={tagSearch}
               onChange={(e) => setTagSearch(e.target.value)}
-              placeholder="Search tags…"
-              className="crm-input mb-2"
+              placeholder="Filter existing tags (English, বাংলা, or slug)…"
+              className="crm-input"
             />
-            <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto py-1">
+            <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto py-1">
               {allTags
-                .filter((t) => (t.nameEn || "").toLowerCase().includes(tagSearch.toLowerCase()))
+                .filter((t) => {
+                  const q = tagSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (t.nameEn || "").toLowerCase().includes(q) ||
+                    (t.nameBn || "").toLowerCase().includes(q) ||
+                    (t.slug || "").toLowerCase().includes(q)
+                  );
+                })
                 .map((tag) => {
                   const selected = form.selectedTagIds.some((s) => (s.id || s) === tag.id);
                   return (
@@ -1145,17 +1335,14 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
                           : "bg-crm-bg-alt border-crm-border-strong text-crm-text hover:border-crm-primary hover:text-crm-primary"
                       }`}
                     >
-                      {tag.nameEn}
+                      {tag.nameEn}{tag.nameBn && tag.nameBn !== tag.nameEn ? ` · ${tag.nameBn}` : ""}
                     </button>
                   );
                 })}
               {allTags.length === 0 && (
-                <p className="text-xs text-crm-text-muted">No tags available. Create tags in the Tags section first.</p>
+                <p className="text-xs text-crm-text-muted">No tags yet. Type one above and click Add Tag(s).</p>
               )}
             </div>
-            {form.selectedTagIds.length > 0 && (
-              <p className="text-xs text-crm-primary">{form.selectedTagIds.length} tag(s) selected</p>
-            )}
           </div>
         </div>
       );
@@ -1383,6 +1570,31 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
           </div>
 
           <div className="grid grid-cols-2 gap-5">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Weight</label>
+              <input
+                type="number" min="0" step="0.001"
+                value={form.weight}
+                onChange={(e) => set("weight", e.target.value)}
+                placeholder="0"
+                className="crm-input"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Weight unit</label>
+              <select
+                value={form.weightUnit || "kg"}
+                onChange={(e) => set("weightUnit", e.target.value)}
+                className="crm-input"
+              >
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+                <option value="lb">lb</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-5">
             {/* Category Picker */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Category</label>
@@ -1416,8 +1628,43 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         </div>
       );
 
-      /* STEP 5: Description, Key Attributes, Specifications */
+      /* STEP 5: Options & Variants */
       case 5: return (
+        <div className="space-y-4">
+          <p className="text-xs text-crm-text-muted">
+            Optional. Add option groups, then generate the variant matrix. Photos come from the Media step. Prices default from the retail price.
+          </p>
+          <OptionsVariantsEditor
+            assets={[
+              ...(form.assets || []).map((asset) => ({
+                id: asset.id != null ? asset.id : asset.url,
+                url: asset.url,
+                assetType: asset.assetType || "image",
+                alt: form.titleEn,
+              })),
+              ...(form.videoAssets || []).map((asset) => ({
+                id: asset.id != null ? asset.id : asset.url,
+                url: asset.url,
+                assetType: "video",
+                alt: form.titleEn,
+              })),
+            ].filter((asset) => asset.url)}
+            options={form.optionGroups}
+            variants={form.optionVariants}
+            onChange={({ options, variants }) => {
+              set("optionGroups", options);
+              set("optionVariants", variants);
+            }}
+            basePrice={form.retailPrice}
+            baseCompareAt={form.compareAt}
+            baseSku={form.sku}
+            baseStock={form.stock}
+          />
+        </div>
+      );
+
+      /* STEP 6: Description, Key Attributes, Specifications */
+      case 6: return (
         <div className="space-y-6">
           <div>
             <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider mb-2 block">
@@ -1440,6 +1687,29 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
               placeholder="বাংলা বিবরণ"
               minHeight={220}
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">SEO title</label>
+              <input
+                value={form.seoTitle}
+                onChange={(e) => set("seoTitle", e.target.value)}
+                maxLength={255}
+                placeholder="Meta title for search engines"
+                className="crm-input"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">SEO description</label>
+              <textarea
+                value={form.seoDescription}
+                onChange={(e) => set("seoDescription", e.target.value)}
+                placeholder="Brief summary for search results"
+                className="crm-input min-h-[72px]"
+                rows={2}
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-6">
@@ -1467,14 +1737,16 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         </div>
       );
 
-      /* STEP 6: Final Flags */
-      case 6: return (
+      /* STEP 7: Final Flags — storefront visibility */
+      case 7: return (
+        <div className="space-y-6">
         <div className="grid grid-cols-2 gap-6">
           <div className="space-y-3">
             <h4 className="text-xs font-bold text-crm-text-dim uppercase tracking-wider mb-2">Collection Flags</h4>
 
             {[
               { key: "isFeatured", label: "Promote as Featured", desc: "Appears on homepage featured section", icon: FiStar, color: "text-crm-warning" },
+              { key: "isBestSeller", label: "Mark as Best Seller", desc: "Shown in the best seller collection", icon: FiStar, color: "text-orange-400" },
               { key: "isBestRated", label: "Mark as Best Rated", desc: "Eligible for homepage best-rated collections", icon: FiStar, color: "text-crm-purple" },
               { key: "isTopTrending", label: "Mark as Top Trending", desc: "Adds ob_top_trending tag automatically", icon: FiTrendingUp, color: "text-crm-primary" },
             ].map(({ key, label, desc, icon: Icon, color }) => (
@@ -1513,16 +1785,22 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
             <p className="text-xs font-bold text-crm-text-dim uppercase tracking-wider mb-3">Live Preview Snapshot</p>
             <ProductPreviewCard form={form} />
             <button type="button"
-              onClick={() => setStep(7)}
+              onClick={() => setStep(8)}
               className="mt-4 crm-btn crm-btn-primary flex items-center gap-2 text-sm px-6 py-2">
               <FiEye size={14}/> Full Preview →
             </button>
           </div>
         </div>
+        <ProductTrustBadgeField
+          value={form.selectedTrustBadgeIds || []}
+          onChange={(ids) => set("selectedTrustBadgeIds", ids)}
+          disabled={submitting}
+        />
+        </div>
       );
 
-      /* STEP 7: Full Preview + Publish */
-      case 7: return (
+      /* STEP 8: Full Preview + Publish */
+      case 8: return (
         <div className="space-y-6">
           <div className="flex gap-8">
             <div className="flex-shrink-0">
@@ -1546,6 +1824,7 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs mt-1">
                   {form.isFeatured && <span className="bg-crm-warning/20 text-crm-warning px-2 py-0.5 rounded">⭐ Featured</span>}
+                  {form.isBestSeller && <span className="bg-orange-400/20 text-orange-400 px-2 py-0.5 rounded">⭐ Best Seller</span>}
                   {form.isBestRated && <span className="bg-crm-purple/20 text-crm-purple px-2 py-0.5 rounded">⭐ Best Rated</span>}
                   {form.isTopTrending && <span className="bg-crm-primary/20 text-crm-primary px-2 py-0.5 rounded">📈 Top Trending</span>}
                 </div>
@@ -1581,8 +1860,8 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
               {!form.complianceConfirmed && (
                 <div className="flex items-center gap-2 p-3 bg-crm-warning/30 border border-crm-warning/50 rounded-xl text-xs text-crm-warning">
                   <FiAlertCircle size={14}/>
-                  <span>You must confirm compliance on Step 6 before publishing.</span>
-                  <button type="button" onClick={() => setStep(6)} className="underline font-semibold">Go back</button>
+                  <span>You must confirm compliance on Step 7 before publishing.</span>
+                  <button type="button" onClick={() => setStep(7)} className="underline font-semibold">Go back</button>
                 </div>
               )}
 

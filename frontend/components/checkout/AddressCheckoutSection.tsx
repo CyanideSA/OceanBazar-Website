@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { profileApi } from '@/lib/api';
 import type { SavedAddress } from '@/types';
 import { cn } from '@/lib/utils';
@@ -31,25 +31,57 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
   const [mode, setMode] = useState<'list' | 'add' | 'edit'>('list');
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [saveError, setSaveError] = useState('');
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['addresses'] });
 
   const createMut = useMutation({
-    mutationFn: async () => (await profileApi.addAddress(form)).data,
-    onSuccess: () => {
+    mutationFn: async () => (await profileApi.addAddress(form)).data as { address?: SavedAddress },
+    onSuccess: (data) => {
+      setSaveError('');
       invalidate();
+      if (data?.address?.id) onSelect(data.address.id);
       setMode('list');
       setForm(emptyForm);
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error
+        || (err as { message?: string })?.message
+        || 'Could not save address. Please check all fields.';
+      setSaveError(msg);
     },
   });
 
   const updateMut = useMutation({
-    mutationFn: async () => (await profileApi.updateAddress(editId!, form)).data,
-    onSuccess: () => {
+    mutationFn: async () => (await profileApi.updateAddress(editId!, form)).data as { address?: SavedAddress },
+    onSuccess: (data) => {
+      setSaveError('');
       invalidate();
+      if (data?.address?.id) onSelect(data.address.id);
       setMode('list');
       setEditId(null);
       setForm(emptyForm);
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error
+        || (err as { message?: string })?.message
+        || 'Could not update address. Please try again.';
+      setSaveError(msg);
+    },
+  });
+
+  const setDefaultMut = useMutation({
+    mutationFn: async (addr: SavedAddress) =>
+      (await profileApi.updateAddress(addr.id, { isDefault: !addr.isDefault })).data as { address?: SavedAddress },
+    onSuccess: (data) => {
+      setSaveError('');
+      invalidate();
+      if (data?.address?.isDefault && data?.address?.id) onSelect(data.address.id);
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error
+        || 'Could not update default address.';
+      setSaveError(msg);
     },
   });
 
@@ -59,12 +91,14 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
   });
 
   function startAdd() {
-    setForm(emptyForm);
+    setSaveError('');
+    setForm({ ...emptyForm, isDefault: addresses.length === 0 });
     setEditId(null);
     setMode('add');
   }
 
   function startEdit(addr: SavedAddress) {
+    setSaveError('');
     setEditId(addr.id);
     setForm({
       label: addr.label,
@@ -79,9 +113,15 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
   }
 
   if (mode === 'add' || mode === 'edit') {
+    const isPending = createMut.isPending || updateMut.isPending;
     return (
       <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
         <h3 className="mb-4 text-lg font-semibold text-foreground">{mode === 'add' ? t('addAddress') : t('editAddress')}</h3>
+        {saveError ? (
+          <p className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+            {saveError}
+          </p>
+        ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="sm:col-span-2">
             <span className="text-xs font-medium text-muted-foreground">{t('addrLabel')}</span>
@@ -131,19 +171,21 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
               onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))}
             />
           </label>
-          <label className="flex items-center gap-2 sm:col-span-2">
+          <label className="flex cursor-pointer items-center gap-2.5 sm:col-span-2">
             <input
               type="checkbox"
               checked={form.isDefault}
               onChange={(e) => setForm((f) => ({ ...f, isDefault: e.target.checked }))}
+              className="h-4 w-4 rounded border-border accent-primary"
             />
-            <span className="text-sm text-foreground">{t('addrDefault')}</span>
+            <span className="text-sm font-medium text-foreground">{t('addrDefault')}</span>
           </label>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => {
+              setSaveError('');
               setMode('list');
               setEditId(null);
             }}
@@ -153,10 +195,15 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
           </button>
           <button
             type="button"
-            disabled={!form.label || !form.line1 || !form.city || !form.district || createMut.isPending || updateMut.isPending}
-            onClick={() => (mode === 'add' ? createMut.mutate() : updateMut.mutate())}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+            disabled={!form.label.trim() || !form.line1.trim() || !form.city.trim() || !form.district.trim() || isPending}
+            onClick={() => {
+              setSaveError('');
+              if (mode === 'add') createMut.mutate();
+              else updateMut.mutate();
+            }}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {t('saveAddress')}
           </button>
         </div>
@@ -203,7 +250,23 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
                   className="mt-1"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-foreground">{addr.label}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium text-foreground">{addr.label}</p>
+                    {addr.isDefault ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                        <Check className="h-3 w-3" /> Default
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={setDefaultMut.isPending}
+                        onClick={() => setDefaultMut.mutate(addr)}
+                        className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                      >
+                        <Star className="h-3 w-3" /> {t('addrDefault')}
+                      </button>
+                    )}
+                  </div>
                   <p className="text-sm text-muted-foreground">
                     {addr.line1}
                     {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.district}

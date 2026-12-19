@@ -110,7 +110,7 @@ router.post('/profile-image', requireAdmin, upload.single('file'), async (req: R
       res.json({ ok: true, profileImage: null });
       return;
     }
-    const uploaded = await uploadImage(req.file.buffer, 'oceanbazar/admin-avatars', { publicId: req.file.originalname });
+    const uploaded = await uploadImage(req.file.buffer, 'admin-avatars', { publicId: req.file.originalname });
     const url = uploaded.secureUrl;
     await prisma.$executeRaw`UPDATE admin_users SET profile_image = ${url} WHERE id = ${adminIdNum}`;
     res.json({ ok: true, profileImage: url });
@@ -129,7 +129,7 @@ router.delete('/profile-image', requireAdmin, async (req: Request, res: Response
   const adminIdNum = Number(adminId);
   try {
     await prisma.$executeRaw`UPDATE admin_users SET profile_image = NULL WHERE id = ${adminIdNum}`;
-    res.json({ ok: true });
+    res.json({ ok: true, profileImage: null });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

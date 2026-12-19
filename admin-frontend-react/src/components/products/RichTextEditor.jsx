@@ -42,15 +42,19 @@ export default function RichTextEditor({ value, onChange, placeholder = "Write p
   const [tableCols, setTableCols] = useState(3);
   const [imageUploading, setImageUploading] = useState(false);
   const imageInputRef = useRef(null);
-  const lastValueRef = useRef(value);
+  const savedRangeRef = useRef(null);
+  const lastValueRef = useRef(null);
 
-  // Sync value prop into editor when it changes externally (edit/load flows)
+  // Sync value prop into editor on mount and whenever it changes externally (edit/load/tab-switch flows)
   useEffect(() => {
-    if (!editorRef.current) return;
-    const current = editorRef.current.innerHTML;
-    if (value !== lastValueRef.current && value !== current) {
-      editorRef.current.innerHTML = value || "";
-      lastValueRef.current = value;
+    const el = editorRef.current;
+    if (!el) return;
+    const nextVal = value || "";
+    if (lastValueRef.current === null || (nextVal !== lastValueRef.current && nextVal !== el.innerHTML)) {
+      if (el.innerHTML !== nextVal) {
+        el.innerHTML = nextVal;
+      }
+      lastValueRef.current = nextVal;
     }
   }, [value]);
 
@@ -122,19 +126,70 @@ export default function RichTextEditor({ value, onChange, placeholder = "Write p
     setShowTableDialog(false);
   }, [tableRows, tableCols, triggerChange]);
 
+  const saveSelection = useCallback(() => {
+    const sel = window.getSelection?.();
+    if (sel && sel.rangeCount > 0 && editorRef.current) {
+      const range = sel.getRangeAt(0);
+      if (editorRef.current.contains(range.commonAncestorContainer)) {
+        savedRangeRef.current = range.cloneRange();
+      }
+    }
+  }, []);
+
   const handleInsertImage = useCallback(async (file) => {
     if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      toast.error("Image exceeds 50 MB upload limit");
+      return;
+    }
     setImageUploading(true);
     try {
       const r = await adminApi.uploadMedia(file, "products/description");
-      const url = r.secureUrl || r.url;
-      editorRef.current?.focus();
-      document.execCommand("insertHTML", false,
-        `<img src="${url}" alt="" style="max-width:100%;height:auto;border-radius:8px;margin:8px 0" />`
-      );
+      const url = r?.secureUrl || r?.url;
+      if (!url) throw new Error("Upload succeeded but returned no image URL");
+
+      const el = editorRef.current;
+      if (el) {
+        el.focus();
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = "";
+        img.style.maxWidth = "100%";
+        img.style.height = "auto";
+        img.style.borderRadius = "8px";
+        img.style.margin = "8px 0";
+
+        let inserted = false;
+        const saved = savedRangeRef.current;
+        if (saved && el.contains(saved.commonAncestorContainer)) {
+          const sel = window.getSelection?.();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(saved);
+            saved.deleteContents();
+            saved.insertNode(img);
+            saved.setStartAfter(img);
+            saved.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(saved);
+            inserted = true;
+          }
+        }
+        if (!inserted) {
+          const p = document.createElement("p");
+          p.appendChild(img);
+          el.appendChild(p);
+          const spacer = document.createElement("p");
+          spacer.innerHTML = "<br>";
+          el.appendChild(spacer);
+        }
+        savedRangeRef.current = null;
+      }
       triggerChange();
-    } catch {
-      toast.error("Image upload failed");
+      toast.success("Image inserted into description");
+    } catch (err) {
+      const msg = err?.response?.data?.error || err?.message || "Image upload failed";
+      toast.error("Image upload failed", msg);
     } finally {
       setImageUploading(false);
     }
@@ -177,9 +232,16 @@ export default function RichTextEditor({ value, onChange, placeholder = "Write p
         <ToolbarBtn title="Outdent" onClick={() => exec("outdent")}>← Outdent</ToolbarBtn>
         <ToolbarSep />
         <ToolbarBtn title="Insert Link" onClick={handleInsertLink}>🔗 Link</ToolbarBtn>
-        <ToolbarBtn title="Insert Image" disabled={imageUploading} onClick={() => imageInputRef.current?.click()}>
-          {imageUploading ? "⏳" : "🖼"} Image
-        </ToolbarBtn>
+        <button
+          type="button"
+          title="Insert Image"
+          disabled={imageUploading}
+          onMouseDown={saveSelection}
+          onClick={() => imageInputRef.current?.click()}
+          className="px-1.5 py-1 rounded text-xs font-medium transition-colors select-none disabled:opacity-40 text-crm-text hover:bg-crm-bg-hover hover:text-crm-text-bright"
+        >
+          {imageUploading ? "Uploading…" : "🖼 Image"}
+        </button>
         <ToolbarSep />
         <ToolbarBtn title="Clear Formatting" onClick={() => exec("removeFormat")}>✕ Clear</ToolbarBtn>
       </div>
@@ -293,6 +355,13 @@ export default function RichTextEditor({ value, onChange, placeholder = "Write p
         style={{ minHeight }}
         className="px-4 py-3 text-sm text-crm-text-bright outline-none overflow-y-auto focus:ring-0 rte-editor"
         onPaste={(e) => {
+          const files = Array.from(e.clipboardData?.files || []).filter((f) => f.type?.startsWith("image/"));
+          if (files.length > 0) {
+            e.preventDefault();
+            saveSelection();
+            files.forEach((f) => { void handleInsertImage(f); });
+            return;
+          }
           e.preventDefault();
           const html = e.clipboardData.getData("text/html");
           const text = e.clipboardData.getData("text/plain");

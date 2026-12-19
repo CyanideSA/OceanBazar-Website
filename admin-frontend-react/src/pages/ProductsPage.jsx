@@ -275,7 +275,7 @@ export default function ProductsPage({ initialSearch = "", onOpenInExplorer }) {
                 <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-crm-text-muted" />
                 <input 
                   type="text" 
-                  placeholder="Search products by name, SKU, or ID..." 
+                  placeholder="Search products by name, SKU, brand, tag, or ID..." 
                   className="crm-input pl-10" 
                   value={search}
                   onChange={handleSearchChange}

@@ -65,34 +65,7 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
   const [form, setForm] = useState({ name: "", username: "", email: "", password: "", role: "staff" });
   const [saving, setSaving] = useState(false);
   const [showPw, setShowPw] = useState(false);
-  const [directory, setDirectory] = useState([]);
-  const [dirLoading, setDirLoading] = useState(false);
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
-
-  const loadDirectory = async () => {
-    setDirLoading(true);
-    try {
-      const res = await adminApi.microsoftDirectory();
-      setDirectory(res.users || []);
-      if (!res.users?.length) toast.error("No directory users — check Graph User.Read.All permission");
-    } catch {
-      toast.error("M365 directory not available");
-    } finally {
-      setDirLoading(false);
-    }
-  };
-
-  const pickDirectoryUser = (u) => {
-    const email = u.mail || u.userPrincipalName || "";
-    const username = email.split("@")[0]?.replace(/[^a-z0-9._-]/gi, "") || "";
-    setForm((p) => ({
-      ...p,
-      name: u.displayName || p.name,
-      email,
-      username: username || p.username,
-    }));
-    toast.success(`Prefilled from ${u.displayName}`);
-  };
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -100,8 +73,12 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
     if (form.password.length < 6) { toast.error("Password must be at least 6 characters"); return; }
     setSaving(true);
     try {
-      await adminApi.addMember({ name: form.name, username: form.username, email: form.email, password: form.password, role: form.role });
-      toast.success(`${form.name} has been invited`);
+      const res = await adminApi.addMember({ name: form.name, username: form.username, email: form.email, password: form.password, role: form.role });
+      if (res?.emailSent === false) {
+        toast.error(`${form.name} was added, but the invitation email could not be sent — check Brevo SMTP`);
+      } else {
+        toast.success(`${form.name} invited — official invitation sent from no-reply@bloomingbuy.shop`);
+      }
       onCreated();
       onClose();
     } catch (err) {
@@ -121,29 +98,12 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
       >
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-xl bg-crm-primary-dim text-crm-primary"><FiUserPlus size={20} /></div>
-          <div><h3 className="text-lg font-bold text-crm-text-bright">Invite Team Member</h3>
-          <p className="text-xs text-crm-text-dim">New member will receive login credentials</p></div>
+          <div>
+            <h3 className="text-lg font-bold text-crm-text-bright">Invite Team Member</h3>
+            <p className="text-xs text-crm-text-dim">Official invitation email sent from no-reply@bloomingbuy.shop</p>
+          </div>
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="rounded-lg border border-crm-border bg-crm-bg p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-crm-text-dim uppercase">Import from Microsoft 365</span>
-              <button type="button" className="crm-btn crm-btn-secondary text-xs h-8" onClick={loadDirectory} disabled={dirLoading}>
-                {dirLoading ? <FiRefreshCw className="animate-spin" /> : <FiUsers />} Load directory
-              </button>
-            </div>
-            {directory.length > 0 && (
-              <div className="max-h-28 overflow-y-auto text-xs space-y-1">
-                {directory.slice(0, 8).map((u) => (
-                  <button key={u.id} type="button" className="w-full text-left px-2 py-1 rounded hover:bg-crm-bg-alt flex justify-between"
-                    onClick={() => pickDirectoryUser(u)}>
-                    <span>{u.displayName}</span>
-                    <span className="text-crm-text-muted truncate ml-2">{u.mail || u.userPrincipalName}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Full Name</label>
               <input className="crm-input" placeholder="Jane Doe" value={form.name} onChange={e => set("name", e.target.value)} /></div>
@@ -151,13 +111,13 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
               <input className="crm-input" placeholder="janedoe" value={form.username} onChange={e => set("username", e.target.value)} /></div>
           </div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Email</label>
-            <input className="crm-input" type="email" placeholder="jane@bloomingbuy.shop" value={form.email} onChange={e => set("email", e.target.value)} />
-            <p className="text-[11px] text-crm-text-muted">Work email for this teammate. They sign in with username, password, and Google Authenticator.</p>
+            <input className="crm-input" type="email" placeholder="teammate@example.com" value={form.email} onChange={e => set("email", e.target.value)} />
+            <p className="text-[11px] text-crm-text-muted">Official onboarding invitation & credentials will be sent to this address.</p>
           </div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Initial Password</label>
             <div className="relative">
               <input className="crm-input pr-10" type={showPw ? "text" : "password"} placeholder="Min 6 characters" value={form.password} onChange={e => set("password", e.target.value)} />
-              <button type="button" onClick={() => setShowPw(p=>!p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-crm-text-muted">
+              <button type="button" onClick={() => setShowPw(p=>!p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-crm-text-muted min-h-[24px] min-w-[24px] flex items-center justify-center" aria-label={showPw ? "Hide password" : "Show password"}>
                 {showPw ? <FiEyeOff size={14}/> : <FiEye size={14}/>}
               </button>
             </div>
@@ -170,7 +130,7 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onClose} className="crm-btn flex-1">Cancel</button>
             <button type="submit" disabled={saving} className="crm-btn crm-btn-primary flex-1">
-              {saving ? <FiRefreshCw className="animate-spin"/> : <FiUserPlus/>} {saving ? "Inviting…" : "Invite Member"}
+              {saving ? <FiRefreshCw className="animate-spin"/> : <FiUserPlus/>} {saving ? "Sending invite…" : "Send Invite"}
             </button>
           </div>
         </form>

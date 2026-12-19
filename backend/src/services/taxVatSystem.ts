@@ -118,18 +118,14 @@ export async function ensureTaxVatSchema(): Promise<void> {
           TRUE
         FROM tax_categories c
         WHERE c.code = 'STANDARD'
-        ON CONFLICT (id) DO UPDATE SET
-          vat_rate = EXCLUDED.vat_rate,
-          price_inclusive = EXCLUDED.price_inclusive,
-          name = EXCLUDED.name,
-          updated_at = NOW()`);
+        ON CONFLICT (id) DO NOTHING`);
       await prisma.$executeRawUnsafe(`
         INSERT INTO gateway_fee_rules (
           id, provider, fee_type, fee_rate, fixed_fee, currency, effective_from, active, pass_through_to_customer
         )
         VALUES (
           'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-          'SSLCommerz',
+          'Online Gateway',
           'PERCENTAGE',
           2.5000,
           0,
@@ -138,14 +134,7 @@ export async function ensureTaxVatSchema(): Promise<void> {
           TRUE,
           FALSE
         )
-        ON CONFLICT (id) DO UPDATE SET
-          fee_rate = EXCLUDED.fee_rate,
-          pass_through_to_customer = FALSE,
-          updated_at = NOW()`);
-      await prisma.$executeRawUnsafe(`
-        UPDATE gateway_fee_rules
-        SET pass_through_to_customer = FALSE, updated_at = NOW()
-        WHERE provider = 'SSLCommerz' AND active = TRUE`);
+        ON CONFLICT (id) DO NOTHING`);
     })().catch((err) => {
       schemaReady = null;
       throw err;
@@ -166,11 +155,10 @@ function defaultTaxPolicy(): TaxPolicy {
 }
 
 function defaultGatewayFeePolicy(): GatewayFeePolicy {
-  // Merchant absorbs SSLCommerz ~2.5% — never added to customer checkout total.
   const env = String(process.env.CUSTOMER_GATEWAY_FEE_PASSTHROUGH || 'false').toLowerCase();
   const passThrough = env === 'true' || env === '1';
   return {
-    provider: 'SSLCommerz',
+    provider: 'Online Gateway',
     feeType: 'PERCENTAGE',
     feeRatePercent: 2.5,
     feeRate: 0.025,
@@ -201,7 +189,7 @@ export async function getActiveTaxPolicy(asOf: Date = new Date()): Promise<TaxPo
         AND c.code = 'STANDARD'
         AND r.effective_from <= ${asOf}::date
         AND (r.effective_to IS NULL OR r.effective_to >= ${asOf}::date)
-      ORDER BY r.priority DESC, r.effective_from DESC
+      ORDER BY r.priority DESC, r.effective_from DESC, r.created_at DESC
       LIMIT 1
     `;
     if (!rows[0]) {
@@ -235,13 +223,12 @@ export async function getActiveGatewayFeePolicy(asOf: Date = new Date()): Promis
       Array<{ provider: string; fee_type: string; fee_rate: number; fixed_fee: number; pass_through_to_customer: boolean }>
     >`
       SELECT provider, fee_type, fee_rate::float AS fee_rate, fixed_fee::float AS fixed_fee,
-             COALESCE(pass_through_to_customer, TRUE) AS pass_through_to_customer
+             COALESCE(pass_through_to_customer, FALSE) AS pass_through_to_customer
       FROM gateway_fee_rules
       WHERE active = TRUE
-        AND provider = 'SSLCommerz'
         AND effective_from <= ${asOf}::date
         AND (effective_to IS NULL OR effective_to >= ${asOf}::date)
-      ORDER BY effective_from DESC
+      ORDER BY updated_at DESC, effective_from DESC
       LIMIT 1
     `;
     if (!rows[0]) {
@@ -249,14 +236,13 @@ export async function getActiveGatewayFeePolicy(asOf: Date = new Date()): Promis
       return base;
     }
     const pct = Number(rows[0].fee_rate) || 0;
-    const envOff = String(process.env.CUSTOMER_GATEWAY_FEE_PASSTHROUGH || 'true').toLowerCase() === 'false';
     const policy: GatewayFeePolicy = {
-      provider: rows[0].provider,
+      provider: rows[0].provider || 'Online Gateway',
       feeType: rows[0].fee_type,
       feeRatePercent: pct,
       feeRate: pct / 100,
       fixedFee: Number(rows[0].fixed_fee) || 0,
-      passThroughToCustomer: envOff ? false : Boolean(rows[0].pass_through_to_customer),
+      passThroughToCustomer: Boolean(rows[0].pass_through_to_customer),
     };
     feeCache = { at: now, policy };
     return policy;
@@ -321,6 +307,7 @@ export async function updateTaxAndGatewayConfig(input: {
   priceInclusive: boolean;
   gatewayFeeRatePercent: number;
   passThroughToCustomer: boolean;
+  gatewayProvider?: string;
   effectiveFrom?: string;
   reason?: string;
   adminId?: string;
@@ -328,17 +315,21 @@ export async function updateTaxAndGatewayConfig(input: {
   await ensureTaxVatSchema();
   const vatPct = Math.max(0, Number(input.vatRatePercent) || 0);
   const feePct = Math.max(0, Number(input.gatewayFeeRatePercent) || 0);
+  const provider = String(input.gatewayProvider || 'Online Gateway').trim().slice(0, 60) || 'Online Gateway';
   const from = input.effectiveFrom || new Date().toISOString().slice(0, 10);
 
-  // Close previous open STANDARD rule, insert new dated rule (preserves history).
+  // Deactivate previous open STANDARD rules (including same-day rules) so the new rule takes effect immediately.
   await prisma.$executeRaw`
     UPDATE tax_rules
-    SET effective_to = (${from}::date - INTERVAL '1 day')::date,
+    SET active = FALSE,
+        effective_to = CASE
+          WHEN effective_from < ${from}::date THEN (${from}::date - INTERVAL '1 day')::date
+          ELSE ${from}::date
+        END,
         updated_at = NOW()
     WHERE active = TRUE
       AND tax_category_id = (SELECT id FROM tax_categories WHERE code = 'STANDARD' LIMIT 1)
-      AND effective_to IS NULL
-      AND effective_from < ${from}::date
+      AND (effective_to IS NULL OR effective_to >= ${from}::date)
   `;
   await prisma.$executeRaw`
     INSERT INTO tax_rules (
@@ -347,7 +338,7 @@ export async function updateTaxAndGatewayConfig(input: {
     )
     SELECT
       c.id,
-      ${`Blooming Buy STANDARD VAT ${vatPct}%`},
+      ${`Blooming Buy STANDARD VAT ${vatPct}% (${input.priceInclusive ? 'Inclusive' : 'Exclusive'})`},
       'VAT',
       ${vatPct},
       ${Boolean(input.priceInclusive)},
@@ -357,13 +348,25 @@ export async function updateTaxAndGatewayConfig(input: {
     FROM tax_categories c
     WHERE c.code = 'STANDARD'
   `;
-  await prisma.$executeRaw`
+
+  const updatedGateway = await prisma.$executeRaw`
     UPDATE gateway_fee_rules
-    SET fee_rate = ${feePct},
+    SET provider = ${provider},
+        fee_rate = ${feePct},
         pass_through_to_customer = ${Boolean(input.passThroughToCustomer)},
         updated_at = NOW()
-    WHERE provider = 'SSLCommerz' AND active = TRUE
+    WHERE active = TRUE
   `;
+  if (!updatedGateway) {
+    await prisma.$executeRaw`
+      INSERT INTO gateway_fee_rules (
+        provider, fee_type, fee_rate, fixed_fee, currency, effective_from, active, pass_through_to_customer
+      )
+      VALUES (
+        ${provider}, 'PERCENTAGE', ${feePct}, 0, 'BDT', ${from}::date, TRUE, ${Boolean(input.passThroughToCustomer)}
+      )
+    `;
+  }
 
   try {
     await prisma.$executeRaw`
@@ -498,36 +501,60 @@ export async function getFinanceVatSummary(days = 30) {
   const rows = await prisma.$queryRaw<
     Array<{
       gross_sales: number;
+      paid_sales: number;
+      cod_pending_sales: number;
       output_vat: number;
-      ssl_fees: number;
+      gateway_fees: number;
       settlement: number;
       order_count: number;
+      paid_order_count: number;
+      cod_order_count: number;
     }>
   >`
     SELECT
       COALESCE(SUM(total), 0)::float AS gross_sales,
+      COALESCE(SUM(CASE WHEN payment_status IN ('paid', 'under_verification', 'pending_verification') THEN total ELSE 0 END), 0)::float AS paid_sales,
+      COALESCE(SUM(CASE WHEN payment_method = 'cod' AND payment_status NOT IN ('paid', 'refunded') THEN total ELSE 0 END), 0)::float AS cod_pending_sales,
       COALESCE(SUM(gst), 0)::float AS output_vat,
-      COALESCE(SUM(payment_processing_fee_amount), 0)::float AS ssl_fees,
-      COALESCE(SUM(COALESCE(gateway_settlement_amount, total - payment_processing_fee_amount)), 0)::float AS settlement,
-      COUNT(*)::int AS order_count
+      COALESCE(SUM(COALESCE(payment_processing_fee_amount, 0)), 0)::float AS gateway_fees,
+      COALESCE(SUM(COALESCE(gateway_settlement_amount, total - COALESCE(payment_processing_fee_amount, 0))), 0)::float AS settlement,
+      COUNT(*)::int AS order_count,
+      COUNT(*) FILTER (WHERE payment_status IN ('paid', 'under_verification', 'pending_verification'))::int AS paid_order_count,
+      COUNT(*) FILTER (WHERE payment_method = 'cod')::int AS cod_order_count
     FROM orders
     WHERE created_at >= ${since}
-      AND payment_status IN ('paid', 'under_verification', 'pending_verification')
+      AND status NOT IN ('cancelled', 'returned')
   `;
   const tax = await getActiveTaxPolicy();
   const fee = await getActiveGatewayFeePolicy();
-  const r = rows[0] || { gross_sales: 0, output_vat: 0, ssl_fees: 0, settlement: 0, order_count: 0 };
+  const r = rows[0] || {
+    gross_sales: 0,
+    paid_sales: 0,
+    cod_pending_sales: 0,
+    output_vat: 0,
+    gateway_fees: 0,
+    settlement: 0,
+    order_count: 0,
+    paid_order_count: 0,
+    cod_order_count: 0,
+  };
   return {
     periodDays: days,
     taxPolicy: tax,
     gatewayFeePolicy: fee,
+    onlinePaymentsEnabled: false,
     grossSales: round2(r.gross_sales),
+    paidSales: round2(r.paid_sales),
+    codPendingSales: round2(r.cod_pending_sales),
     outputVat: round2(r.output_vat),
-    sslCommerzFees: round2(r.ssl_fees),
+    gatewayFees: round2(r.gateway_fees),
+    sslCommerzFees: round2(r.gateway_fees),
     gatewaySettlement: round2(r.settlement),
     orderCount: Number(r.order_count) || 0,
+    paidOrderCount: Number(r.paid_order_count) || 0,
+    codOrderCount: Number(r.cod_order_count) || 0,
     estimatedNetVat: round2(r.output_vat),
     disclaimer:
-      'Estimated figures for internal finance. Confirm NBR treatment with your accountant. SSLCommerz fees are expenses, not VAT.',
+      'Figures cover active COD & online orders (excluding cancelled/returned) for internal accounting. Confirm NBR VAT filing treatment with your tax advisor. Payment gateway fees are operating expenses, not VAT.',
   };
 }

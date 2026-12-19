@@ -23,17 +23,17 @@ export default function PaymentCompleteClient() {
   const ok = status === 'success';
   const cancelled = status === 'cancelled' || status === 'canceled';
   const title = ok
-    ? (risk ? 'Payment received — we will verify this order' : 'Payment received')
+    ? (risk ? 'Order received — verification in progress' : 'Order received')
     : cancelled
-      ? 'Payment cancelled'
-      : 'Payment not completed';
+      ? 'Order not completed'
+      : 'Order confirmation pending';
   const body = ok
     ? (risk
-      ? 'Thank you. SSLCommerz marked this payment for review. Your order is saved — opening order details…'
-      : 'Thank you. Your Blooming Buy order is confirmed. Opening your order…')
+      ? 'Thank you! Your order is saved and under quick review. Opening your full order details…'
+      : 'Thank you for shopping with Blooming Buy! Your order has been received and a summary has been sent to your email. Opening your order details…')
     : cancelled
-      ? 'No charge was made. You can pay from checkout whenever you are ready.'
-      : 'You can retry Secure Checkout from your order. If money was deducted, it will be reconciled automatically.';
+      ? 'Your checkout was cancelled. You can return to checkout whenever you are ready.'
+      : 'Please check your order details or return to checkout to complete your order.';
 
   const fallbackHref = orderId
     ? guestToken
@@ -95,7 +95,7 @@ export default function PaymentCompleteClient() {
           href={nextHref}
           className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
         >
-          {ok ? 'Track your order' : cancelled ? 'Back to checkout' : 'Continue'}
+          {ok ? 'View your order' : cancelled ? 'Back to checkout' : 'Continue'}
         </Link>
       </div>
     </main>

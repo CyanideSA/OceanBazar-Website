@@ -2,10 +2,11 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 
 import { requireAuth } from '../middleware/auth';
-import { validateCheckoutWithCore, toNumber } from '../clients/commerce-client';
 import { getBalance } from '../services/obPointsService';
 import { getTier, validateRedemption } from '../utils/obPoints';
 import { getActiveObPointsRules } from '../services/obPointsRulesStore';
+import { validateCoupon, applyCoupon, type CouponType } from '../utils/couponRules';
+import { calculateOrderTotals } from '../utils/pricing';
 import { routeParam } from '../utils/params';
 import { appLog } from '../lib/appLog';
 import { validateFlashQuantity } from '../lib/flashSalesService';
@@ -114,44 +115,89 @@ router.delete('/remove/:productId', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/cart/apply-coupon — preview uses Java checkout validator for authoritative subtotal
+// POST /api/cart/apply-coupon — native Prisma/Node validation (no Java dependency)
 router.post('/apply-coupon', async (req: Request, res: Response) => {
-  const { code } = req.body as { code: string };
-  if (!code?.trim()) {
+  const { code } = req.body as { code?: string };
+  const normalizedCode = String(code || '').trim().toUpperCase();
+  if (!normalizedCode) {
     res.status(400).json({ error: 'Coupon code required' });
     return;
   }
 
   try {
-    const validation = await validateCheckoutWithCore(req, {
-      paymentMethod: 'cod',
-      couponCode: code.trim().toUpperCase(),
-      obPointsToRedeem: 0,
-      obBalance: await getBalance(req.user!.userId),
-      shippingAddressId: undefined,
-    });
-    if (!validation.valid) {
-      res.status(400).json({ error: validation.errors[0] || 'Coupon not applicable' });
+    const [cartSummary, coupon] = await Promise.all([
+      getStorefrontCart(req.user!.userId),
+      prisma.coupon.findUnique({ where: { code: normalizedCode } }),
+    ]);
+
+    if (!coupon) {
+      res.status(400).json({ error: 'Invalid coupon code.' });
       return;
     }
-    const coupon = await prisma.coupon.findUnique({ where: { code: code.trim().toUpperCase() } });
-    const totals = validation.totals;
+
+    const subtotal = Number(cartSummary?.subtotal ?? 0);
+    if (!cartSummary?.items?.length || subtotal <= 0) {
+      res.status(400).json({ error: 'Add items to your cart before applying a coupon.' });
+      return;
+    }
+
+    const couponData = {
+      id: coupon.id,
+      code: coupon.code,
+      type: coupon.type as CouponType,
+      value: Number(coupon.value),
+      minOrder: Number(coupon.minOrder),
+      maxUses: coupon.maxUses,
+      usedCount: coupon.usedCount,
+      startsAt: coupon.startsAt,
+      expiresAt: coupon.expiresAt,
+      active: coupon.active,
+    };
+
+    const check = validateCoupon({ coupon: couponData, subtotal });
+    if (!check.valid) {
+      res.status(400).json({ error: check.error || 'Coupon not applicable' });
+      return;
+    }
+
+    const applied = applyCoupon(couponData, subtotal);
+    let taxPolicy: { vatRate: number; priceInclusive: boolean } | null = null;
+    try {
+      const { getActiveTaxPolicy } = await import('../services/taxVatSystem');
+      taxPolicy = await getActiveTaxPolicy();
+    } catch {
+      taxPolicy = null;
+    }
+
+    const totals = calculateOrderTotals(subtotal, applied.discountAmount, 0, {
+      couponFreeShipping: applied.freeShipping,
+      couponFreeService: applied.freeService,
+      couponFreeVat: applied.freeVat,
+      retailQuantityOrder: cartSummary.retailQuantityOrder !== false,
+      vatRate: taxPolicy?.vatRate,
+      priceInclusive: taxPolicy?.priceInclusive,
+    });
+
     res.json({
-      coupon: coupon
-        ? { id: coupon.id, code: coupon.code, type: coupon.type, value: Number(coupon.value) }
-        : { code: code.trim().toUpperCase() },
-      discountAmount: toNumber(validation.couponDiscount ?? 0),
-      freeShipping: Boolean(validation.freeShipping),
-      freeService: Boolean(validation.freeService),
-      freeVat: Boolean(validation.freeVat),
-      subtotal: totals ? toNumber(totals.subtotal) : 0,
-      gst: totals ? toNumber(totals.gst) : undefined,
-      shippingFee: totals ? toNumber(totals.shippingFee) : undefined,
-      serviceFee: totals ? toNumber(totals.serviceFee) : undefined,
-      total: totals ? toNumber(totals.total) : undefined,
+      coupon: {
+        id: coupon.id,
+        code: coupon.code,
+        type: coupon.type,
+        value: Number(coupon.value),
+        minOrder: Number(coupon.minOrder),
+      },
+      discountAmount: applied.discountAmount,
+      freeShipping: applied.freeShipping,
+      freeService: applied.freeService,
+      freeVat: applied.freeVat,
+      subtotal: totals.subtotal,
+      gst: totals.gst,
+      shippingFee: totals.shippingFee,
+      serviceFee: totals.serviceFee,
+      total: totals.total,
     });
   } catch (e) {
-    handleCoreProxyError(e, res);
+    sendCartError(e, res);
   }
 });
 

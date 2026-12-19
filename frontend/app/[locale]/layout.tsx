@@ -4,6 +4,7 @@ import { getMessages, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import Providers from '@/components/shared/Providers';
 import { OrganizationJsonLd, WebSiteJsonLd } from '@/components/seo/JsonLd';
+import { fetchStorefrontSettings } from '@/lib/fetchStorefrontCatalog';
 import PwaInstallPrompt from '@/components/pwa/PwaInstallPrompt';
 
 const locales = ['en', 'bn'];
@@ -12,7 +13,7 @@ export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
 }
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://bloomingbuy.shop';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -23,7 +24,8 @@ export const metadata: Metadata = {
   description:
     'Blooming Buy — বাংলাদেশের পার্সোনাল ও ঘরের জিনিসের দোকান। আসল পণ্য, টাকায় দাম, সারা দেশে ডেলিভারি। Quality & Integrity.',
   keywords: [
-    'Blooming Buy', 'online shop bangladesh', 'বাংলাদেশ অনলাইন শপ',
+    'Blooming Buy', 'BloomingBuy', 'bloomingbuy.shop',
+    'online shop bangladesh', 'বাংলাদেশ অনলাইন শপ',
     'press on nails bangladesh', 'sheet mask', 'wholesale bangladesh',
   ],
   authors: [{ name: 'Blooming Buy', url: SITE_URL }],
@@ -45,10 +47,6 @@ export const metadata: Metadata = {
     title: 'Blooming Buy',
     description: 'Quality & Integrity. Personal and household goods in Bangladesh.',
     images: ['/brand/og-image.png'],
-  },
-  alternates: {
-    canonical: SITE_URL,
-    languages: { en: `${SITE_URL}/en`, bn: `${SITE_URL}/bn` },
   },
 };
 
@@ -80,12 +78,18 @@ export default async function LocaleLayout(
   if (!locales.includes(locale)) notFound();
 
   setRequestLocale(locale);
-  const messages = await getMessages({ locale });
+  const [messages, settings] = await Promise.all([
+    getMessages({ locale }),
+    fetchStorefrontSettings().catch(() => ({} as { facebookUrl?: string; instagramUrl?: string; youtubeUrl?: string; twitterUrl?: string })),
+  ]);
+  const sameAs = [settings.facebookUrl, settings.instagramUrl, settings.youtubeUrl, settings.twitterUrl].filter(
+    (u): u is string => Boolean(u && typeof u === 'string'),
+  );
 
   return (
     <>
       {/* SEO JSON-LD — injected into <body> as Next.js recommends for RSC */}
-      <OrganizationJsonLd />
+      <OrganizationJsonLd sameAs={sameAs} />
       <WebSiteJsonLd />
 
       <NextIntlClientProvider messages={messages}>

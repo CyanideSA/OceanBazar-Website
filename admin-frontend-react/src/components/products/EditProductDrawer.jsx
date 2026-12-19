@@ -2,13 +2,21 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import {
   FiX, FiSave, FiImage, FiDollarSign, FiPackage, FiInfo,
   FiFlag, FiTag, FiUpload, FiTrash2, FiStar, FiTrendingUp,
-  FiAlertCircle, FiExternalLink, FiRefreshCw, FiCheck, FiFilm,
+  FiAlertCircle, FiExternalLink, FiRefreshCw, FiCheck, FiFilm, FiSearch, FiGrid,
 } from "react-icons/fi";
 import { adminApi } from "../../lib/api";
 import { useToast } from "../ToastProvider";
 import { normalizeProductImageUrl } from "../../utils/mediaUrl";
 import RichTextEditor from "./RichTextEditor";
 import MultiMediaUploader from "./MultiMediaUploader";
+import { parseKvField, kvRowsForUpdate } from "./productKv";
+import OptionsVariantsEditor, {
+  normalizeOptionDraft,
+  toOptionsPayload,
+  toVariantsPayload,
+} from "./OptionsVariantsEditor";
+import ProductTrustBadgeField from "../trust-badges/ProductTrustBadgeField";
+import ProductBlogPostsField from "../blog/ProductBlogPostsField";
 
 /* ── Tiny section header ─────────────────────────────────────────────── */
 function SectionHeader({ icon: Icon, label }) {
@@ -31,13 +39,20 @@ function AssetGrid({ productId, assets, onReload }) {
   const upload = async (files) => {
     if (!files?.length) return;
     setUploading(true);
+    let ok = 0;
     for (const file of Array.from(files)) {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 50 MB upload limit`);
+        continue;
+      }
       try {
-        await adminApi.uploadProductAsset(productId, file, "image", assets.length === 0);
-      } catch {
-        toast.error(`Failed to upload ${file.name}`);
+        await adminApi.uploadProductAsset(productId, file, "image", assets.length === 0 && ok === 0);
+        ok++;
+      } catch (err) {
+        toast.error(`Failed to upload ${file.name}`, err?.response?.data?.error || err?.message || "Upload failed");
       }
     }
+    if (ok > 0) toast.success(ok === 1 ? "Image uploaded" : `Uploaded ${ok} images`);
     setUploading(false);
     onReload();
   };
@@ -69,7 +84,7 @@ function AssetGrid({ productId, assets, onReload }) {
         <p className="text-xs text-crm-text-dim">Drop images or click to upload</p>
         {uploading && <p className="text-xs text-crm-primary mt-1 animate-pulse">Uploading…</p>}
         <input ref={fileRef} type="file" multiple accept="image/*" className="hidden"
-          onChange={e => upload(e.target.files)} />
+          onChange={e => { upload(e.target.files); e.target.value = ""; }} />
       </div>
       {assets.length > 0 && (
         <div className="grid grid-cols-4 gap-2">
@@ -81,11 +96,11 @@ function AssetGrid({ productId, assets, onReload }) {
               )}
               <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col gap-1 items-center justify-center transition-opacity">
                 {!a.isPrimary && (
-                  <button onClick={() => setPrimary(a.id)} className="text-[10px] bg-crm-primary text-white px-2 py-0.5 rounded font-semibold">
+                  <button type="button" onClick={() => setPrimary(a.id)} className="text-[10px] bg-crm-primary text-white px-2 py-0.5 rounded font-semibold">
                     Set Primary
                   </button>
                 )}
-                <button onClick={() => remove(a.id)} className="text-[10px] bg-crm-danger text-white px-2 py-0.5 rounded font-semibold">
+                <button type="button" onClick={() => remove(a.id)} className="text-[10px] bg-crm-danger text-white px-2 py-0.5 rounded font-semibold">
                   Remove
                 </button>
               </div>
@@ -106,13 +121,20 @@ function VideoAssetSection({ productId, assets, onReload }) {
   const upload = async (files) => {
     if (!files?.length) return;
     setUploading(true);
+    let ok = 0;
     for (const file of Array.from(files)) {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 50 MB upload limit`);
+        continue;
+      }
       try {
         await adminApi.uploadProductAsset(productId, file, "video", false);
-      } catch {
-        toast.error(`Failed to upload ${file.name}`);
+        ok++;
+      } catch (err) {
+        toast.error(`Failed to upload ${file.name}`, err?.response?.data?.error || err?.message || "Upload failed");
       }
     }
+    if (ok > 0) toast.success(ok === 1 ? "Video uploaded" : `Uploaded ${ok} videos`);
     setUploading(false);
     onReload();
   };
@@ -137,15 +159,15 @@ function VideoAssetSection({ productId, assets, onReload }) {
         <p className="text-xs text-crm-text-dim">Drop videos or click to upload (max 5)</p>
         {uploading && <p className="text-xs text-crm-purple mt-1 animate-pulse">Uploading...</p>}
         <input ref={fileRef} type="file" multiple accept="video/*" className="hidden"
-          onChange={e => upload(e.target.files)} />
+          onChange={e => { upload(e.target.files); e.target.value = ""; }} />
       </div>
       {assets.length > 0 && (
         <div className="space-y-2">
           {assets.map(a => (
             <div key={a.id} className="flex items-center gap-3 p-2 bg-crm-bg-hover rounded-lg border border-crm-border">
-              <FiFilm size={18} className="text-crm-purple flex-shrink-0" />
+              <video src={normalizeProductImageUrl(a.url)} muted playsInline controls className="w-24 h-14 rounded object-cover bg-black flex-shrink-0" />
               <p className="text-xs text-crm-text-dim truncate flex-1">{a.url?.split("/").pop() || "Video"}</p>
-              <button onClick={() => remove(a.id)} className="text-crm-text-muted hover:text-crm-danger p-1">
+              <button type="button" onClick={() => remove(a.id)} className="text-crm-text-muted hover:text-crm-danger p-1">
                 <FiTrash2 size={13} />
               </button>
             </div>
@@ -165,7 +187,12 @@ function BannerSection({ productId, banners, productTitle, onReload }) {
   const upload = async (files) => {
     if (!files?.length) return;
     setUploading(true);
+    let ok = 0;
     for (const file of Array.from(files)) {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 50 MB upload limit`);
+        continue;
+      }
       try {
         const r = await adminApi.uploadMedia(file, "banners");
         await adminApi.createBanner({
@@ -173,13 +200,15 @@ function BannerSection({ productId, banners, productTitle, onReload }) {
           imageUrl: r.secureUrl || r.url,
           title: productTitle || null,
           placement: "product",
-          sortOrder: banners.length,
+          sortOrder: banners.length + ok,
           enabled: true,
         });
-      } catch {
-        toast.error(`Failed to upload banner ${file.name}`);
+        ok++;
+      } catch (err) {
+        toast.error(`Failed to upload banner ${file.name}`, err?.response?.data?.error || err?.message || "Upload failed");
       }
     }
+    if (ok > 0) toast.success(ok === 1 ? "Banner uploaded" : `Uploaded ${ok} banners`);
     setUploading(false);
     onReload();
   };
@@ -253,13 +282,26 @@ function KVTable({ rows, onChange }) {
 
 const INITIAL_BAND = { minQty: "", maxQty: "", discount: "" };
 
-function parseBandsFromTierBands(tierBands) {
-  if (!Array.isArray(tierBands) || !tierBands.length) return [{ ...INITIAL_BAND }];
-  return tierBands.map((b) => ({
-    minQty: b?.minQty ?? "",
-    maxQty: b?.maxQty ?? "",
-    discount: b?.discountPct ?? "",
-  }));
+function parseBandsFromPricingRow(row) {
+  const tierBands = row?.tierBands;
+  if (Array.isArray(tierBands) && tierBands.length) {
+    return tierBands.map((b) => ({
+      minQty: b?.minQty ?? "",
+      maxQty: b?.maxQty ?? "",
+      discount: b?.discountPct ?? "",
+    }));
+  }
+  const legacy = [];
+  if (row?.tier1MinQty != null && row?.tier1Discount != null) {
+    legacy.push({ minQty: Number(row.tier1MinQty), maxQty: row?.tier2MinQty ? Number(row.tier2MinQty) - 1 : "", discount: Number(row.tier1Discount) });
+  }
+  if (row?.tier2MinQty != null && row?.tier2Discount != null) {
+    legacy.push({ minQty: Number(row.tier2MinQty), maxQty: row?.tier3MinQty ? Number(row.tier3MinQty) - 1 : "", discount: Number(row.tier2Discount) });
+  }
+  if (row?.tier3MinQty != null && row?.tier3Discount != null) {
+    legacy.push({ minQty: Number(row.tier3MinQty), maxQty: "", discount: Number(row.tier3Discount) });
+  }
+  return legacy.length ? legacy : [{ ...INITIAL_BAND }];
 }
 
 function parseRetailBandsFromForm(rows) {
@@ -370,6 +412,63 @@ function BandTierEditor({ bands, onChange, basePrice, wholesaleMode }) {
   );
 }
 
+function asCategoryTree(payload) {
+  const list = Array.isArray(payload) ? payload : payload?.tree || payload?.categories || [];
+  if (!Array.isArray(list)) return [];
+  const hasNested = list.some((n) => Array.isArray(n?.children) && n.children.length > 0);
+  if (hasNested) return list;
+  const map = new Map(list.map((c) => [c.id, { ...c, children: [] }]));
+  const roots = [];
+  for (const c of map.values()) {
+    if (c.parentId && map.has(c.parentId)) map.get(c.parentId).children.push(c);
+    else roots.push(c);
+  }
+  return roots;
+}
+
+function CategoryTreeList({ nodes, depth, search, onSelect }) {
+  const q = search.trim().toLowerCase();
+  const list = q ? flattenCategoryMatches(nodes, q) : nodes;
+  return list.map((node) => (
+    <div key={node.id}>
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-crm-text-bright hover:bg-crm-bg-hover"
+        style={{ paddingLeft: `${depth * 14 + 12}px` }}
+        onClick={() => onSelect(node.id, node.nameEn || node.name || "Category")}
+      >
+        {depth > 0 && <span className="text-xs text-crm-text-muted">↳</span>}
+        {node.nameEn || node.name}
+      </button>
+      {!q && node.children?.length > 0 && (
+        <CategoryTreeList nodes={node.children} depth={depth + 1} search={search} onSelect={onSelect} />
+      )}
+    </div>
+  ));
+}
+
+function flattenCategoryMatches(nodes, q, acc = []) {
+  for (const n of nodes || []) {
+    if ((n.nameEn || n.name || "").toLowerCase().includes(q)) acc.push(n);
+    if (n.children?.length) flattenCategoryMatches(n.children, q, acc);
+  }
+  return acc;
+}
+
+const TOP_TRENDING_SLUG = "ob_top_trending";
+
+function tagSlug(row) {
+  return row?.tags?.slug || row?.tag?.slug || row?.slug || "";
+}
+
+function tagRowId(row) {
+  return row?.tagId ?? row?.tags?.id ?? row?.tag?.id ?? row?.id ?? null;
+}
+
+function sameId(a, b) {
+  return a === b || String(a) === String(b);
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    MAIN DRAWER
 ═══════════════════════════════════════════════════════════════════════ */
@@ -379,9 +478,22 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
   const [assets, setAssets] = useState([]);
   const [banners, setBanners] = useState([]);
   const [allTags, setAllTags] = useState([]);
+  const [allBrands, setAllBrands] = useState([]);
+  const [tagSearch, setTagSearch] = useState("");
+  const [newTagInput, setNewTagInput] = useState("");
+  const [creatingTag, setCreatingTag] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState("basic");
+  const [optionDraft, setOptionDraft] = useState({ options: [], variants: [] });
+  const [optionsReady, setOptionsReady] = useState(false);
+  const [showCatPicker, setShowCatPicker] = useState(false);
+  const [catTree, setCatTree] = useState([]);
+  const [catSearch, setCatSearch] = useState("");
+  const [catLoading, setCatLoading] = useState(false);
+  const [trendingTagId, setTrendingTagId] = useState(null);
+  const specsPreserveRef = useRef(false);
+  const attrsPreserveRef = useRef(false);
 
   // form state
   const [form, setForm] = useState({});
@@ -389,17 +501,22 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
+    setOptionsReady(false);
     try {
-      const [d, a, tags, bannersRes] = await Promise.all([
+      const [d, a, tags, bannersRes, trustRes, brandsRes, blogRes] = await Promise.all([
         adminApi.productDetail(productId),
         adminApi.productAssets(productId),
         adminApi.tagGroups().catch(() => []),
         adminApi.banners({ productId }).catch(() => ({ banners: [] })),
+        adminApi.productTrustBadges(productId).catch(() => ({ badgeIds: [] })),
+        adminApi.brands().catch(() => ({ brands: [] })),
+        adminApi.productBlogPosts(productId).catch(() => ({ postIds: [] })),
       ]);
       const data = d?.product || d;
       setDetail(data);
       setAssets(Array.isArray(a) ? a : a?.assets || []);
       setBanners(bannersRes?.banners || (Array.isArray(bannersRes) ? bannersRes : []));
+      setAllBrands(Array.isArray(brandsRes) ? brandsRes : brandsRes?.brands || []);
 
       // tagGroups() returns { groups: [{ id, nameEn, tags: [{id, nameEn}] }] }
       const tagList = Array.isArray(tags) 
@@ -413,40 +530,79 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
       const retail = pricing.find(p => p.customerType === "retail") || pricing[0] || {};
       const wholesale = pricing.find(p => p.customerType === "wholesale") || {};
 
-      const currentTagIds = (data?.productTags || data?.tags || []).map(t => t.tagId ?? t.id ?? t);
+      const attrsParsed = parseKvField(data?.attributesExtra);
+      const specsParsed = parseKvField(data?.specifications);
+      attrsPreserveRef.current = attrsParsed.preserve;
+      specsPreserveRef.current = specsParsed.preserve;
+
+      const tagRows = data?.productTags || data?.tags || [];
+      const currentTagIds = tagRows.map(tagRowId).filter((id) => id != null && id !== "");
+      const isTopTrending = tagRows.some((t) => tagSlug(t) === TOP_TRENDING_SLUG);
+      const trendingFromProduct = tagRows.find((t) => tagSlug(t) === TOP_TRENDING_SLUG);
+      const trendingFromCatalog = tagList.find((t) => t.slug === TOP_TRENDING_SLUG);
+      setTrendingTagId(trendingFromCatalog?.id ?? tagRowId(trendingFromProduct));
+
+      const primaryMap =
+        data?.productCategories?.find((c) => c.isPrimary) ||
+        data?.productCategories?.[0] ||
+        null;
+      const primaryCat = primaryMap?.categoryId || primaryMap?.category?.id || data?.categoryId || "";
+      const categoryName = primaryMap?.category?.nameEn || primaryMap?.category?.name || data?.categoryName || "";
 
       const hasWholesale = !!wholesale?.price;
       const pricingMode = data?.pricingMode || (hasWholesale ? "tiered" : "non_tiered");
-      const retailBands = parseBandsFromTierBands(retail?.tierBands);
-      const wholesaleBands = parseBandsFromTierBands(wholesale?.tierBands);
+      const retailBands = parseBandsFromPricingRow(retail);
+      const wholesaleBands = parseBandsFromPricingRow(wholesale);
+
+      try {
+        const [optRes, varRes] = await Promise.all([
+          adminApi.productOptions(productId),
+          adminApi.productVariants(productId),
+        ]);
+        setOptionDraft(normalizeOptionDraft(optRes?.options || [], varRes?.variants || []));
+        setOptionsReady(true);
+      } catch {
+        setOptionDraft({ options: [], variants: [] });
+        setOptionsReady(false);
+      }
 
       setForm({
         titleEn: data?.titleEn || "",
         titleBn: data?.titleBn || "",
         status: data?.status || "active",
-        brand: data?.brand || "",
+        brandId: data?.brandId || data?.brandRelation?.id || "",
+        brand: data?.brandRelation?.nameEn || data?.brand || "",
         sku: data?.sku || "",
-        moq: data?.moq || 1,
+        moq: data?.moq ?? 1,
         stock: data?.stock ?? 0,
+        categoryId: primaryCat,
+        categoryName,
+        seoTitle: data?.seoTitle || "",
+        seoDescription: data?.seoDescription || "",
+        weight: data?.weight != null ? Number(data.weight) : "",
+        weightUnit: data?.weightUnit || "kg",
         pricingMode,
-        retailPrice: retail?.price ? Number(retail.price) : (data?.price ? Number(data.price) : ""),
-        compareAt: retail?.compareAt ? Number(retail.compareAt) : "",
+        retailPrice: retail?.price != null ? Number(retail.price) : (data?.price != null ? Number(data.price) : ""),
+        compareAt: retail?.compareAt != null ? Number(retail.compareAt) : "",
         retailBands,
-        wholesalePrice: wholesale?.price ? Number(wholesale.price) : "",
-        wholesaleCompareAt: wholesale?.compareAt ? Number(wholesale.compareAt) : "",
+        wholesalePrice: wholesale?.price != null ? Number(wholesale.price) : "",
+        wholesaleCompareAt: wholesale?.compareAt != null ? Number(wholesale.compareAt) : "",
         wholesaleBands,
         descriptionEn: data?.descriptionEn || "",
         descriptionBn: data?.descriptionBn || "",
         isFeatured: !!data?.isFeatured,
         isBestRated: !!data?.isBestRated,
-        isTopTrending: !!(data?.tags || []).some(t => t?.tag?.slug === "ob_top_trending"),
-        keyAttributes: (() => {
-          try { return JSON.parse(data?.attributesExtra || "[]"); } catch { return []; }
-        })(),
-        specifications: (() => {
-          try { return JSON.parse(data?.specifications || "[]"); } catch { return []; }
-        })(),
+        isBestSeller: !!data?.isBestSeller,
+        isTopTrending,
+        keyAttributes: attrsParsed.rows.length ? attrsParsed.rows : [{ key: "", value: "" }],
+        specifications: specsParsed.rows.length ? specsParsed.rows : [{ key: "", value: "" }],
         selectedTagIds: currentTagIds,
+        selectedTrustBadgeIds: Array.isArray(trustRes?.badgeIds)
+          ? trustRes.badgeIds
+          : (trustRes?.badges || []).map((badge) => badge.id).filter(Boolean),
+        selectedBlogPostIds: Array.isArray(blogRes?.postIds)
+          ? blogRes.postIds
+          : (blogRes?.posts || []).map((p) => p.id).filter(Boolean),
       });
     } catch (err) {
       toast.error("Failed to load product details");
@@ -457,11 +613,42 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
+  const openCategoryPicker = async () => {
+    setShowCatPicker(true);
+    setCatSearch("");
+    if (catTree.length) return;
+    setCatLoading(true);
+    try {
+      const r = await adminApi.categoryTree();
+      setCatTree(asCategoryTree(r));
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "Failed to load categories");
+    } finally {
+      setCatLoading(false);
+    }
+  };
+
+  const onFlagChange = (key, checked) => {
+    if (key !== "isTopTrending") {
+      set(key, checked);
+      return;
+    }
+    setForm((f) => {
+      const ids = Array.isArray(f.selectedTagIds) ? f.selectedTagIds : [];
+      const nextIds = trendingTagId == null
+        ? ids
+        : checked
+          ? (ids.some((id) => sameId(id, trendingTagId)) ? ids : [...ids, trendingTagId])
+          : ids.filter((id) => !sameId(id, trendingTagId));
+      return { ...f, isTopTrending: checked, selectedTagIds: nextIds };
+    });
+  };
+
   const save = async () => {
     setSaving(true);
     try {
-      const attrsFilled = (form.keyAttributes || []).filter(r => r.key?.trim() && r.value?.trim());
-      const specsFilled = (form.specifications || []).filter(r => r.key?.trim() && r.value?.trim());
+      const attributesExtra = kvRowsForUpdate(form.keyAttributes, attrsPreserveRef.current);
+      const specifications = kvRowsForUpdate(form.specifications, specsPreserveRef.current);
 
       const isTiered = form.pricingMode === "tiered";
       let retailTierBandsPayload = null;
@@ -480,21 +667,28 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         titleEn: form.titleEn,
         titleBn: form.titleBn || form.titleEn,
         status: form.status,
+        brandId: form.brandId || null,
         brand: form.brand || null,
         sku: form.sku || null,
         moq: Number(form.moq) || 1,
         stock: Number(form.stock) || 0,
+        categoryId: form.categoryId || undefined,
+        seoTitle: form.seoTitle || null,
+        seoDescription: form.seoDescription || null,
+        weight: form.weight !== "" && form.weight != null ? Number(form.weight) : null,
+        weightUnit: form.weightUnit || null,
         isFeatured: form.isFeatured,
         isBestRated: form.isBestRated,
+        isBestSeller: form.isBestSeller,
         pricingMode: form.pricingMode,
         descriptionEn: form.descriptionEn || null,
         descriptionBn: form.descriptionBn || null,
-        attributesExtra: attrsFilled.length ? JSON.stringify(attrsFilled) : null,
-        specifications: specsFilled.length ? JSON.stringify(specsFilled) : null,
-        ...(form.retailPrice && {
+        ...(attributesExtra !== undefined ? { attributesExtra } : {}),
+        ...(specifications !== undefined ? { specifications } : {}),
+        ...(form.retailPrice !== "" && form.retailPrice != null ? {
           retail: {
             price: Number(form.retailPrice),
-            compareAt: form.compareAt ? Number(form.compareAt) : null,
+            compareAt: form.compareAt !== "" && form.compareAt != null ? Number(form.compareAt) : null,
             ...(isTiered && retailTierBandsPayload?.length ? {
               tierBands: retailTierBandsPayload,
               tier1MinQty: null, tier1Discount: null,
@@ -506,11 +700,11 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
               tier3MinQty: null, tier3Discount: null,
             }),
           }
-        }),
-        ...(isTiered && form.wholesalePrice ? {
+        } : {}),
+        ...(isTiered && form.wholesalePrice !== "" && form.wholesalePrice != null && Number(form.wholesalePrice) > 0 ? {
           wholesale: {
             price: Number(form.wholesalePrice),
-            compareAt: form.wholesaleCompareAt ? Number(form.wholesaleCompareAt) : null,
+            compareAt: form.wholesaleCompareAt !== "" && form.wholesaleCompareAt != null ? Number(form.wholesaleCompareAt) : null,
             ...(wholesaleTierBandsPayload?.length ? {
               tierBands: wholesaleTierBandsPayload,
               tier1MinQty: null, tier1Discount: null,
@@ -522,18 +716,61 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
               tier3MinQty: null, tier3Discount: null,
             }),
           },
-        } : {}),
+        } : { wholesale: null }),
       });
 
-      if (form.selectedTagIds?.length >= 0) {
-        await adminApi.setProductTags(productId, form.selectedTagIds).catch(() => {});
+      let tagIds = Array.isArray(form.selectedTagIds) ? [...form.selectedTagIds] : [];
+      const trendingMissing = form.isTopTrending && trendingTagId == null;
+      if (trendingTagId != null) {
+        const hasTrending = tagIds.some((id) => sameId(id, trendingTagId));
+        if (form.isTopTrending && !hasTrending) tagIds.push(trendingTagId);
+        if (!form.isTopTrending && hasTrending) tagIds = tagIds.filter((id) => !sameId(id, trendingTagId));
+      }
+
+      try {
+        await adminApi.setProductTags(productId, tagIds);
+      } catch (tagErr) {
+        toast.error(tagErr?.response?.data?.error || tagErr?.message || "Product saved but tags failed to update");
+        onSaved?.();
+        return;
+      }
+
+      try {
+        await adminApi.setProductTrustBadges(productId, form.selectedTrustBadgeIds || []);
+      } catch (badgeErr) {
+        toast.error(badgeErr?.response?.data?.error || badgeErr?.message || "Product saved but trust badges failed to update");
+        onSaved?.();
+        return;
+      }
+
+      try {
+        await adminApi.setProductBlogPosts(productId, form.selectedBlogPostIds || []);
+      } catch (blogErr) {
+        toast.error(blogErr?.response?.data?.error || blogErr?.message || "Product saved but linked blog posts failed to update");
+        onSaved?.();
+        return;
+      }
+
+      if (trendingMissing) {
+        toast.error("Product saved, but Top Trending tag (ob_top_trending) was not found");
+        onSaved?.();
+        return;
+      }
+
+      if (optionsReady) {
+        const urlToId = new Map();
+        (assets || []).forEach((a) => {
+          if (a?.url && a?.id) urlToId.set(a.url, a.id);
+        });
+        await adminApi.replaceProductOptions(productId, toOptionsPayload(optionDraft.options, urlToId));
+        await adminApi.replaceProductVariants(productId, toVariantsPayload(optionDraft.variants, urlToId));
       }
 
       toast.success("Product updated successfully!");
       onSaved?.();
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.error || "Failed to save product");
+      toast.error(err?.response?.data?.error || err?.message || "Failed to save product");
     } finally {
       setSaving(false);
     }
@@ -544,6 +781,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
     { id: "media", label: "Media", icon: FiImage },
     { id: "pricing", label: "Pricing", icon: FiDollarSign },
     { id: "inventory", label: "Inventory", icon: FiPackage },
+    { id: "options", label: "Options & Variants", icon: FiGrid },
     { id: "content", label: "Description", icon: FiTag },
     { id: "flags", label: "Flags & Tags", icon: FiFlag },
   ];
@@ -555,7 +793,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
 
       {/* Drawer panel */}
       <div
-        className="w-full max-w-2xl bg-crm-bg-card border-l border-crm-border flex flex-col shadow-2xl"
+        className="w-full max-w-5xl bg-crm-bg-card border-l border-crm-border flex flex-col shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -573,7 +811,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
               <FiRefreshCw size={15} />
             </button>
             {detail?.id && (
-              <a href={`${(import.meta.env.VITE_STOREFRONT_URL || "http://localhost:3000").replace(/\/$/, "")}/en/product/${detail.id}`} target="_blank" rel="noreferrer"
+              <a href={`${(import.meta.env.VITE_STOREFRONT_URL || "https://bloomingbuy.shop").replace(/\/$/, "")}/en/product/${detail.id}`} target="_blank" rel="noreferrer"
                 className="p-2 text-crm-text-dim hover:text-crm-primary rounded-lg hover:bg-crm-bg-hover" title="View on storefront">
                 <FiExternalLink size={15} />
               </a>
@@ -624,16 +862,63 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Status</label>
                       <select className="crm-input" value={form.status || "active"} onChange={e => set("status", e.target.value)}>
+                        <option value="published">Published</option>
                         <option value="active">Active</option>
                         <option value="draft">Draft</option>
                         <option value="archived">Archived</option>
+                        <option value="suspended">Suspended</option>
                       </select>
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Brand</label>
-                      <input className="crm-input" value={form.brand || ""} onChange={e => set("brand", e.target.value)} placeholder="e.g. Samsung" />
+                      {allBrands.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <select
+                            className="crm-input"
+                            value={form.brandId || ""}
+                            onChange={(e) => {
+                              const nextId = e.target.value;
+                              const picked = allBrands.find((b) => String(b.id) === String(nextId));
+                              setForm((f) => ({
+                                ...f,
+                                brandId: nextId,
+                                brand: picked ? picked.nameEn : (nextId ? f.brand : ""),
+                              }));
+                            }}
+                          >
+                            <option value="">No catalog brand / Custom</option>
+                            {allBrands.map((b) => (
+                              <option key={b.id} value={b.id}>{b.nameEn}</option>
+                            ))}
+                          </select>
+                          {!form.brandId && (
+                            <input
+                              className="crm-input text-xs"
+                              value={form.brand || ""}
+                              onChange={(e) => set("brand", e.target.value)}
+                              placeholder="Or type custom brand name…"
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <input className="crm-input" value={form.brand || ""} onChange={e => set("brand", e.target.value)} placeholder="e.g. Blooming Buy" />
+                      )}
                     </div>
                   </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-crm-text-dim uppercase">Category</label>
+                    <button
+                      type="button"
+                      onClick={openCategoryPicker}
+                      className="crm-input text-left flex items-center justify-between w-full"
+                    >
+                      <span className={form.categoryName ? "text-crm-text-bright" : "text-crm-text-muted"}>
+                        {form.categoryName || "Select category…"}
+                      </span>
+                      <FiSearch size={14} className="text-crm-text-dim shrink-0" />
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">SKU</label>
@@ -643,6 +928,30 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Min. Order Qty (MOQ)</label>
                       <input type="number" min="1" className="crm-input" value={form.moq ?? 1} onChange={e => set("moq", e.target.value)} />
                     </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-crm-text-dim uppercase">Weight</label>
+                      <input type="number" min="0" step="0.001" className="crm-input" value={form.weight ?? ""} onChange={e => set("weight", e.target.value)} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-crm-text-dim uppercase">Weight unit</label>
+                      <select className="crm-input" value={form.weightUnit || "kg"} onChange={e => set("weightUnit", e.target.value)}>
+                        <option value="kg">kg</option>
+                        <option value="g">g</option>
+                        <option value="lb">lb</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-crm-text-dim uppercase">SEO title</label>
+                    <input className="crm-input" value={form.seoTitle || ""} onChange={e => set("seoTitle", e.target.value)} maxLength={255} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-crm-text-dim uppercase">SEO description</label>
+                    <textarea className="crm-input min-h-[72px]" value={form.seoDescription || ""} onChange={e => set("seoDescription", e.target.value)} />
                   </div>
 
                   {/* Key Attributes */}
@@ -800,6 +1109,30 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                 </div>
               )}
 
+              {activeTab === "options" && (
+                <div className="space-y-4">
+                  <SectionHeader icon={FiGrid} label="Options & Variants" />
+                  <p className="text-xs text-crm-text-muted">
+                    Prices default from the retail price. Save the product to publish the matrix.
+                  </p>
+                  <OptionsVariantsEditor
+                    assets={(assets || []).map((asset) => ({
+                      id: asset.id,
+                      url: asset.url,
+                      assetType: asset.assetType,
+                      alt: asset.altEn || asset.alt || "",
+                    }))}
+                    options={optionDraft.options}
+                    variants={optionDraft.variants}
+                    onChange={setOptionDraft}
+                    basePrice={form.retailPrice ?? ""}
+                    baseCompareAt={form.compareAt ?? ""}
+                    baseSku={form.sku || ""}
+                    baseStock={form.stock ?? ""}
+                  />
+                </div>
+              )}
+
               {/* ── DESCRIPTION ── */}
               {activeTab === "content" && (
                 <div className="space-y-5">
@@ -809,6 +1142,8 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     <RichTextEditor
                       value={form.descriptionEn || ""}
                       onChange={v => set("descriptionEn", v)}
+                      placeholder="English description"
+                      minHeight={220}
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -816,6 +1151,8 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     <RichTextEditor
                       value={form.descriptionBn || ""}
                       onChange={v => set("descriptionBn", v)}
+                      placeholder="বাংলা বিবরণ"
+                      minHeight={220}
                     />
                   </div>
                 </div>
@@ -829,11 +1166,12 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                   <div className="grid grid-cols-1 gap-3">
                     {[
                       { key: "isFeatured", label: "Featured Product", desc: "Shown in featured sections on homepage", icon: FiStar },
+                      { key: "isBestSeller", label: "Best Seller", desc: "Shown in best seller collection", icon: FiStar },
                       { key: "isBestRated", label: "Best Rated", desc: "Shown in best rated collection", icon: FiStar },
                       { key: "isTopTrending", label: "Top Trending", desc: "Shown in trending products widget", icon: FiTrendingUp },
                     ].map(f => (
                       <label key={f.key} className="flex items-start gap-3 p-3 rounded-xl border border-crm-border hover:border-crm-primary/50 cursor-pointer transition-all group">
-                        <input type="checkbox" checked={!!form[f.key]} onChange={e => set(f.key, e.target.checked)}
+                        <input type="checkbox" checked={!!form[f.key]} onChange={e => onFlagChange(f.key, e.target.checked)}
                           className="mt-0.5 w-4 h-4 rounded accent-crm-primary shrink-0" />
                         <div>
                           <p className="text-sm font-bold text-crm-text-bright group-hover:text-crm-primary transition-colors">{f.label}</p>
@@ -843,16 +1181,131 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     ))}
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-crm-text-dim uppercase">Product Tags</label>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-crm-text-dim uppercase">Product Tags</label>
+                      <span className="text-[11px] text-crm-text-muted">{(form.selectedTagIds || []).length} selected</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        className="crm-input flex-1 text-xs"
+                        value={newTagInput}
+                        onChange={(e) => setNewTagInput(e.target.value)}
+                        onKeyDown={async (e) => {
+                          if (e.key !== "Enter") return;
+                          e.preventDefault();
+                          const raw = newTagInput.split(",").map((s) => s.trim()).filter(Boolean);
+                          if (!raw.length || creatingTag) return;
+                          setCreatingTag(true);
+                          try {
+                            const createdIds = [];
+                            for (const name of raw) {
+                              const existing = allTags.find((t) => String(t.nameEn || "").toLowerCase() === name.toLowerCase());
+                              if (existing) {
+                                createdIds.push(existing.id);
+                              } else {
+                                const res = await adminApi.createTag({ nameEn: name, nameBn: name });
+                                const tagObj = res?.tag || res;
+                                if (tagObj?.id != null) {
+                                  setAllTags((prev) => (prev.some((t) => sameId(t.id, tagObj.id)) ? prev : [...prev, tagObj]));
+                                  createdIds.push(tagObj.id);
+                                }
+                              }
+                            }
+                            if (createdIds.length) {
+                              setForm((f) => {
+                                const cur = f.selectedTagIds || [];
+                                const merged = [...cur];
+                                createdIds.forEach((cid) => {
+                                  if (!merged.some((x) => sameId(x, cid))) merged.push(cid);
+                                });
+                                return { ...f, selectedTagIds: merged };
+                              });
+                              setNewTagInput("");
+                              toast.success(createdIds.length === 1 ? "Tag added" : `${createdIds.length} tags added`);
+                            }
+                          } catch (err) {
+                            toast.error(err?.response?.data?.error || "Failed to add tag");
+                          } finally {
+                            setCreatingTag(false);
+                          }
+                        }}
+                        placeholder="Add new tag(s), comma-separated (press Enter)…"
+                      />
+                      <button
+                        type="button"
+                        disabled={creatingTag || !newTagInput.trim()}
+                        onClick={async () => {
+                          const raw = newTagInput.split(",").map((s) => s.trim()).filter(Boolean);
+                          if (!raw.length || creatingTag) return;
+                          setCreatingTag(true);
+                          try {
+                            const createdIds = [];
+                            for (const name of raw) {
+                              const existing = allTags.find((t) => String(t.nameEn || "").toLowerCase() === name.toLowerCase());
+                              if (existing) {
+                                createdIds.push(existing.id);
+                              } else {
+                                const res = await adminApi.createTag({ nameEn: name, nameBn: name });
+                                const tagObj = res?.tag || res;
+                                if (tagObj?.id != null) {
+                                  setAllTags((prev) => (prev.some((t) => sameId(t.id, tagObj.id)) ? prev : [...prev, tagObj]));
+                                  createdIds.push(tagObj.id);
+                                }
+                              }
+                            }
+                            if (createdIds.length) {
+                              setForm((f) => {
+                                const cur = f.selectedTagIds || [];
+                                const merged = [...cur];
+                                createdIds.forEach((cid) => {
+                                  if (!merged.some((x) => sameId(x, cid))) merged.push(cid);
+                                });
+                                return { ...f, selectedTagIds: merged };
+                              });
+                              setNewTagInput("");
+                              toast.success(createdIds.length === 1 ? "Tag added" : `${createdIds.length} tags added`);
+                            }
+                          } catch (err) {
+                            toast.error(err?.response?.data?.error || "Failed to add tag");
+                          } finally {
+                            setCreatingTag(false);
+                          }
+                        }}
+                        className="crm-btn crm-btn-primary text-xs px-3 shrink-0 disabled:opacity-50"
+                      >
+                        {creatingTag ? "Adding…" : "+ Add Tag"}
+                      </button>
+                    </div>
+                    <input
+                      className="crm-input text-xs"
+                      value={tagSearch}
+                      onChange={(e) => setTagSearch(e.target.value)}
+                      placeholder="Filter existing tags…"
+                    />
                     <div className="flex flex-wrap gap-2 p-3 bg-crm-bg-hover rounded-xl max-h-48 overflow-y-auto">
-                      {allTags.map(tag => {
-                        const selected = (form.selectedTagIds || []).includes(tag.id);
+                      {allTags
+                        .filter((tag) => {
+                          const q = tagSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            String(tag.nameEn || "").toLowerCase().includes(q) ||
+                            String(tag.nameBn || "").toLowerCase().includes(q) ||
+                            String(tag.slug || "").toLowerCase().includes(q)
+                          );
+                        })
+                        .map(tag => {
+                        const selected = (form.selectedTagIds || []).some((id) => sameId(id, tag.id));
                         return (
                           <button key={tag.id} type="button"
                             onClick={() => {
                               const ids = form.selectedTagIds || [];
-                              set("selectedTagIds", selected ? ids.filter(i => i !== tag.id) : [...ids, tag.id]);
+                              const next = selected ? ids.filter((i) => !sameId(i, tag.id)) : [...ids, tag.id];
+                              if (tag.slug === TOP_TRENDING_SLUG || sameId(tag.id, trendingTagId)) {
+                                setForm((f) => ({ ...f, selectedTagIds: next, isTopTrending: !selected }));
+                              } else {
+                                set("selectedTagIds", next);
+                              }
                             }}
                             className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${
                               selected ? "bg-crm-primary border-crm-primary text-white" : "border-crm-border text-crm-text-dim hover:border-crm-primary/50"
@@ -863,8 +1316,19 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                       })}
                       {allTags.length === 0 && <p className="text-xs text-crm-text-muted">No tags available</p>}
                     </div>
-                    <p className="text-xs text-crm-text-muted">{(form.selectedTagIds || []).length} tag(s) selected</p>
                   </div>
+
+                  <ProductTrustBadgeField
+                    value={form.selectedTrustBadgeIds || []}
+                    onChange={(ids) => set("selectedTrustBadgeIds", ids)}
+                    disabled={saving}
+                  />
+
+                  <ProductBlogPostsField
+                    value={form.selectedBlogPostIds || []}
+                    onChange={(ids) => set("selectedBlogPostIds", ids)}
+                    disabled={saving}
+                  />
                 </div>
               )}
             </>
@@ -881,6 +1345,56 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
           </button>
         </div>
       </div>
+
+      {showCatPicker && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          onClick={(e) => { e.stopPropagation(); setShowCatPicker(false); }}
+        >
+          <div
+            className="bg-crm-bg-alt border border-crm-border rounded-2xl w-80 max-h-[70vh] flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-crm-border">
+              <h3 className="text-sm font-bold text-crm-text-bright">Select Category</h3>
+              <button type="button" onClick={() => setShowCatPicker(false)} className="text-crm-text-dim hover:text-crm-text-bright">
+                <FiX size={16} />
+              </button>
+            </div>
+            <div className="px-3 py-2 border-b border-crm-border">
+              <div className="relative">
+                <FiSearch className="absolute left-2 top-2.5 text-crm-text-muted" size={13} />
+                <input
+                  autoFocus
+                  value={catSearch}
+                  onChange={(e) => setCatSearch(e.target.value)}
+                  placeholder="Search categories…"
+                  className="w-full bg-crm-bg border border-crm-border text-sm text-crm-text-bright rounded-lg pl-7 pr-3 py-2 focus:outline-none focus:ring-1 focus:ring-crm-primary"
+                />
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto py-1">
+              {catLoading ? (
+                <div className="text-center text-crm-text-dim text-sm py-6">Loading…</div>
+              ) : catTree.length === 0 ? (
+                <div className="text-center text-crm-text-dim text-sm py-6">No categories found</div>
+              ) : (
+                <CategoryTreeList
+                  nodes={catTree}
+                  depth={0}
+                  search={catSearch}
+                  onSelect={(id, name) => {
+                    set("categoryId", id);
+                    set("categoryName", name);
+                    setShowCatPicker(false);
+                    setCatSearch("");
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

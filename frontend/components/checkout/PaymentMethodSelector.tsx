@@ -74,17 +74,6 @@ export default function PaymentMethodSelector({ orderTotal, selected, onSelect }
                 {option.label}
               </span>
               <span className="mt-0.5 block text-xs text-muted-foreground">{option.sublabel}</span>
-              {option.id === 'sslcommerz' && (
-                <span className="mt-2 block rounded-md bg-white p-1">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/sslcommerz-payments.png"
-                    alt="bKash, Nagad, Upay, VISA, Mastercard and more via SSLCommerz"
-                    className="h-auto w-full object-contain"
-                    loading="lazy"
-                  />
-                </span>
-              )}
               {option.id === 'cod' && !codAllowed && (
                 <span className="mt-1 flex items-start gap-1 text-xs text-amber-600 dark:text-amber-400">
                   <Info className="mt-0.5 h-3 w-3 shrink-0" />

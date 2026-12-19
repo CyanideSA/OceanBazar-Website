@@ -13,6 +13,9 @@ import { AB_TESTS, trackAbOutcome, useAbVariant } from '@/lib/abTest';
 interface Props {
   product: Product;
   variantPriceOverride?: number | null;
+  /** When true, compare-at comes from the selected variant (null hides the product compare-at). */
+  compareAtFromVariant?: boolean;
+  variantCompareAt?: number | null;
   effectiveStock: number;
   variantId?: string | null;
   /** True when the product has variants and the shopper has not picked one yet. */
@@ -243,6 +246,8 @@ function ActivePricingPanel({
 export default function PricingBlock({
   product,
   variantPriceOverride,
+  compareAtFromVariant = false,
+  variantCompareAt = null,
   effectiveStock,
   variantId,
   selectionRequired = false,
@@ -325,7 +330,11 @@ export default function PricingBlock({
       <ActivePricingPanel
         mode={activeMode}
         pricingResult={activeResult}
-        pricing={activePricingData}
+        pricing={
+          compareAtFromVariant && activePricingData
+            ? { ...activePricingData, compareAt: variantCompareAt ?? null }
+            : activePricingData
+        }
         qty={qty}
         tc={tc}
         td={td}

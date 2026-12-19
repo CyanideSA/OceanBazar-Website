@@ -7,7 +7,8 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { notFound } from 'next/navigation';
 import { useShopRouter } from '@/lib/shopNavigation';
 import Link from 'next/link';
-import { AlertTriangle, Truck, Bell, Shield } from 'lucide-react';
+import { AlertTriangle, Truck, Bell } from 'lucide-react';
+import TrustBadgeIcon, { safeBadgeColor } from '@/components/shared/TrustBadgeIcon';
 import { useToast } from '@/hooks/useToast';
 import { productsApi, cartApi, stockNotifyApi } from '@/lib/api';
 import { useCartStore } from '@/stores/cartStore';
@@ -22,9 +23,19 @@ import ProductStarRating from '@/components/product/ProductStarRating';
 import ProductDetailTabs from '@/components/product/ProductDetailTabs';
 import ProductBannerCarousel from '@/components/product/ProductBannerCarousel';
 import ProductRelatedSections from '@/components/product/ProductRelatedSections';
+import ProductBlogPosts from '@/components/product/ProductBlogPosts';
 import ProductActionsBar from '@/components/product/ProductActionsBar';
 import type { ProductDetail } from '@/types';
-import { filterImagesByColor, formatVariantLabel, pickVariant, requiresVariantSelection, slugColorKey } from '@/lib/variants';
+import {
+  emptySelection,
+  formatVariantChoice,
+  imagesForSelection,
+  isOptionValueAvailable,
+  pickVariantBySelection,
+  requiresVariantSelection,
+  resolveProductOptions,
+  type OptionSelection,
+} from '@/lib/variants';
 import { getMediaUrl } from '@/lib/mediaUrl';
 import { useTrackRecentlyViewed } from '@/hooks/useRecentlyViewed';
 import RecentlyViewedProducts from '@/components/product/RecentlyViewedProducts';
@@ -88,7 +99,24 @@ function normalizeProductDetail(raw: Record<string, any>): ProductDetail {
     ratingCount: d.ratingCount ?? 0,
     reviewCount: d.ratingCount ?? d.reviewCount ?? 0,
     reviews: Array.isArray(d.reviews) ? d.reviews : [],
-    variants: d.variants ?? [],
+    variants: Array.isArray(d.variants)
+      ? d.variants.map((v: any) => ({
+          id: String(v.id),
+          name: v.name ?? v.nameEn ?? '',
+          sku: v.sku ?? null,
+          stock: Number(v.stock ?? 0),
+          priceOverride: v.priceOverride != null && v.priceOverride !== '' ? Number(v.priceOverride) : null,
+          compareAtPrice: v.compareAtPrice != null && v.compareAtPrice !== '' ? Number(v.compareAtPrice) : null,
+          optionValueIds: Array.isArray(v.optionValueIds) ? v.optionValueIds.map(String) : [],
+          assetIds: Array.isArray(v.assetIds) ? v.assetIds : [],
+          isActive: v.isActive !== false,
+          attributes:
+            v.attributes && typeof v.attributes === 'object' && !Array.isArray(v.attributes)
+              ? Object.fromEntries(Object.entries(v.attributes).map(([k, val]) => [k, String(val ?? '')]))
+              : {},
+        }))
+      : [],
+    options: Array.isArray(d.options) ? d.options : [],
     specifications: d.specifications ?? null,
     attributes: d.attributes ?? null,
     brandLogoUrl: d.brandLogoUrl ?? null,
@@ -119,9 +147,7 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
   const router = useShopRouter();
 
   const [activeImage, setActiveImage] = useState(0);
-  const [colorSlug, setColorSlug] = useState<string | null>(null);
-  const [sizeSel, setSizeSel] = useState<string | null>(null);
-  const [styleSel, setStyleSel] = useState<string | null>(null);
+  const [selection, setSelection] = useState<OptionSelection>({});
   const [detailTab, setDetailTab] = useState<'description' | 'specs' | 'attributes' | 'tags' | 'reviews' | 'qa'>('description');
   const [stickyQty, setStickyQty] = useState(1);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
@@ -187,33 +213,35 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
   });
 
   const variants = product?.variants ?? [];
+  const options = useMemo(
+    () => resolveProductOptions(product, locale),
+    [product, locale],
+  );
+  const optionKey = options.map((opt) => `${opt.id}:${opt.values.map((v) => v.id).join(',')}`).join('|');
+
+  useEffect(() => {
+    setSelection(emptySelection(options));
+    // Reset only when the product or its option ids change, not on every selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id, optionKey]);
+
   const matchedVariant = useMemo(
-    () => pickVariant(variants, colorSlug, sizeSel, styleSel),
-    [variants, colorSlug, sizeSel, styleSel]
+    () => pickVariantBySelection(variants, options, selection),
+    [variants, options, selection],
   );
 
   const allImages = product?.images ?? [];
 
-  const visibleImages = useMemo(() => {
-    if (!allImages.length) return [];
-    if (colorSlug) {
-      const byColor = filterImagesByColor(allImages, colorSlug);
-      if (byColor.some((i) => i.colorKey)) return byColor;
-    }
-    if (styleSel) {
-      const byStyle = filterImagesByColor(allImages, slugColorKey(styleSel));
-      if (byStyle.some((i) => i.colorKey)) return byStyle;
-    }
-    if (sizeSel) {
-      const bySize = filterImagesByColor(allImages, slugColorKey(sizeSel));
-      if (bySize.some((i) => i.colorKey)) return bySize;
-    }
-    return allImages;
-  }, [allImages, colorSlug, styleSel, sizeSel]);
+  const visibleImages = useMemo(
+    () => imagesForSelection(allImages, options, selection, matchedVariant),
+    [allImages, options, selection, matchedVariant],
+  );
+
+  const galleryKey = `${matchedVariant?.id || ''}:${(matchedVariant?.assetIds || []).join(',')}:${options.map((opt) => selection[opt.id] || '').join('|')}`;
 
   useEffect(() => {
     setActiveImage(0);
-  }, [colorSlug, styleSel, sizeSel, visibleImages.length]);
+  }, [galleryKey]);
 
   const effectiveStock = useMemo(() => {
     if (!product) return 0;
@@ -247,13 +275,11 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
         return addLocalItem({
           productId: id,
           title: product?.title || 'Product',
-          image: product?.primaryImage ?? null,
+          image: visibleImages[0]?.url ?? product?.primaryImage ?? null,
           unitPrice: typeof unit === 'number' ? unit : 0,
           quantity: args.qty,
           variantId: args.variantId ?? null,
-          variantLabel: matchedVariant
-            ? formatVariantLabel(matchedVariant.attributes, matchedVariant.name)
-            : null,
+          variantLabel: formatVariantChoice(matchedVariant, options, matchedVariant?.name),
           stock: effectiveStock,
           moq: product?.moq,
           retailMaxQty: (product?.pricing?.retail as { maxQty?: number } | undefined)?.maxQty ?? null,
@@ -357,9 +383,9 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
               )}
             </div>
             <h1 className="text-2xl font-bold leading-tight text-foreground sm:text-3xl">{product.title}</h1>
-            {product.sku && (
+            {(matchedVariant?.sku || product.sku) && (
               <p className="mt-1 text-xs text-muted-foreground">
-                {t('sku')}: <span className="font-medium">{matchedVariant?.sku ?? product.sku}</span>
+                {t('sku')}: <span className="font-medium">{matchedVariant?.sku || product.sku}</span>
               </p>
             )}
             {Array.isArray(product.trustBadges) && product.trustBadges.length > 0 ? (
@@ -370,9 +396,9 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
                     <Link
                       key={badge.id || badge.slug}
                       href={`/${locale}/products?trustBadge=${encodeURIComponent(badge.slug)}`}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#C9A86A]/60 bg-[#FAF8F4] px-2.5 py-1 text-xs font-semibold text-[#4B004B] transition-colors hover:border-[#C9A86A] hover:bg-[#F2E4C6]/40"
                     >
-                      <Shield className="h-3.5 w-3.5" />
+                      <TrustBadgeIcon iconKey={badge.iconKey || badge.icon} iconUrl={badge.iconUrl} className="h-3.5 w-3.5" />
                       {label}
                     </Link>
                   );
@@ -426,14 +452,25 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
 
           {/* ── Variant selectors ── */}
           <ProductVariantSelectors
+            options={options}
             variants={variants}
-            selectedColorSlug={colorSlug}
-            selectedSize={sizeSel}
-            selectedStyle={styleSel}
-            onColor={setColorSlug}
-            onSize={setSizeSel}
-            onStyle={setStyleSel}
-            onReset={() => { setColorSlug(null); setSizeSel(null); setStyleSel(null); }}
+            images={allImages}
+            selection={selection}
+            resetLabel={td('resetVariants')}
+            onSelect={(optionId, valueId) => {
+              setSelection((prev) => {
+                const next: OptionSelection = { ...prev, [optionId]: valueId };
+                for (const opt of options) {
+                  if (opt.id === optionId) continue;
+                  const sel = next[opt.id];
+                  if (sel && !isOptionValueAvailable(variants, options, next, opt.id, sel)) {
+                    next[opt.id] = null;
+                  }
+                }
+                return next;
+              });
+            }}
+            onReset={() => setSelection(emptySelection(options))}
           />
           {needsVariantPick && (
             <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
@@ -483,6 +520,8 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
           <PricingBlock
             product={product}
             variantPriceOverride={variantPriceOverride}
+            compareAtFromVariant={Boolean(matchedVariant)}
+            variantCompareAt={matchedVariant ? (matchedVariant.compareAtPrice ?? null) : null}
             effectiveStock={effectiveStock}
             selectionRequired={needsVariantPick}
             variantId={variantIdForCart}
@@ -541,6 +580,12 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
         tab={detailTab}
         onTab={setDetailTab as any}
         reviews={reviews}
+      />
+
+      <ProductBlogPosts
+        productId={product.id}
+        locale={locale}
+        initialPosts={(product as any)?.blogPosts || []}
       />
 
       <RecentlyViewedProducts excludeId={product.id} />

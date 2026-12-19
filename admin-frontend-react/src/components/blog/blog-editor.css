@@ -1,0 +1,296 @@
+/* ─── Blooming Blog Document Studio & Prose Layout (shared conventions with storefront) ─── */
+
+.bb-doc-shell {
+  background: #f5f2ec;
+}
+
+.bb-doc-paper {
+  max-width: 816px;
+  min-height: 760px;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #e8dec8;
+  border-radius: 14px;
+  box-shadow: 0 12px 36px -20px rgba(75, 0, 75, 0.16);
+  padding: 44px 56px 64px;
+}
+
+@media (max-width: 768px) {
+  .bb-doc-paper {
+    padding: 24px 20px 44px;
+  }
+}
+
+.bb-prose {
+  color: #1f1621;
+  font-size: 16px;
+  line-height: 1.75;
+  font-family: "Plus Jakarta Sans", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  word-break: break-word;
+}
+
+.bb-prose::after {
+  content: "";
+  display: table;
+  clear: both;
+}
+
+.bb-prose .ProseMirror {
+  outline: none;
+  min-height: 520px;
+}
+
+.bb-prose .ProseMirror::after {
+  content: "";
+  display: table;
+  clear: both;
+}
+
+.bb-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #9e8da3;
+  pointer-events: none;
+  height: 0;
+}
+
+.bb-prose h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #4b004b;
+  line-height: 1.25;
+  margin: 1.5rem 0 0.75rem;
+  clear: both;
+}
+
+.bb-prose h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #4b004b;
+  line-height: 1.3;
+  margin: 1.4rem 0 0.65rem;
+  clear: both;
+}
+
+.bb-prose h3 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #4b004b;
+  line-height: 1.4;
+  margin: 1.2rem 0 0.5rem;
+  clear: both;
+}
+
+.bb-prose h4 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #3a1f3c;
+  margin: 1rem 0 0.4rem;
+  clear: both;
+}
+
+.bb-prose p {
+  margin: 0 0 1rem;
+}
+
+.bb-prose a {
+  color: #830283;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bb-prose ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.bb-prose ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.bb-prose li {
+  margin-bottom: 0.35rem;
+}
+
+.bb-prose ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+
+.bb-prose ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.bb-prose ul[data-type="taskList"] li > label {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.bb-prose blockquote {
+  border-left: 4px solid #c9a86a;
+  background: #faf8f4;
+  padding: 0.85rem 1.25rem;
+  margin: 1.25rem 0;
+  border-radius: 0 10px 10px 0;
+  font-style: italic;
+  color: #4b004b;
+  clear: both;
+}
+
+.bb-prose pre {
+  background: #1d1221;
+  color: #faf8f4;
+  padding: 1rem 1.2rem;
+  border-radius: 10px;
+  overflow-x: auto;
+  font-size: 0.875rem;
+  margin: 1rem 0;
+  clear: both;
+}
+
+.bb-prose code {
+  background: #f5eef7;
+  color: #4b004b;
+  padding: 0.12rem 0.35rem;
+  border-radius: 5px;
+  font-size: 0.9em;
+}
+
+.bb-prose pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.bb-prose hr {
+  border: 0;
+  border-top: 1px solid #e8dec8;
+  margin: 1.75rem 0;
+  clear: both;
+}
+
+.bb-prose table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1.25rem 0;
+  clear: both;
+  font-size: 0.92rem;
+}
+
+.bb-prose th,
+.bb-prose td {
+  border: 1px solid #e2d6bf;
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.bb-prose th {
+  background: #faf8f4;
+  color: #4b004b;
+  font-weight: 600;
+}
+
+/* ─── Media positioning: Left / Right / Top / Bottom ─── */
+
+.bb-media {
+  position: relative;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.bb-media--left {
+  float: left;
+  margin: 0.35rem 1.5rem 1rem 0;
+}
+
+.bb-media--right {
+  float: right;
+  margin: 0.35rem 0 1rem 1.5rem;
+}
+
+.bb-media--top {
+  clear: both;
+  float: none;
+  margin: 1.25rem auto 1.25rem;
+}
+
+.bb-media--bottom {
+  clear: both;
+  float: none;
+  margin: 1.25rem auto 1.5rem;
+}
+
+.bb-media-yt-wrap {
+  position: relative;
+  width: 100%;
+  padding-top: 56.25%;
+  background: #140a16;
+}
+
+.bb-media-yt-iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.bb-media-toolbar {
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2d6bf;
+  box-shadow: 0 10px 24px -8px rgba(75, 0, 75, 0.25);
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+
+.bb-mt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #3f2d42;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.bb-mt-btn:hover {
+  background: #f5eef7;
+  color: #4b004b;
+}
+
+.bb-mt-btn--active {
+  background: #4b004b;
+  color: #ffffff;
+}
+
+.bb-mt-btn--active:hover {
+  background: #6a036a;
+  color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .bb-media--left,
+  .bb-media--right {
+    float: none !important;
+    width: 100% !important;
+    margin: 1rem 0 !important;
+  }
+}

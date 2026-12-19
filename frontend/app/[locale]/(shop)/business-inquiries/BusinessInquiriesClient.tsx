@@ -2,18 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   Globe, BadgePercent, ShieldCheck, HeadphonesIcon, Lock, Settings2,
   Building2, Users, MapPin, Clock, CheckCircle2, Send, Mail, MessageCircle,
 } from 'lucide-react';
-import { storefrontApi } from '@/lib/api';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
-import {
-  STOREFRONT_SETTINGS_QUERY_KEY,
-  coalesceStorefrontSettings,
-} from '@/lib/storefrontSettings';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 
 const FEATURES = [
   { icon: Globe,           color: 'text-primary',                           bg: 'bg-primary/10',     titleKey: 'feat1Title', bodyKey: 'feat1Body' },
@@ -45,14 +40,7 @@ export default function BusinessInquiriesClient({
   const t = useTranslations('business');
   const [sent, setSent] = useState(false);
 
-  const { data: remoteSettings } = useQuery({
-    queryKey: STOREFRONT_SETTINGS_QUERY_KEY,
-    queryFn: () => storefrontApi.settings().then((r) => r.data),
-    staleTime: 5 * 60 * 1000,
-    initialData: initialSettings,
-  });
-
-  const settings = coalesceStorefrontSettings(remoteSettings, initialSettings);
+  const { settings } = useStorefrontSettings(initialSettings);
   const businessEmail = String(settings?.businessInquiryEmail || '').trim();
 
   useEffect(() => {

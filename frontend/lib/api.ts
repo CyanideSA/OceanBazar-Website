@@ -321,22 +321,49 @@ export const profileApi = {
 // ─── Storefront Settings ─────────────────────────────────────────────────────
 export const storefrontApi = {
   settings: () => api.get('/storefront/settings'),
+  coupons: () => api.get('/storefront/coupons'),
+  validateCoupon: (code: string, subtotal: number) =>
+    api.post('/storefront/coupons/validate', { code, subtotal }),
 };
 
 // ─── Delivery ────────────────────────────────────────────────────────────────
 export const deliveryApi = {
   track: (trackingNumber: string) => api.get(`/delivery/track/${trackingNumber}`),
   carriers: () => api.get('/delivery/carriers'),
+  pathaoCities: () =>
+    api.get<{ cities: Array<{ city_id: number; city_name: string }> }>('/delivery/pathao/cities'),
+  pathaoZones: (cityId: number) =>
+    api.get<{ zones: Array<{ zone_id: number; zone_name: string }> }>(`/delivery/pathao/zones/${cityId}`),
+  pathaoAreas: (zoneId: number) =>
+    api.get<{ areas: Array<{ area_id: number; area_name: string }> }>(`/delivery/pathao/areas/${zoneId}`),
   pathaoQuote: (data: { shippingAddressId: number; itemCount?: number }) =>
-    api.post<{ quote: { price: number; provider?: string; discount?: number } }>(
-      '/delivery/pathao/quote',
-      data,
-    ),
-  pathaoQuoteGeo: (data: { pathaoCityId: number; pathaoZoneId: number; itemCount?: number }) =>
-    api.post<{ quote: { price: number; provider?: string } }>(
-      '/delivery/pathao/quote',
-      data,
-    ),
+    api.post<{
+      quote: {
+        price: number;
+        provider?: string;
+        providerLabel?: string;
+        discount?: number;
+        verified?: boolean;
+      };
+    }>('/delivery/pathao/quote', data),
+  pathaoQuoteGeo: (data: {
+    pathaoCityId?: number | null;
+    pathaoZoneId?: number | null;
+    city?: string;
+    district?: string;
+    area?: string;
+    itemCount?: number;
+  }) =>
+    api.post<{
+      quote: {
+        price: number;
+        provider?: string;
+        providerLabel?: string;
+        verified?: boolean;
+        pathaoCityId?: number;
+        pathaoZoneId?: number;
+      };
+    }>('/delivery/pathao/quote', data),
 };
 
 // ─── Notifications ──────────────────────────────────────────────────────────
@@ -377,4 +404,35 @@ export const abApi = {
     api.post('/ab/impression', { testId, variant, sessionId }),
   conversion: (testId: string, variant: string) => api.post('/ab/conversion', { testId, variant }),
   stats: () => api.get('/ab/stats'),
+};
+
+// ─── Trust Badges ────────────────────────────────────────────────────────────
+export const trustBadgesApi = {
+  list: () => api.get('/trust-badges'),
+  get: (slugOrId: string, params?: Record<string, string | number>) =>
+    api.get(`/trust-badges/${encodeURIComponent(slugOrId)}`, { params }),
+};
+
+// ─── Blooming Blog ───────────────────────────────────────────────────────────
+export const blogApi = {
+  slideshow: (lang = 'en', limit = 8) =>
+    api.get('/blog/slideshow', { params: { lang, limit } }),
+  posts: (params?: Record<string, string | number>) =>
+    api.get('/blog/posts', { params }),
+  post: (slugOrId: string, lang = 'en') =>
+    api.get(`/blog/posts/${encodeURIComponent(slugOrId)}`, { params: { lang } }),
+  groups: (lang = 'en') =>
+    api.get('/blog/groups', { params: { lang } }),
+  group: (slugOrId: string, params?: Record<string, string | number>) =>
+    api.get(`/blog/groups/${encodeURIComponent(slugOrId)}`, { params }),
+  byProduct: (productId: string, lang = 'en') =>
+    api.get(`/blog/by-product/${encodeURIComponent(productId)}`, { params: { lang } }),
+  comments: (slugOrId: string, params?: Record<string, string | number>) =>
+    api.get(`/blog/posts/${encodeURIComponent(slugOrId)}/comments`, { params }),
+  addComment: (slugOrId: string, body: string) =>
+    api.post(`/blog/posts/${encodeURIComponent(slugOrId)}/comments`, { body }),
+  updateComment: (commentId: string, body: string) =>
+    api.put(`/blog/comments/${encodeURIComponent(commentId)}`, { body }),
+  deleteComment: (commentId: string) =>
+    api.delete(`/blog/comments/${encodeURIComponent(commentId)}`),
 };

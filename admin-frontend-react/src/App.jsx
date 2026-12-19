@@ -20,6 +20,7 @@ import NotificationsPage from "./pages/NotificationsPage";
 import DisputesPage from "./pages/DisputesPage";
 import AuditLogsPage from "./pages/AuditLogsPage";
 import GlobalSettingsPage from "./pages/GlobalSettingsPage";
+import TrustBadgesPage from "./pages/TrustBadgesPage";
 import DeliveryPage from "./pages/DeliveryPage";
 import { ToastProvider } from "./components/ToastProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -53,7 +54,9 @@ const AiMarketingPage = lazy(() => import("./pages/AiMarketingPage"));
 const AdvertisingPage = lazy(() => import("./pages/AdvertisingPage"));
 const QaPage = lazy(() => import("./pages/QaPage"));
 const TagsPage = lazy(() => import("./pages/TagsPage"));
+const BrandsPage = lazy(() => import("./pages/BrandsPage"));
 const FinanceVatPage = lazy(() => import("./pages/FinanceVatPage"));
+const BlogPage = lazy(() => import("./pages/BlogPage"));
 
 function canAccess(role, moduleKey) {
   return hasPermission(role, moduleKey, "view");
@@ -406,6 +409,7 @@ export default function App() {
     disputes: <DisputesPage />,
     audit: <AuditLogsPage />,
     settings: <GlobalSettingsPage />,
+    trustBadges: <TrustBadgesPage />,
     obPoints: <OBPointsPage />,
     tickets: (
       <TicketsPage
@@ -435,7 +439,9 @@ export default function App() {
     advertising: <AdvertisingPage />,
     qa: <QaPage />,
     tags: <TagsPage />,
+    brands: <BrandsPage />,
     financeVat: <FinanceVatPage />,
+    blog: <BlogPage />,
   };
 
   const renderContent = () => {
