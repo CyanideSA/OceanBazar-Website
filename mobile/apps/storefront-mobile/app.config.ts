@@ -8,7 +8,9 @@ const config: ExpoConfig = {
   scheme: 'bloomingbuy',
   userInterfaceStyle: 'light', // Storefront is Warm Ivory LIGHT THEME ONLY
   backgroundColor: '#FAF8F4',
+  icon: './assets/icon.png',
   splash: {
+    image: './assets/splash-icon.png',
     backgroundColor: '#FAF8F4',
     resizeMode: 'contain',
   },
@@ -26,6 +28,7 @@ const config: ExpoConfig = {
     versionCode: 1,
     googleServicesFile: './google-services.json',
     adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#FAF8F4',
     },
     intentFilters: [
@@ -56,6 +59,15 @@ const config: ExpoConfig = {
     'expo-font',
     'expo-video',
     'expo-notifications',
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/splash-icon.png',
+        imageWidth: 200,
+        resizeMode: 'contain',
+        backgroundColor: '#FAF8F4',
+      },
+    ],
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL || 'https://api.bloomingbuy.shop/api',
