@@ -197,7 +197,7 @@ export async function quotePathaoDelivery(input: {
     recipient_city: input.pathaoCityId,
     recipient_zone: input.pathaoZoneId,
   });
-  const price = Number(result?.final_price ?? result?.price ?? 0);
+  const price = Number(result?.raw?.final_price ?? result?.price ?? 0);
   if (!Number.isFinite(price) || price <= 0) {
     throw new Error('Pathao returned an empty delivery price');
   }
