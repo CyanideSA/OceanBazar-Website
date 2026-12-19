@@ -33,6 +33,7 @@ model User {
   socialAccounts SocialAccount[]
   tickets        Ticket[]
   blogComments   BlogComment[]
+  mobileTokens   MobileDeviceToken[]
 
   @@map("users")
 }
@@ -124,6 +125,7 @@ model AdminUser {
   sessions           AdminSession[]
   blogPosts          BlogPost[]
   blogComments       BlogComment[]
+  mobileTokens       MobileDeviceToken[]
 
   @@map("admin_users")
 }
@@ -2004,4 +2006,48 @@ model BlogComment {
   @@index([parentId], map: "idx_blog_comments_parent")
   @@index([userId], map: "idx_blog_comments_user")
   @@map("blog_comments")
+}
+
+// ─── Mobile Apps Foundation (FCM Push Tokens & Self-Hosted OTA Releases) ────
+
+model MobileDeviceToken {
+  id         String     @id @default(cuid()) @db.VarChar(32)
+  userId     String?    @map("user_id") @db.Char(8)
+  adminId    Int?       @map("admin_id")
+  app        String     @default("store") @db.VarChar(16)
+  platform   String     @default("android") @db.VarChar(16)
+  fcmToken   String     @unique @map("fcm_token") @db.VarChar(512)
+  deviceId   String?    @map("device_id") @db.VarChar(128)
+  locale     String     @default("en") @db.VarChar(8)
+  appVersion String?    @map("app_version") @db.VarChar(32)
+  lastSeenAt DateTime   @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  admin      AdminUser? @relation(fields: [adminId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId, app], map: "idx_mobile_tokens_user_app")
+  @@index([adminId, app], map: "idx_mobile_tokens_admin_app")
+  @@map("mobile_device_tokens")
+}
+
+model MobileAppRelease {
+  id             String   @id @default(cuid()) @db.VarChar(32)
+  app            String   @unique @db.VarChar(16)
+  runtimeVersion String   @default("1.0.0") @map("runtime_version") @db.VarChar(32)
+  otaVersion     String   @default("1.0.0-ota.0") @map("ota_version") @db.VarChar(64)
+  minVersion     String   @default("1.0.0") @map("min_version") @db.VarChar(32)
+  latestVersion  String   @default("1.0.0") @map("latest_version") @db.VarChar(32)
+  forceUpdate    Boolean  @default(false) @map("force_update")
+  releaseNotesEn String?  @map("release_notes_en")
+  releaseNotesBn String?  @map("release_notes_bn")
+  bundleUrl      String?  @map("bundle_url") @db.VarChar(500)
+  playStoreUrl   String?  @map("play_store_url") @db.VarChar(500)
+  appStoreUrl    String?  @map("app_store_url") @db.VarChar(500)
+  checksum       String?  @db.VarChar(128)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("mobile_app_releases")
 }

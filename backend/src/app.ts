@@ -48,6 +48,7 @@ import contentIdRouter from './routes/contentId';
 import seoPublicRouter from './routes/seo';
 import trustBadgesPublicRouter from './routes/trustBadgesPublic';
 import blogPublicRouter from './routes/blogPublic';
+import mobileRouter from './routes/mobile';
 import trackingRouter from './routes/tracking';
 
 import { startCartAbandonmentCron } from './services/cartAbandonmentService';
@@ -299,6 +300,7 @@ app.use('/api/client-errors', clientErrorsRouter);
 app.use('/api/content-id', contentIdRouter);
 app.use('/api/trust-badges', trustBadgesPublicRouter);
 app.use('/api/blog', blogPublicRouter);
+app.use('/api/mobile', mobileRouter);
 app.use('/api/tracking', trackingRouter);
 
 

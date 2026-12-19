@@ -173,7 +173,10 @@ router.post(
     }
     try {
       const recaptchaToken = (req.body as { recaptchaToken?: string }).recaptchaToken;
-      const captcha = await verifyRecaptchaToken(recaptchaToken || '', 'register');
+      const captcha = await verifyRecaptchaToken(recaptchaToken || '', 'register', {
+        isMobile: isMobileClient(req),
+        deviceId: String(req.headers['x-device-id'] || ''),
+      });
       if (!captcha.ok) {
         res.status(403).json({ error: 'reCAPTCHA verification failed', reason: captcha.reason });
         return;
@@ -255,7 +258,10 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
     return;
   }
   try {
-    const captcha = await verifyRecaptchaToken(recaptchaToken || '', 'login');
+    const captcha = await verifyRecaptchaToken(recaptchaToken || '', 'login', {
+      isMobile: isMobileClient(req),
+      deviceId: String(req.headers['x-device-id'] || ''),
+    });
     if (!captcha.ok) {
       res.status(403).json({ error: 'reCAPTCHA verification failed' });
       return;

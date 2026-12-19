@@ -1,0 +1,97 @@
+name: Build Blooming Buy Android App
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which Blooming Buy app to build
+        required: true
+        default: storefront-mobile
+        type: choice
+        options:
+          - storefront-mobile
+          - admin-crm-mobile
+      build_type:
+        description: Output format (apk for direct install, aab for Google Play)
+        required: true
+        default: apk
+        type: choice
+        options:
+          - apk
+          - aab
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install mobile workspace dependencies
+        working-directory: mobile
+        run: npm install --legacy-peer-deps
+
+      - name: Write google-services.json if secret configured
+        working-directory: mobile/apps/${{ inputs.app }}
+        env:
+          GOOGLE_SERVICES_B64: ${{ inputs.app == 'storefront-mobile' && secrets.STORE_GOOGLE_SERVICES_JSON_B64 || secrets.ADMIN_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_B64" ]; then
+            echo "$GOOGLE_SERVICES_B64" | base64 -d > google-services.json
+            echo "google-services.json restored."
+          else
+            echo "No google-services.json secret configured yet — continuing build."
+          fi
+
+      - name: Generate native Android project (expo prebuild)
+        working-directory: mobile/apps/${{ inputs.app }}
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Configure release keystore if secret configured
+        working-directory: mobile/apps/${{ inputs.app }}/android/app
+        env:
+          KEYSTORE_B64: ${{ inputs.app == 'storefront-mobile' && secrets.STORE_KEYSTORE_B64 || secrets.ADMIN_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.keystore
+            echo "Release keystore restored."
+          fi
+
+      - name: Build Android ${{ inputs.build_type }}
+        working-directory: mobile/apps/${{ inputs.app }}/android
+        env:
+          ORG_GRADLE_PROJECT_MYAPP_UPLOAD_STORE_FILE: release.keystore
+          ORG_GRADLE_PROJECT_MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_MYAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_MYAPP_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          if [ "${{ inputs.build_type }}" = "aab" ]; then
+            ./gradlew bundleRelease --no-daemon
+          else
+            ./gradlew assembleRelease --no-daemon
+          fi
+
+      - name: Upload signed/unsigned build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app }}-${{ inputs.build_type }}
+          retention-days: 14
+          path: |
+            mobile/apps/${{ inputs.app }}/android/app/build/outputs/apk/release/*.apk
+            mobile/apps/${{ inputs.app }}/android/app/build/outputs/bundle/release/*.aab

@@ -31,6 +31,7 @@ import auditLogsRouter from './audit-logs';
 import globalSettingsRouter from './global-settings';
 import trustBadgesAdminRouter from './trust-badges';
 import blogAdminRouter from './blog';
+import mobileAdminRouter from './mobile';
 import analyticsRouter from './analytics';
 import financeRouter from './finance';
 import codOtpRouter from './cod-otp';
@@ -1033,6 +1034,7 @@ router.use('/audit-logs', requireAdmin, auditLogsRouter);
 router.use('/global-settings', requireAdmin, globalSettingsRouter);
 router.use('/trust-badges', requireAdmin, trustBadgesAdminRouter);
 router.use('/blog', requireAdmin, blogAdminRouter);
+router.use('/mobile', requireAdmin, mobileAdminRouter);
 router.use('/analytics', requireAdmin, analyticsRouter);
 router.use('/finance', financeRouter);
 router.use('/cod-otp', codOtpRouter); // auth handled inside per-route (requireAdmin)
