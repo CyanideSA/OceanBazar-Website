@@ -1154,23 +1154,31 @@ router.get('/live/stream', async (req: Request, res: Response) => {
 // unmatched paths can fall through to the Java coreApiProxy (which returns
 // {"detail":"Invalid admin token"} and triggers CRM logout via the axios 401 interceptor).
 router.get('/overview', requireAdmin, async (_req, res: Response) => {
-  const [totalOrders, totalRevenue, totalUsers, pendingTickets, totalProducts] = await Promise.all([
+  const [totalOrders, totalRevenue, grossOrderValue, totalUsers, pendingTickets, totalProducts, lowStockCount] = await Promise.all([
     prisma.order.count(),
     prisma.order.aggregate({
       _sum: { total: true },
       where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } },
     }),
+    prisma.order.aggregate({
+      _sum: { total: true },
+      where: { status: { not: 'cancelled' } },
+    }),
     prisma.user.count(),
     prisma.ticket.count({ where: { status: { in: ['open', 'in_progress'] } } }),
     prisma.product.count({ where: { status: { in: ['active', 'published'] } } }),
+    prisma.product.count({ where: { status: { not: 'deleted' }, stock: { lt: 10 } } }),
   ]);
   res.json({
     totalOrders,
     totalRevenue: Number(totalRevenue._sum.total ?? 0),
+    grossOrderValue: Number(grossOrderValue._sum.total ?? 0),
     totalUsers,
+    totalCustomers: totalUsers,
     pendingTickets,
     totalProducts,
     publishedProducts: totalProducts,
+    lowStockCount,
   });
 });
 
@@ -1369,6 +1377,22 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         return;
       }
     }
+    const compareAtVal =
+      data.compareAt != null && Number.isFinite(Number(data.compareAt))
+        ? Number(data.compareAt)
+        : data.compareAtPrice != null && Number.isFinite(Number(data.compareAtPrice))
+          ? Number(data.compareAtPrice)
+          : null;
+    const rawAssets: Array<{ url: string; assetType?: string; isPrimary?: boolean; sortOrder?: number }> = Array.isArray(data.productAssets)
+      ? (data.productAssets as Array<{ url: string; assetType?: string; isPrimary?: boolean; sortOrder?: number }>).filter((a) => a && typeof a.url === 'string' && a.url.trim())
+      : Array.isArray(data.images)
+        ? (data.images as unknown[])
+            .map((img, i) => {
+              const url = typeof img === 'string' ? img : String((img as { url?: string })?.url || '');
+              return { url: url.trim(), assetType: 'image', isPrimary: i === 0, sortOrder: i };
+            })
+            .filter((a) => a.url.length > 0)
+        : [];
     const product = await prisma.product.create({
       data: {
         id: newId,
@@ -1383,6 +1407,8 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         pricingMode: (data.pricingMode as string) || 'tiered',
         moq: (data.moq as number) || 1,
         stock: (data.stock as number) || 0,
+        ...(data.weight != null && Number.isFinite(Number(data.weight)) ? { weight: Number(data.weight) } : {}),
+        ...(typeof data.weightUnit === 'string' && data.weightUnit.trim() ? { weightUnit: data.weightUnit.trim() } : {}),
         status: (data.status as 'active' | 'draft' | 'archived') || 'draft',
         isFeatured: Boolean(data.isFeatured),
         isBestSeller: Boolean(data.isBestSeller),
@@ -1394,12 +1420,24 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
               },
             }
           : {}),
+        ...(rawAssets.length > 0
+          ? {
+              productAssets: {
+                create: rawAssets.map((a, idx) => ({
+                  url: a.url,
+                  assetType: a.assetType || 'image',
+                  isPrimary: a.isPrimary ?? idx === 0,
+                  sortOrder: a.sortOrder ?? idx,
+                })),
+              },
+            }
+          : {}),
         pricing: {
           create: [
             {
               customerType: 'retail',
               price: Number.isFinite(Number(data.retailPrice)) ? Number(data.retailPrice) : 0,
-              compareAt: data.compareAt != null && Number.isFinite(Number(data.compareAt)) ? Number(data.compareAt) : null,
+              compareAt: compareAtVal,
               tier1MinQty: null,
               tier1Discount: null,
               tier2MinQty: null,
@@ -1425,8 +1463,36 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
           ],
         },
       },
-      include: { pricing: true, productCategories: true },
+      include: { pricing: true, productCategories: true, productAssets: { orderBy: { sortOrder: 'asc' } } },
     });
+    // Attach search tags if supplied
+    if (Array.isArray(data.tags) && data.tags.length > 0) {
+      try {
+        for (const rawTag of data.tags as unknown[]) {
+          const tagName = String(typeof rawTag === 'string' ? rawTag : (rawTag as { name?: string })?.name || '').trim();
+          if (!tagName) continue;
+          const slug = generateSlug(tagName) || tagName.toLowerCase().replace(/\s+/g, '-');
+          const tagRow = await prismaAny.tag.upsert({
+            where: { slug },
+            update: {},
+            create: { name_en: tagName, name_bn: tagName, slug },
+          });
+          await prismaAny.productTag.create({ data: { productId: newId, tagId: tagRow.id } }).catch(() => {});
+        }
+      } catch { /* non-fatal */ }
+    }
+    // Attach trust badges if supplied
+    if (Array.isArray(data.trustBadgeIds) && data.trustBadgeIds.length > 0) {
+      try {
+        const badgeIds = (data.trustBadgeIds as unknown[]).map((b) => String(b).trim()).filter(Boolean);
+        if (badgeIds.length) {
+          await prismaAny.productTrustBadge.createMany({
+            data: badgeIds.map((badgeId, sortOrder) => ({ productId: newId, badgeId, sortOrder })),
+            skipDuplicates: true,
+          });
+        }
+      } catch { /* non-fatal */ }
+    }
     // Keep legacy products.category_id in sync when the column still exists (NOT NULL historically caused 502).
     if (categoryId) {
       try {

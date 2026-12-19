@@ -80,8 +80,10 @@ export default function AdminModuleScreen() {
   const [blogBody, setBlogBody] = useState('');
 
   const [inviteName, setInviteName] = useState('');
+  const [inviteUsername, setInviteUsername] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'ADMIN' | 'STAFF' | 'WAREHOUSE'>('STAFF');
+  const [invitePassword, setInvitePassword] = useState('');
+  const [inviteRole, setInviteRole] = useState<'admin' | 'staff'>('staff');
 
   const [mailTo, setMailTo] = useState('');
   const [mailSubject, setMailSubject] = useState('');
@@ -238,8 +240,26 @@ export default function AdminModuleScreen() {
   });
 
   const inviteTeamMut = useMutation({
-    mutationFn: () => adminSdk.addTeamMember({ name: inviteName.trim(), email: inviteEmail.trim().toLowerCase(), role: inviteRole }),
-    onSuccess: () => { setInviteName(''); setInviteEmail(''); Alert.alert('Invite Sent', 'Official invite emailed via Brevo (no-reply@bloomingbuy.shop).'); invalidate(); },
+    mutationFn: () => {
+      const cleanEmail = inviteEmail.trim().toLowerCase();
+      const autoUser = inviteUsername.trim() || cleanEmail.split('@')[0].replace(/[^a-z0-9_]/gi, '').slice(0, 24);
+      const tempPass = invitePassword.trim() || `Bloom#${Math.floor(100000 + Math.random() * 900000)}`;
+      return adminSdk.addTeamMember({
+        name: inviteName.trim(),
+        username: autoUser,
+        email: cleanEmail,
+        password: tempPass,
+        role: inviteRole,
+      });
+    },
+    onSuccess: () => {
+      setInviteName('');
+      setInviteUsername('');
+      setInviteEmail('');
+      setInvitePassword('');
+      Alert.alert('Invite Sent', 'Official invite emailed via Brevo (no-reply@bloomingbuy.shop).');
+      invalidate();
+    },
     onError: (e: any) => Alert.alert('Invite Failed', e?.response?.data?.error || e?.message),
   });
 
@@ -276,7 +296,8 @@ export default function AdminModuleScreen() {
   const raw: any = dataQuery.data;
   const allItems: Array<Record<string, any>> = Array.isArray(raw)
     ? raw
-    : raw?.customers ||
+    : raw?.users ||
+      raw?.customers ||
       raw?.applications ||
       raw?.posts ||
       raw?.brands ||
@@ -422,12 +443,14 @@ export default function AdminModuleScreen() {
         {moduleKey === 'team' && hasAdminPermission(admin?.role, 'adminUsers', 'edit') && (
           <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>Invite Staff Member (Brevo Offer Email)</Text>
-            <TextInput value={inviteName} onChangeText={setInviteName} placeholder="Full Name" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
-            <TextInput value={inviteEmail} onChangeText={setInviteEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Email Address" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
+            <TextInput value={inviteName} onChangeText={setInviteName} placeholder="Full Name *" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
+            <TextInput value={inviteEmail} onChangeText={setInviteEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Email Address *" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
+            <TextInput value={inviteUsername} onChangeText={setInviteUsername} autoCapitalize="none" placeholder="Username (auto from email if blank)" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
+            <TextInput value={invitePassword} onChangeText={setInvitePassword} secureTextEntry placeholder="Temp Password (auto-generated if blank)" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
             <View style={styles.rowGap}>
-              {(['ADMIN', 'STAFF', 'WAREHOUSE'] as const).map((r) => (
+              {(['admin', 'staff'] as const).map((r) => (
                 <Pressable key={r} onPress={() => setInviteRole(r)} style={[styles.pillBtn, { backgroundColor: inviteRole === r ? palette.plumButton : palette.surfaceMuted, borderColor: palette.border }]}>
-                  <Text style={{ color: inviteRole === r ? '#FFFFFF' : palette.textPrimary, fontWeight: '700', fontSize: 12 }}>{r}</Text>
+                  <Text style={{ color: inviteRole === r ? '#FFFFFF' : palette.textPrimary, fontWeight: '700', fontSize: 12 }}>{r.toUpperCase()}</Text>
                 </Pressable>
               ))}
             </View>
@@ -504,7 +527,15 @@ export default function AdminModuleScreen() {
                 ) : null}
               </View>
               <Text style={[styles.sub, { color: palette.textSecondary }]}>
-                {[item.email, item.phone, item.excerptEn, item.recipient, item.value != null ? `Value: ${item.value}` : '', item.latestVersion ? `v${item.latestVersion}` : '']
+                {[
+                  item.email,
+                  item.phone,
+                  item.pointsBalance != null ? `Bloom Points: ${item.pointsBalance}` : '',
+                  item.excerptEn,
+                  item.recipient,
+                  item.value != null ? `Value: ${item.value}` : '',
+                  item.latestVersion ? `v${item.latestVersion}` : '',
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </Text>

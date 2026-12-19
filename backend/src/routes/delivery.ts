@@ -163,6 +163,7 @@ router.post('/pathao/quote', optionalAuth, async (req: Request, res: Response) =
         price: quote.price,
         provider: quote.provider,
         providerLabel: quote.providerLabel,
+        tariffSource: quote.tariffSource,
         discount: quote.discount || 0,
         weightKg: quote.weightKg,
         verified: true,

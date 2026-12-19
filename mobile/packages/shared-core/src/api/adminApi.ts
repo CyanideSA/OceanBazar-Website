@@ -29,7 +29,7 @@ export function createAdminSdk(api: AxiosInstance) {
 
     // Live Pulse Dashboard & Analytics (exact real BFF paths)
     overview: () => api.get('/admin/overview').then((r) => r.data),
-    liveSnapshot: () => api.get('/admin/analytics/live-snapshot').then((r) => r.data),
+    liveSnapshot: () => api.get('/admin/live/snapshot').then((r) => r.data),
     salesAnalytics: (params?: Record<string, string | number>) =>
       api.get('/admin/analytics/sales', { params }).then((r) => r.data),
     topProducts: () => api.get('/admin/analytics/top-products').then((r) => r.data),
@@ -154,9 +154,9 @@ export function createAdminSdk(api: AxiosInstance) {
     deleteCoupon: (id: string | number) =>
       api.delete(`/admin/coupons/${encodeURIComponent(String(id))}`).then((r) => r.data),
 
-    obPointsOverview: () => api.get('/admin/ob-points/rules').then((r) => r.data),
+    obPointsOverview: () => api.get('/admin/ob-points').then((r) => r.data),
     adjustObPoints: (payload: { userId: string; points: number; reason: string }) =>
-      api.post('/admin/ob-points/adjust', payload).then((r) => r.data),
+      api.put('/admin/ob-points/adjust', payload).then((r) => r.data),
 
     teamMembers: () => api.get('/admin/team/members').then((r) => r.data),
     addTeamMember: (payload: Record<string, unknown>) => api.post('/admin/team/members', payload).then((r) => r.data),

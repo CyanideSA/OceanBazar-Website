@@ -53,21 +53,28 @@ export default function AdminPulseScreen() {
   const ov: Record<string, any> = overviewQ.data || {};
   const lv: Record<string, any> = liveQ.data || {};
 
-  const revenueVal = Number(ov.totalRevenue ?? ov.revenue ?? lv.todayRevenue ?? lv.revenueToday ?? 0);
-  const totalOrders = Number(ov.totalOrders ?? ov.ordersCount ?? lv.pendingOrders ?? 0);
-  const totalCustomers = Number(ov.totalCustomers ?? ov.customersCount ?? ov.usersCount ?? 0);
-  const lowStock = Number(ov.lowStockCount ?? lv.lowStockCount ?? lv.lowStock ?? 0);
+  const paidRevenue = Number(ov.totalRevenue ?? lv.totalRevenue ?? 0);
+  const grossPipeline = Number(ov.grossOrderValue ?? paidRevenue);
+  const revenueVal = paidRevenue > 0 ? paidRevenue : grossPipeline;
+  const revenueLabel = paidRevenue > 0 ? 'Paid Revenue' : 'Order Pipeline (COD)';
+  const totalOrders = Number(ov.totalOrders ?? lv.totalOrders ?? 0);
+  const totalCustomers = Number(ov.totalUsers ?? ov.totalCustomers ?? lv.totalUsers ?? 0);
+  const lowStock = Number(ov.lowStockCount ?? lv.lowStockCount ?? 0);
+  const pendingOrders = Number(lv.pendingOrders ?? 0);
+  const activeChats = Number(lv.activeChats ?? 0);
+  const openTickets = Number(lv.openTickets ?? ov.pendingTickets ?? 0);
+  const pendingReturns = Number(lv.pendingReturns ?? 0);
 
   const kpis = [
     {
-      label: 'Total Revenue',
+      label: revenueLabel,
       value: formatBdt(revenueVal, 'en'),
       icon: DollarSign,
       accent: palette.plum,
       onPress: () => router.push('/module/finance-vat'),
     },
     {
-      label: 'Orders',
+      label: pendingOrders > 0 ? `Orders (${pendingOrders} pending)` : 'Total Orders',
       value: String(totalOrders),
       icon: ShoppingBag,
       accent: '#B45309',
@@ -183,7 +190,7 @@ export default function AdminPulseScreen() {
         <View style={[styles.statusBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           <Package size={16} color={palette.plum} />
           <Text style={[styles.statusText, { color: palette.textSecondary }]}>
-            Connected to api.bloomingbuy.shop · Brevo Email Active · COD Live
+            Live Queue: {activeChats} Chats · {openTickets} Tickets · {pendingReturns} Returns · Brevo & COD Active
           </Text>
         </View>
       </ScrollView>

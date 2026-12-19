@@ -77,9 +77,14 @@ export default function AdminProductEditorScreen() {
     setMoq(String(p.moq ?? 1));
     setStock(String(p.stock ?? 0));
     setWeight(String(p.weight ?? 100));
-    setCategoryId(String(p.categoryId || p.category?.id || ''));
-    setBrandId(String(p.brandId || p.brandDetail?.id || ''));
-    setTags(Array.isArray(p.tags) ? p.tags.map((t: any) => (typeof t === 'string' ? t : t.name || t.tag)).filter(Boolean) : []);
+    setCategoryId(String(p.categoryId || p.category?.id || p.productCategories?.[0]?.categoryId || p.productCategories?.[0]?.category?.id || ''));
+    setBrandId(String(p.brandId || p.brandRelation?.id || p.brandDetail?.id || ''));
+    const rawTags = Array.isArray(p.productTags)
+      ? p.productTags.map((pt: any) => pt.tags?.name_en || pt.tags?.name || pt.name).filter(Boolean)
+      : Array.isArray(p.tags)
+        ? p.tags.map((t: any) => (typeof t === 'string' ? t : t.name_en || t.name || t.tag)).filter(Boolean)
+        : [];
+    setTags(rawTags);
     setTrustBadgeIds(Array.isArray(p.trustBadges) ? p.trustBadges.map((b: any) => String(b.id || b.badgeId)) : []);
     const imgs: string[] = [];
     if (Array.isArray(p.productAssets)) imgs.push(...p.productAssets.map((a: any) => a.url).filter(Boolean));
@@ -136,15 +141,25 @@ export default function AdminProductEditorScreen() {
       if (!complianceTicked) {
         throw new Error('Please tick the Product Compliance Confirmation before saving.');
       }
+      const retailPriceNum = Number(retailPrice);
+      const compareAtNum = compareAt.trim() ? Number(compareAt) : null;
+      const wholesalePriceNum = wholesalePrice.trim() ? Number(wholesalePrice) : null;
+      const assetsPayload = images.map((url, idx) => ({
+        url,
+        assetType: 'image',
+        isPrimary: idx === 0,
+        sortOrder: idx,
+      }));
       const payload: Record<string, unknown> = {
         titleEn: titleEn.trim(),
         titleBn: titleBn.trim() || titleEn.trim(),
         sku: sku.trim() || undefined,
         descriptionEn: descriptionEn.trim(),
         descriptionBn: descriptionBn.trim() || descriptionEn.trim(),
-        retailPrice: Number(retailPrice),
-        compareAtPrice: compareAt.trim() ? Number(compareAt) : undefined,
-        wholesalePrice: wholesalePrice.trim() ? Number(wholesalePrice) : undefined,
+        retailPrice: retailPriceNum,
+        compareAt: compareAtNum,
+        compareAtPrice: compareAtNum ?? undefined,
+        wholesalePrice: wholesalePriceNum ?? undefined,
         moq: Math.max(1, Number(moq) || 1),
         stock: Math.max(0, Number(stock) || 0),
         weight: Number(weight) || 100,
@@ -154,17 +169,16 @@ export default function AdminProductEditorScreen() {
         tags,
         trustBadgeIds,
         images,
+        productAssets: assetsPayload,
         primaryImage: images[0] || undefined,
         status,
         isFeatured,
         isBestSeller,
-        pricing: {
-          retail: {
-            price: Number(retailPrice),
-            compareAt: compareAt.trim() ? Number(compareAt) : null,
-          },
-          ...(wholesalePrice.trim() ? { wholesale: { price: Number(wholesalePrice) } } : {}),
+        retail: {
+          price: retailPriceNum,
+          compareAt: compareAtNum,
         },
+        ...(wholesalePriceNum != null ? { wholesale: { price: wholesalePriceNum } } : {}),
       };
 
       if (isEdit) {
