@@ -7,11 +7,11 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   scheme: 'bloomingbuy-admin',
   userInterfaceStyle: 'automatic', // Admin CRM supports both Light & Dark themes
-  backgroundColor: '#240826',
+  backgroundColor: '#FAF8F4',
   icon: './assets/icon.png',
   splash: {
     image: './assets/splash-icon.png',
-    backgroundColor: '#240826',
+    backgroundColor: '#FAF8F4',
     resizeMode: 'contain',
   },
   runtimeVersion: {
@@ -53,9 +53,9 @@ const config: ExpoConfig = {
       'expo-splash-screen',
       {
         image: './assets/splash-icon.png',
-        imageWidth: 200,
+        imageWidth: 240,
         resizeMode: 'contain',
-        backgroundColor: '#240826',
+        backgroundColor: '#FAF8F4',
       },
     ],
     ['expo-camera', { cameraPermission: 'Allow Blooming Buy Admin to scan SKU barcodes and take product photos.' }],

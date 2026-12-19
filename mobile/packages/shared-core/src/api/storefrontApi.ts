@@ -20,15 +20,20 @@ export function createStorefrontSdk(api: AxiosInstance) {
     brands: () => api.get('/brands').then((r) => r.data),
     flashSales: (lang: Locale = 'en') => api.get('/flash-sales', { params: { lang } }).then((r) => r.data),
 
-    // Products & Reviews
+    // Products, Reviews & Q&A
     products: (params?: Record<string, string | number | boolean | undefined>) =>
       api.get<{ products: ProductItem[]; total?: number; pagination?: any }>('/products', { params }).then((r) => r.data),
+    topBrands: () => api.get('/products/top-brands').then((r) => r.data),
     product: (id: string, lang: Locale = 'en') =>
       api.get<{ product: ProductItem }>(`/products/${encodeURIComponent(id)}`, { params: { lang } }).then((r) => r.data),
     productReviews: (productId: string) =>
       api.get(`/reviews/${encodeURIComponent(productId)}`).then((r) => r.data),
     submitReview: (payload: { productId: string; rating: number; comment: string; title?: string }) =>
       api.post('/reviews', payload).then((r) => r.data),
+    qaList: (productId: string) =>
+      api.get(`/qa/${encodeURIComponent(productId)}`).then((r) => r.data),
+    qaAsk: (productId: string, payload: { question: string; askerName?: string; askerEmail?: string }) =>
+      api.post(`/qa/${encodeURIComponent(productId)}`, payload).then((r) => r.data),
 
     // Auth (Google Firebase Handoff, Email/Phone OTP, Password, Register, Forgot/Reset Password)
     sendOtp: (target: string, type: 'login' | 'forgot_password' | 'verify_email' = 'login') =>
@@ -148,11 +153,16 @@ export function createStorefrontSdk(api: AxiosInstance) {
     addBlogComment: (slugOrId: string, body: string) =>
       api.post(`/blog/posts/${encodeURIComponent(slugOrId)}/comments`, { body }).then((r) => r.data),
 
-    // Live Support Chat
-    chatSessions: () => api.get('/chat/sessions').then((r) => r.data),
-    startChat: () => api.post('/chat/sessions').then((r) => r.data),
-    chatMessages: (sessionId: string) => api.get(`/chat/sessions/${encodeURIComponent(sessionId)}/messages`).then((r) => r.data),
-    sendChatMessage: (sessionId: string, content: string) =>
-      api.post(`/chat/sessions/${encodeURIComponent(sessionId)}/messages`, { content }).then((r) => r.data),
+    // Live Support Chat (exact real BFF /api/chat routes)
+    startChat: (payload?: { name?: string; email?: string; phone?: string; issue?: string; visitorId?: string }) =>
+      api.post('/chat/start', payload || {}).then((r) => r.data),
+    chatSession: (visitorId?: string) =>
+      api.get('/chat/session', { params: visitorId ? { visitorId } : undefined }).then((r) => r.data),
+    sendChatMessage: (sessionId: string, content: string, visitorId?: string) =>
+      api.post('/chat/message', { sessionId, content, ...(visitorId ? { visitorId } : {}) }).then((r) => r.data),
+    escalateChat: (sessionId: string, visitorId?: string) =>
+      api.post('/chat/escalate', { sessionId, ...(visitorId ? { visitorId } : {}) }).then((r) => r.data),
+    closeChat: (sessionId: string, visitorId?: string) =>
+      api.post('/chat/session/close', { sessionId, ...(visitorId ? { visitorId } : {}) }).then((r) => r.data),
   };
 }

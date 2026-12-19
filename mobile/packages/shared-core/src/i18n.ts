@@ -51,9 +51,21 @@ export function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-/** Optimize Cloudinary image URL for Bangladesh mobile screens (WebP/AVIF auto + width cap). */
+/** Normalize any media URL (upgrades cleartext http:// -> https:// for Android release builds & handles relative /brand/ paths). */
+export function normalizeMediaUrl(url: string | null | undefined): string {
+  let raw = String(url || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('//')) raw = `https:${raw}`;
+  if (raw.startsWith('/')) raw = `https://bloomingbuy.shop${raw}`;
+  if (/^http:\/\/(res\.cloudinary\.com|bloomingbuy\.shop|api\.bloomingbuy\.shop)/i.test(raw)) {
+    raw = raw.replace(/^http:\/\//i, 'https://');
+  }
+  return raw;
+}
+
+/** Optimize Cloudinary image URL for Bangladesh mobile screens (HTTPS + WebP/AVIF auto + width cap). */
 export function optimizeCloudinaryUrl(url: string | null | undefined, width = 600): string {
-  const raw = String(url || '').trim();
+  const raw = normalizeMediaUrl(url);
   if (!raw) return '';
   if (!raw.includes('res.cloudinary.com') || !raw.includes('/image/upload/')) return raw;
   if (raw.includes('/f_auto') || raw.includes(',w_')) return raw;

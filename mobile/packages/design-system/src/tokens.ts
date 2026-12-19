@@ -15,6 +15,7 @@ export const STOREFRONT_COLORS = {
   indigo: '#2E0A71',
   gold: '#C9A86A',
   goldSoft: '#F2E4C6',
+  goldTint: '#FBF5E8',
   goldInk: '#9A742A',
   border: '#E8DEC8',
   borderStrong: '#D9C9AA',

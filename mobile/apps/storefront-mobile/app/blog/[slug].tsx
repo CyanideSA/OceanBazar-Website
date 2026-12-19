@@ -26,6 +26,7 @@ import { useStoreApp } from '../../src/stores/useStoreApp';
  * with automatic 50%-volume default video playback (customer-adjustable anytime).
  */
 function buildReaderDocument(html: string, isBn: boolean): string {
+  const safeHtml = String(html || '').replace(/http:\/\/res\.cloudinary\.com\//gi, 'https://res.cloudinary.com/');
   return `<!doctype html>
 <html>
 <head>
@@ -43,7 +44,7 @@ function buildReaderDocument(html: string, isBn: boolean): string {
 </style>
 </head>
 <body>
-${html || ''}
+${safeHtml}
 <script>
   (function() {
     var vids = Array.prototype.slice.call(document.querySelectorAll('video'));

@@ -50,8 +50,15 @@ export default function AdminPulseScreen() {
     refetchInterval: 30_000,
   });
 
+  const unreadQ = useQuery({
+    queryKey: ['admin-unread-notifs'],
+    queryFn: () => adminSdk.unreadNotificationsCount().catch(() => ({ count: 0 })),
+    refetchInterval: 30_000,
+  });
+
   const ov: Record<string, any> = overviewQ.data || {};
   const lv: Record<string, any> = liveQ.data || {};
+  const unreadNotifs = Number(unreadQ.data?.count ?? unreadQ.data?.unreadCount ?? 0);
 
   const paidRevenue = Number(ov.totalRevenue ?? lv.totalRevenue ?? 0);
   const grossPipeline = Number(ov.grossOrderValue ?? paidRevenue);
@@ -132,7 +139,43 @@ export default function AdminPulseScreen() {
               {admin?.name || admin?.username} · {String(admin?.role || 'ADMIN').toUpperCase()}
             </Text>
           </View>
-          <BadgePill label="ADMIN CRM" tone="gold" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable
+              onPress={() => router.push('/module/notifications')}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: palette.border,
+                backgroundColor: palette.surface,
+                alignItems: 'center',
+                justifyContent: 'center',
+                position: 'relative',
+              }}
+            >
+              <BellRing size={18} color={palette.plum} />
+              {unreadNotifs > 0 ? (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: -2,
+                    right: -2,
+                    minWidth: 18,
+                    height: 18,
+                    borderRadius: 9,
+                    backgroundColor: '#B42318',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 4,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>{unreadNotifs}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <BadgePill label="ADMIN CRM" tone="gold" />
+          </View>
         </View>
 
         {/* Primary High-Impact Action: Add New Product */}

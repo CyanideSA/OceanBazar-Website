@@ -1404,11 +1404,15 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         brandId: (data.brandId as string) || undefined,
         brandLogoUrl: data.brandLogoUrl as string | undefined,
         sku: data.sku as string | undefined,
-        pricingMode: (data.pricingMode as string) || 'tiered',
+        pricingMode: (data.pricingMode as string) || 'non_tiered',
         moq: (data.moq as number) || 1,
         stock: (data.stock as number) || 0,
         ...(data.weight != null && Number.isFinite(Number(data.weight)) ? { weight: Number(data.weight) } : {}),
         ...(typeof data.weightUnit === 'string' && data.weightUnit.trim() ? { weightUnit: data.weightUnit.trim() } : {}),
+        ...(typeof data.seoTitle === 'string' ? { seoTitle: data.seoTitle } : {}),
+        ...(typeof data.seoDescription === 'string' ? { seoDescription: data.seoDescription } : {}),
+        ...(data.specifications != null ? { specifications: data.specifications as any } : {}),
+        ...(data.attributesExtra != null ? { attributesExtra: data.attributesExtra as any } : {}),
         status: (data.status as 'active' | 'draft' | 'archived') || 'draft',
         isFeatured: Boolean(data.isFeatured),
         isBestSeller: Boolean(data.isBestSeller),
@@ -1444,6 +1448,9 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
               tier2Discount: null,
               tier3MinQty: null,
               tier3Discount: null,
+              ...(Array.isArray((data.retail as any)?.tierBands) && (data.retail as any).tierBands.length > 0
+                ? { tierBands: (data.retail as any).tierBands }
+                : {}),
             },
             ...(data.wholesalePrice != null
               ? [
@@ -1457,6 +1464,9 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
                     tier2Discount: null,
                     tier3MinQty: null,
                     tier3Discount: null,
+                    ...(Array.isArray((data.wholesale as any)?.tierBands) && (data.wholesale as any).tierBands.length > 0
+                      ? { tierBands: (data.wholesale as any).tierBands }
+                      : {}),
                   },
                 ]
               : []),
@@ -1465,14 +1475,24 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
       },
       include: { pricing: true, productCategories: true, productAssets: { orderBy: { sortOrder: 'asc' } } },
     });
-    // Attach search tags if supplied
-    if (Array.isArray(data.tags) && data.tags.length > 0) {
+    // Attach search tags (by IDs or tag names)
+    if (Array.isArray(data.tagIds) && data.tagIds.length > 0) {
+      try {
+        const ids = (data.tagIds as unknown[]).map((x) => Number(x)).filter((n) => Number.isFinite(n));
+        if (ids.length) {
+          await prismaAny.productTag.createMany({
+            data: ids.map((tagId) => ({ productId: newId, tagId })),
+            skipDuplicates: true,
+          });
+        }
+      } catch { /* non-fatal */ }
+    } else if (Array.isArray(data.tags) && data.tags.length > 0) {
       try {
         for (const rawTag of data.tags as unknown[]) {
           const tagName = String(typeof rawTag === 'string' ? rawTag : (rawTag as { name?: string })?.name || '').trim();
           if (!tagName) continue;
           const slug = generateSlug(tagName) || tagName.toLowerCase().replace(/\s+/g, '-');
-          const tagRow = await prismaAny.tag.upsert({
+          const tagRow = await prisma.tags.upsert({
             where: { slug },
             update: {},
             create: { name_en: tagName, name_bn: tagName, slug },

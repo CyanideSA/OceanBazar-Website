@@ -14,10 +14,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BellRing, CheckCircle2, Edit3, Pin, Plus, Trash2, XCircle } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { ArrowLeft, BellRing, CheckCircle2, Edit3, Image as ImageIcon, Pin, Plus, Trash2, XCircle } from 'lucide-react-native';
 import { BadgePill, LuxuryButton, RADIUS } from '@bloomingbuy/design-system';
-import { formatBdt, hasAdminPermission } from '@bloomingbuy/shared-core';
-import { adminSdk } from '../../src/lib/api';
+import { formatBdt, hasAdminPermission, normalizeMediaUrl } from '@bloomingbuy/shared-core';
+import { adminSdk, uploadAdminMediaFile } from '../../src/lib/api';
 import { useAdminApp } from '../../src/stores/useAdminApp';
 import { useAdminPalette } from '../../src/lib/theme';
 
@@ -36,6 +37,7 @@ const TITLES: Record<string, string> = {
   'brevo-email': 'Brevo Email System',
   'audit-logs': 'Security & Audit Logs',
   'mobile-releases': 'Mobile App Updates Control',
+  notifications: 'Admin Notifications',
 };
 
 export default function AdminModuleScreen() {
@@ -77,6 +79,8 @@ export default function AdminModuleScreen() {
 
   const [blogTitleEn, setBlogTitleEn] = useState('');
   const [blogTitleBn, setBlogTitleBn] = useState('');
+  const [blogCoverUrl, setBlogCoverUrl] = useState('');
+  const [blogUploading, setBlogUploading] = useState(false);
   const [blogBody, setBlogBody] = useState('');
 
   const [inviteName, setInviteName] = useState('');
@@ -142,6 +146,8 @@ export default function AdminModuleScreen() {
           return adminSdk.brevoEmails();
         case 'audit-logs':
           return adminSdk.auditLogs({ limit: 50 });
+        case 'notifications':
+          return adminSdk.notifications();
         case 'mobile-releases': {
           const res = await adminSdk.mobileConfig();
           const current = res?.releases?.find((r: any) => (r.app || r.appKey) === releaseApp);
@@ -226,13 +232,51 @@ export default function AdminModuleScreen() {
       adminSdk.createBlogPost({
         titleEn: blogTitleEn.trim(),
         titleBn: blogTitleBn.trim() || blogTitleEn.trim(),
-        excerptEn: blogBody.trim().slice(0, 140),
-        contentHtml: `<p>${blogBody.trim().replace(/\n/g, '</p><p>')}</p>`,
+        coverImageUrl: blogCoverUrl.trim() || undefined,
+        excerptEn: blogBody.replace(/<[^>]+>/g, '').trim().slice(0, 140),
+        contentHtml: blogBody.includes('<') ? blogBody : `<p>${blogBody.trim().replace(/\n/g, '</p><p>')}</p>`,
         status: 'published',
+        showInSlideshow: true,
       }),
-    onSuccess: () => { setBlogTitleEn(''); setBlogTitleBn(''); setBlogBody(''); Alert.alert('Published', 'Blog post is live on Blooming Blog!'); invalidate(); },
+    onSuccess: () => {
+      setBlogTitleEn('');
+      setBlogTitleBn('');
+      setBlogCoverUrl('');
+      setBlogBody('');
+      Alert.alert('Published', 'Blog post is live on Blooming Blog with cover image!');
+      invalidate();
+    },
     onError: (e: any) => Alert.alert('Error', e?.response?.data?.error || e?.message),
   });
+
+  const uploadBlogMedia = async (asCover: boolean) => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) return;
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.85 });
+      if (res.canceled || !res.assets?.[0]?.uri) return;
+      setBlogUploading(true);
+      const asset = res.assets[0];
+      const up = await uploadAdminMediaFile(asset.uri, {
+        folder: asCover ? 'bloomingbuy/blog/covers' : 'bloomingbuy/blog/media',
+        isVideo: asset.type === 'video',
+      });
+      if (up.url) {
+        if (asCover) setBlogCoverUrl(up.url);
+        else {
+          const snippet =
+            up.resourceType === 'video'
+              ? `\n<video src="${up.url}" controls></video>\n`
+              : `\n<img src="${up.url}" alt="Blooming Blog" />\n`;
+          setBlogBody((prev) => `${prev}${snippet}`);
+        }
+      }
+    } catch (e: any) {
+      Alert.alert('Upload Failed', e?.response?.data?.error || e?.message);
+    } finally {
+      setBlogUploading(false);
+    }
+  };
 
   const togglePinMut = useMutation({
     mutationFn: ({ id, isPinned }: { id: string; isPinned: boolean }) => adminSdk.toggleBlogPin(id, isPinned),
@@ -305,6 +349,7 @@ export default function AdminModuleScreen() {
       raw?.coupons ||
       raw?.campaigns ||
       raw?.members ||
+      raw?.notifications ||
       raw?.logs ||
       raw?.releases ||
       raw?.data ||
@@ -405,13 +450,25 @@ export default function AdminModuleScreen() {
           </View>
         )}
 
-        {/* CREATE BLOG POST */}
+        {/* CREATE BLOG POST (With Cloudinary Cover & Inline Photo/Video Upload) */}
         {moduleKey === 'blog' && hasAdminPermission(admin?.role, 'blog', 'edit') && (
           <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>Publish Quick Blooming Blog Post</Text>
+            <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>Publish Blooming Blog Post</Text>
             <TextInput value={blogTitleEn} onChangeText={setBlogTitleEn} placeholder="Post Title (English) *" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
             <TextInput value={blogTitleBn} onChangeText={setBlogTitleBn} placeholder="পোস্টের শিরোনাম (বাংলা)" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
-            <TextInput value={blogBody} onChangeText={setBlogBody} multiline placeholder="Write post content…" placeholderTextColor={palette.textMuted} style={[styles.input, { minHeight: 84, textAlignVertical: 'top', paddingTop: 10, color: palette.textPrimary, borderColor: palette.border }]} />
+            <View style={styles.rowGap}>
+              <Pressable onPress={() => void uploadBlogMedia(true)} disabled={blogUploading} style={[styles.miniAction, { backgroundColor: palette.goldTint }]}>
+                <ImageIcon size={14} color={palette.plum} />
+                <Text style={{ color: palette.plum, fontWeight: '700', fontSize: 12 }}>
+                  {blogUploading ? 'Uploading…' : blogCoverUrl ? 'Cover Uploaded ✓' : 'Upload Cover Image'}
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => void uploadBlogMedia(false)} disabled={blogUploading} style={[styles.miniAction, { backgroundColor: palette.goldTint }]}>
+                <Plus size={14} color={palette.plum} />
+                <Text style={{ color: palette.plum, fontWeight: '700', fontSize: 12 }}>Insert Photo/Video</Text>
+              </Pressable>
+            </View>
+            <TextInput value={blogBody} onChangeText={setBlogBody} multiline placeholder="Write post content or insert media above…" placeholderTextColor={palette.textMuted} style={[styles.input, { minHeight: 92, textAlignVertical: 'top', paddingTop: 10, color: palette.textPrimary, borderColor: palette.border }]} />
             <LuxuryButton label="Publish Post" loading={createBlogMut.isPending} disabled={!blogTitleEn.trim() || !blogBody.trim()} onPress={() => createBlogMut.mutate()} />
           </View>
         )}

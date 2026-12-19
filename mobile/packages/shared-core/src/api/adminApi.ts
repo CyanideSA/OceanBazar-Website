@@ -100,6 +100,22 @@ export function createAdminSdk(api: AxiosInstance) {
     categories: () => api.get('/admin/categories').then((r) => r.data),
     createCategory: (payload: Record<string, unknown>) => api.post('/admin/categories', payload).then((r) => r.data),
 
+    tagGroups: () => api.get('/admin/tag-groups').then((r) => r.data),
+    createTag: (payload: { nameEn: string; nameBn?: string }) => api.post('/admin/tags', payload).then((r) => r.data),
+    setProductTags: (productId: string, tagIds: number[]) =>
+      api.put(`/admin/products/${encodeURIComponent(productId)}/tags`, { tagIds }).then((r) => r.data),
+
+    productOptions: (productId: string) => api.get(`/admin/products/${encodeURIComponent(productId)}/options`).then((r) => r.data),
+    replaceProductOptions: (productId: string, options: unknown[]) =>
+      api.put(`/admin/products/${encodeURIComponent(productId)}/options`, { options }).then((r) => r.data),
+    productVariants: (productId: string) => api.get(`/admin/products/${encodeURIComponent(productId)}/variants`).then((r) => r.data),
+    replaceProductVariants: (productId: string, variants: unknown[]) =>
+      api.put(`/admin/products/${encodeURIComponent(productId)}/variants`, { variants }).then((r) => r.data),
+
+    notifications: () => api.get('/admin/notifications').then((r) => r.data),
+    unreadNotificationsCount: () => api.get('/admin/notifications/unread-count').then((r) => r.data),
+    markNotificationRead: (id: string | number) => api.patch(`/admin/notifications/${id}/read`).then((r) => r.data),
+
     brands: () => api.get('/admin/brands').then((r) => r.data),
     createBrand: (payload: Record<string, unknown>) => api.post('/admin/brands', payload).then((r) => r.data),
     updateBrand: (id: string, payload: Record<string, unknown>) =>

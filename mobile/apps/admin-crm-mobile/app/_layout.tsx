@@ -1,14 +1,28 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as LocalAuthentication from 'expo-local-authentication';
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { Fingerprint, ShieldCheck } from 'lucide-react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAdminApp } from '../src/stores/useAdminApp';
-import { setAdminUnauthorizedHandler } from '../src/lib/api';
+import { adminSdk, setAdminUnauthorizedHandler } from '../src/lib/api';
 import { useAdminPalette } from '../src/lib/theme';
+
+const BRAND_LOGO = require('../assets/bloomingbuy-logo.png');
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -59,12 +73,38 @@ function AdminGate() {
     }
   }, [hydrated, admin, biometricEnabled, biometricUnlocked]);
 
+  useEffect(() => {
+    if (!hydrated || !admin) return;
+    (async () => {
+      try {
+        const perm = await Notifications.getPermissionsAsync();
+        let status = perm.status;
+        if (status !== 'granted') {
+          const req = await Notifications.requestPermissionsAsync();
+          status = req.status;
+        }
+        if (status === 'granted') {
+          const dev = await Notifications.getDevicePushTokenAsync().catch(() => null);
+          const fcmToken = typeof dev?.data === 'string' ? dev.data : '';
+          if (fcmToken) {
+            await adminSdk.registerPushToken({
+              fcmToken,
+              platform: Platform.OS === 'ios' ? 'ios' : 'android',
+              appVersion: Constants.expoConfig?.version || '1.0.0',
+            }).catch(() => {});
+          }
+        }
+      } catch { /* non-fatal on emulator without Play Services */ }
+    })();
+  }, [hydrated, admin]);
+
   if (!hydrated) {
     return (
-      <View style={[styles.center, { backgroundColor: palette.canvas }]}>
-        <ActivityIndicator size="large" color={palette.plum} />
-        <Text style={[styles.loadingText, { color: palette.textSecondary }]}>
-          Securing Admin Session…
+      <View style={[styles.center, { backgroundColor: '#FAF8F4' }]}>
+        <Image source={BRAND_LOGO} style={{ width: 190, height: 56, marginBottom: 16 }} resizeMode="contain" />
+        <ActivityIndicator size="large" color="#4B004B" />
+        <Text style={[styles.loadingText, { color: '#4B004B', fontWeight: '700' }]}>
+          Securing Admin CRM Session…
         </Text>
       </View>
     );

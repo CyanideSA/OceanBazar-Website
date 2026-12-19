@@ -123,11 +123,15 @@ export default function AdminCatalogScreen() {
         renderItem={({ item }) => {
           const thumb =
             item.primaryImage ||
+            item.productAssets?.find((a: any) => a.isPrimary && a.assetType !== 'video')?.url ||
             item.productAssets?.[0]?.url ||
             (typeof item.images?.[0] === 'string' ? item.images[0] : item.images?.[0]?.url) ||
             item.imageUrl;
           const stock = Number(item.stock ?? item.stockQuantity ?? 0);
-          const price = Number(item.retailPrice ?? item.salePrice ?? item.price ?? 0);
+          const retailRow = Array.isArray(item.pricing)
+            ? item.pricing.find((p: any) => p.customerType === 'retail') || item.pricing[0]
+            : item.pricing?.retail;
+          const price = Number(retailRow?.price ?? item.retailPrice ?? item.salePrice ?? item.price ?? 0);
 
           return (
             <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>

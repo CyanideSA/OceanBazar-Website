@@ -1,10 +1,13 @@
-import React from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import {
+  Bell,
   Building2,
+  Camera,
   ChevronRight,
   Gift,
   Globe,
@@ -13,22 +16,70 @@ import {
   MessageCircle,
   Package,
   RotateCcw,
+  Trash2,
   Truck,
   UserCheck,
 } from 'lucide-react-native';
+import { normalizeMediaUrl } from '@bloomingbuy/shared-core';
 import { BadgePill, InAppUpdaterCard, LuxuryButton, RADIUS, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
-import { storefrontApi } from '../../src/lib/api';
-import { storeOtaDriver } from '../../src/lib/storage';
+import { removeCustomerProfilePhoto, storefrontApi, uploadCustomerProfilePhoto } from '../../src/lib/api';
+import { storeOtaDriver, storeTokenStorage } from '../../src/lib/storage';
 import { useStoreApp } from '../../src/stores/useStoreApp';
 
 const BRAND_LOGO = require('../../assets/bloomingbuy-logo.png');
 
 export default function AccountTab() {
-  const { locale, setLocale, user, clearSession, bootstrap } = useStoreApp();
+  const { locale, setLocale, user, setSession, clearSession, bootstrap } = useStoreApp();
   const isBn = locale === 'bn';
   const appVersion = Constants.expoConfig?.version || '1.0.0';
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const handleUploadProfilePhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Needed', 'Allow gallery access to update your profile photo.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [1, 1] });
+      if (res.canceled || !res.assets?.[0]?.uri) return;
+      setPhotoBusy(true);
+      const url = await uploadCustomerProfilePhoto(res.assets[0].uri);
+      const token = await storeTokenStorage.getAccessToken();
+      if (user && token) {
+        await setSession({ ...user, profileImage: url } as any, token);
+      }
+      Alert.alert(isBn ? 'আপডেট হয়েছে' : 'Photo Updated', isBn ? 'প্রোফাইল ছবি সেভ হয়েছে।' : 'Your profile photo has been updated.');
+    } catch (err: any) {
+      Alert.alert('Upload Failed', err?.response?.data?.error || err?.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemoveProfilePhoto = async () => {
+    try {
+      setPhotoBusy(true);
+      await removeCustomerProfilePhoto();
+      const token = await storeTokenStorage.getAccessToken();
+      if (user && token) {
+        await setSession({ ...user, profileImage: null } as any, token);
+      }
+      Alert.alert(isBn ? 'মুছে ফেলা হয়েছে' : 'Photo Removed');
+    } catch (err: any) {
+      Alert.alert('Error', err?.response?.data?.error || err?.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const menuItems = [
+    {
+      label: isBn ? 'নোটিফিকেশন ও অ্যালার্ট' : 'Notifications & Alerts',
+      sub: isBn ? 'অর্ডার আপডেট, ফ্ল্যাশ ডিল ও ব্লুম পয়েন্ট' : 'Order status, flash deals & Bloom Points',
+      icon: Bell,
+      onPress: () => router.push('/notifications'),
+    },
     {
       label: isBn ? 'আমার অর্ডার ও ইনভয়েস' : 'My Orders & Invoices',
       sub: isBn ? 'অর্ডার হিস্ট্রি, রিঅর্ডার ও পিডিএফ ইনভয়েস' : 'Order history, reorder & 1-page PDF invoices',
@@ -87,17 +138,37 @@ export default function AccountTab() {
         {/* Profile / Sign In Card */}
         {user ? (
           <View style={styles.profileCard}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{(user.name || 'B').slice(0, 1).toUpperCase()}</Text>
-            </View>
+            <Pressable onPress={handleUploadProfilePhoto} disabled={photoBusy} style={styles.avatar}>
+              {photoBusy ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (user as any).profileImage ? (
+                <Image source={{ uri: normalizeMediaUrl((user as any).profileImage) }} style={{ width: 54, height: 54, borderRadius: 27 }} />
+              ) : (
+                <Text style={styles.avatarText}>{(user.name || 'B').slice(0, 1).toUpperCase()}</Text>
+              )}
+            </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={styles.userName}>{user.name}</Text>
               <Text style={styles.userMeta}>{user.email || user.phone}</Text>
-              <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 <BadgePill
                   label={user.userType === 'wholesale' ? 'WHOLESALE PARTNER' : 'BLOOMING MEMBER'}
                   tone={user.userType === 'wholesale' ? 'magenta' : 'plum'}
                 />
+                <Pressable onPress={handleUploadProfilePhoto} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Camera size={13} color={STOREFRONT_COLORS.plum} />
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: STOREFRONT_COLORS.plum }}>
+                    {isBn ? 'ছবি বদলান' : 'Photo'}
+                  </Text>
+                </Pressable>
+                {(user as any).profileImage ? (
+                  <Pressable onPress={handleRemoveProfilePhoto} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                    <Trash2 size={13} color={STOREFRONT_COLORS.danger} />
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: STOREFRONT_COLORS.danger }}>
+                      {isBn ? 'মুছুন' : 'Remove'}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             </View>
           </View>

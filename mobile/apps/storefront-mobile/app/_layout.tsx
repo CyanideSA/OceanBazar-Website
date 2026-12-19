@@ -8,7 +8,20 @@ import { Poppins_400Regular, Poppins_600SemiBold } from '@expo-google-fonts/popp
 import { HindSiliguri_400Regular, HindSiliguri_700Bold } from '@expo-google-fonts/hind-siliguri';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { STOREFRONT_COLORS } from '@bloomingbuy/design-system';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 import { registerStoreUnauthorizedHandler, storefrontApi } from '../src/lib/api';
 import { readSavedLocale, storeTokenStorage } from '../src/lib/storage';
 import { useStoreApp } from '../src/stores/useStoreApp';
@@ -55,6 +68,27 @@ export default function RootLayout() {
           if (meRes?.user) {
             const refresh = await storeTokenStorage.getRefreshToken?.();
             await setSession(meRes.user, token, refresh);
+            // Register device push token silently
+            try {
+              const perm = await Notifications.getPermissionsAsync();
+              let status = perm.status;
+              if (status !== 'granted') {
+                const req = await Notifications.requestPermissionsAsync();
+                status = req.status;
+              }
+              if (status === 'granted') {
+                const dev = await Notifications.getDevicePushTokenAsync().catch(() => null);
+                const fcmToken = typeof dev?.data === 'string' ? dev.data : '';
+                if (fcmToken) {
+                  await storefrontApi.registerPushToken({
+                    fcmToken,
+                    platform: Platform.OS === 'ios' ? 'ios' : 'android',
+                    locale: savedLang || 'en',
+                    appVersion: Constants.expoConfig?.version || '1.0.0',
+                  }).catch(() => {});
+                }
+              }
+            } catch { /* non-fatal on emulator without Play Services */ }
           }
         } catch {
           await clearSession();
@@ -88,6 +122,8 @@ export default function RootLayout() {
           <Stack.Screen name="blog/[slug]" options={{ title: 'Blooming Blog' }} />
           <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
           <Stack.Screen name="auth" options={{ title: 'Sign In', presentation: 'modal' }} />
+          <Stack.Screen name="auth-callback" options={{ headerShown: false }} />
+          <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
           <Stack.Screen name="orders" options={{ title: 'Orders & Tracking' }} />
           <Stack.Screen name="track" options={{ title: 'Track Order' }} />
           <Stack.Screen name="returns" options={{ title: 'Returns & Refunds' }} />
