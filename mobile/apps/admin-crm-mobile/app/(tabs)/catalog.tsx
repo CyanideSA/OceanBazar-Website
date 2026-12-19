@@ -13,30 +13,33 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, Minus, Plus, ScanLine, Search, Upload } from 'lucide-react-native';
+import { Camera, Edit3, Minus, Plus, PlusCircle, ScanLine, Search } from 'lucide-react-native';
 import { BadgePill, LuxuryButton, RADIUS } from '@bloomingbuy/design-system';
-import { formatBdt } from '@bloomingbuy/shared-core';
-import { adminSdk, uploadAdminMediaPhoto } from '../../src/lib/api';
+import { formatBdt, hasAdminPermission } from '@bloomingbuy/shared-core';
+import { adminSdk } from '../../src/lib/api';
 import { useAdminApp } from '../../src/stores/useAdminApp';
 import { useAdminPalette } from '../../src/lib/theme';
 
 export default function AdminCatalogScreen() {
+  const router = useRouter();
   const qc = useQueryClient();
+  const admin = useAdminApp((s) => s.admin);
   const theme = useAdminApp((s) => s.theme);
   const palette = useAdminPalette(theme);
   const [camPerm, requestCamPerm] = useCameraPermissions();
 
   const [search, setSearch] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [uploadingId, setUploadingId] = useState<string | null>(null);
+
+  const canEdit = hasAdminPermission(admin?.role, 'products', 'edit');
 
   const productsQuery = useQuery({
     queryKey: ['admin-products', search],
     queryFn: () =>
       adminSdk.products({
-        limit: 40,
+        limit: 50,
         ...(search.trim() ? { search: search.trim() } : {}),
       }),
   });
@@ -46,7 +49,7 @@ export default function AdminCatalogScreen() {
       adminSdk.adjustInventory(id, delta, 'Mobile Admin quick adjust'),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin-products'] });
-      void qc.invalidateQueries({ queryKey: ['admin-live-snapshot'] });
+      void qc.invalidateQueries({ queryKey: ['admin-overview'] });
     },
     onError: (err: any) => Alert.alert('Stock Update Failed', err?.response?.data?.error || err?.message),
   });
@@ -62,36 +65,6 @@ export default function AdminCatalogScreen() {
     setScannerOpen(true);
   };
 
-  const captureAndAttachPhoto = async (product: Record<string, any>) => {
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert('Permission Required', 'Allow photo access to upload product images.');
-        return;
-      }
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        quality: 0.85,
-      });
-      if (picked.canceled || !picked.assets?.[0]?.uri) return;
-
-      setUploadingId(String(product.id));
-      const cloudUrl = await uploadAdminMediaPhoto(picked.assets[0].uri, 'bloomingbuy/products');
-      if (!cloudUrl) throw new Error('Cloudinary upload returned empty URL');
-
-      const existingImages = Array.isArray(product.images) ? product.images : [];
-      await adminSdk.updateProduct(String(product.id), {
-        images: [cloudUrl, ...existingImages],
-      });
-      Alert.alert('Photo Uploaded', 'Saved to Blooming Buy Cloudinary and linked to product.');
-      void qc.invalidateQueries({ queryKey: ['admin-products'] });
-    } catch (err: any) {
-      Alert.alert('Upload Failed', err?.response?.data?.error || err?.message);
-    } finally {
-      setUploadingId(null);
-    }
-  };
-
   const products: Array<Record<string, any>> = Array.isArray(productsQuery.data)
     ? productsQuery.data
     : productsQuery.data?.products || productsQuery.data?.data || [];
@@ -100,13 +73,24 @@ export default function AdminCatalogScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.canvas }]} edges={['top']}>
       <View style={styles.topBar}>
         <Text style={[styles.title, { color: palette.textPrimary }]}>Catalog & Stock</Text>
-        <Pressable
-          onPress={openBarcodeScanner}
-          style={[styles.scanBtn, { backgroundColor: palette.plumButton }]}
-        >
-          <ScanLine size={16} color="#FFFFFF" />
-          <Text style={styles.scanBtnText}>Scan SKU</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {canEdit ? (
+            <Pressable
+              onPress={() => router.push('/product-editor')}
+              style={[styles.scanBtn, { backgroundColor: '#830283' }]}
+            >
+              <PlusCircle size={16} color="#FFFFFF" />
+              <Text style={styles.scanBtnText}>Add</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={openBarcodeScanner}
+            style={[styles.scanBtn, { backgroundColor: palette.plumButton }]}
+          >
+            <ScanLine size={16} color="#FFFFFF" />
+            <Text style={styles.scanBtnText}>Scan</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -131,14 +115,26 @@ export default function AdminCatalogScreen() {
             tintColor={palette.plum}
           />
         }
+        ListEmptyComponent={
+          <Text style={[styles.empty, { color: palette.textSecondary }]}>
+            {productsQuery.isLoading ? 'Loading products…' : 'No products matched your search.'}
+          </Text>
+        }
         renderItem={({ item }) => {
-          const thumb = item.primaryImage || item.images?.[0] || item.imageUrl;
+          const thumb =
+            item.primaryImage ||
+            item.productAssets?.[0]?.url ||
+            (typeof item.images?.[0] === 'string' ? item.images[0] : item.images?.[0]?.url) ||
+            item.imageUrl;
           const stock = Number(item.stock ?? item.stockQuantity ?? 0);
-          const price = Number(item.salePrice ?? item.price ?? 0);
+          const price = Number(item.retailPrice ?? item.salePrice ?? item.price ?? 0);
 
           return (
             <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-              <View style={styles.row}>
+              <Pressable
+                onPress={() => (canEdit ? router.push({ pathname: '/product-editor', params: { id: String(item.id) } }) : null)}
+                style={styles.row}
+              >
                 {thumb ? (
                   <Image source={{ uri: thumb }} style={styles.thumb} contentFit="cover" />
                 ) : (
@@ -158,9 +154,10 @@ export default function AdminCatalogScreen() {
                       label={stock <= 5 ? `Low Stock: ${stock}` : `In Stock: ${stock}`}
                       tone={stock <= 5 ? 'gold' : 'success'}
                     />
+                    {item.status === 'draft' ? <BadgePill label="DRAFT" tone="neutral" /> : null}
                   </View>
                 </View>
-              </View>
+              </Pressable>
 
               <View style={styles.controlsRow}>
                 <View style={styles.stepper}>
@@ -179,16 +176,15 @@ export default function AdminCatalogScreen() {
                   </Pressable>
                 </View>
 
-                <Pressable
-                  onPress={() => void captureAndAttachPhoto(item)}
-                  disabled={uploadingId === String(item.id)}
-                  style={[styles.uploadBtn, { backgroundColor: palette.goldTint }]}
-                >
-                  <Upload size={14} color={palette.plum} />
-                  <Text style={[styles.uploadText, { color: palette.plum }]}>
-                    {uploadingId === String(item.id) ? 'Uploading…' : 'Add Photo'}
-                  </Text>
-                </Pressable>
+                {canEdit ? (
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/product-editor', params: { id: String(item.id) } })}
+                    style={[styles.uploadBtn, { backgroundColor: palette.goldTint }]}
+                  >
+                    <Edit3 size={14} color={palette.plum} />
+                    <Text style={[styles.uploadText, { color: palette.plum }]}>Edit Product</Text>
+                  </Pressable>
+                ) : null}
               </View>
             </View>
           );
@@ -229,8 +225,8 @@ const styles = StyleSheet.create({
   scanBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
+    gap: 5,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
   },
@@ -252,7 +248,7 @@ const styles = StyleSheet.create({
   thumb: { width: 68, height: 68, borderRadius: 12 },
   prodTitle: { fontSize: 14, fontWeight: '700', lineHeight: 19 },
   sku: { fontSize: 12 },
-  badgeRow: { flexDirection: 'row', marginTop: 2 },
+  badgeRow: { flexDirection: 'row', gap: 6, marginTop: 2 },
   controlsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   stepBtn: {
@@ -273,14 +269,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   uploadText: { fontSize: 12, fontWeight: '700' },
+  empty: { textAlign: 'center', marginTop: 40, fontSize: 14 },
   scannerWrap: { flex: 1, backgroundColor: '#000' },
-  scannerFooter: {
-    position: 'absolute',
-    left: 20,
-    right: 20,
-    bottom: 40,
-    gap: 12,
-  },
+  scannerFooter: { position: 'absolute', left: 20, right: 20, bottom: 40, gap: 12 },
   scannerHint: {
     color: '#FFFFFF',
     textAlign: 'center',

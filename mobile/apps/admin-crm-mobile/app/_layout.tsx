@@ -103,6 +103,7 @@ function AdminGate() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="login" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="product-editor" options={{ presentation: 'card' }} />
         <Stack.Screen name="module/[key]" options={{ presentation: 'card' }} />
       </Stack>
     </>

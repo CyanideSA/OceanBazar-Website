@@ -59,6 +59,7 @@ const config: ExpoConfig = {
     'expo-font',
     'expo-video',
     'expo-notifications',
+    'expo-web-browser',
     [
       'expo-splash-screen',
       {

@@ -76,11 +76,20 @@ export function buildGoogleHandoffHtml(req: Request): string | null {
   const from = String(req.query.from || '').toLowerCase();
   const locale = String(req.query.locale || 'en').toLowerCase() === 'bn' ? 'bn' : 'en';
   const rawNext = typeof req.query.next === 'string' ? req.query.next : '';
+  const isMobileHandoff = from === 'mobile';
 
   let successUrl = `${origin}/${locale}`;
   let loginUrl = `${origin}/${locale}/auth/login`;
 
-  if (from === 'lite') {
+  if (isMobileHandoff) {
+    const trimmed = rawNext.trim();
+    if (!/^bloomingbuy:\/\/[a-z0-9/_-]+$/i.test(trimmed)) {
+      successUrl = 'bloomingbuy://auth-callback';
+    } else {
+      successUrl = trimmed;
+    }
+    loginUrl = `${successUrl}?error=cancelled`;
+  } else if (from === 'lite') {
     const liteNext = resolveLiteHandoffNext(rawNext, origin);
     if (!liteNext) return null;
     successUrl = liteNext;
@@ -92,6 +101,7 @@ export function buildGoogleHandoffHtml(req: Request): string | null {
   const cfgJson = JSON.stringify(cfg);
   const successJson = JSON.stringify(successUrl);
   const loginJson = JSON.stringify(loginUrl);
+  const mobileFlag = isMobileHandoff ? 'true' : 'false';
 
   return `<!DOCTYPE html>
 <html lang="${locale}">
@@ -120,6 +130,7 @@ export function buildGoogleHandoffHtml(req: Request): string | null {
   var cfg = ${cfgJson};
   var successUrl = ${successJson};
   var loginUrl = ${loginJson};
+  var isMobileHandoff = ${mobileFlag};
   var REDIRECT_KEY = 'ob_google_handoff_pending';
   var statusEl = document.getElementById('status');
   var errorEl = document.getElementById('error');
@@ -147,14 +158,30 @@ export function buildGoogleHandoffHtml(req: Request): string | null {
     finishing = true;
     statusEl.textContent = 'Signing you in…';
     user.getIdToken().then(function (token) {
+      var headers = { 'Content-Type': 'application/json' };
+      if (isMobileHandoff) {
+        headers['X-Client-Platform'] = 'mobile';
+        headers['X-Device-Id'] = 'bb_mobile_google_handoff';
+      }
       return fetch('/api/auth/firebase', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: headers,
         credentials: 'include',
-        body: JSON.stringify({ idToken: token })
+        body: JSON.stringify({ idToken: token, clientPlatform: isMobileHandoff ? 'mobile' : 'web' })
       }).then(function (res) {
         if (!res.ok) throw new Error('Session could not be created');
+        return res.json().catch(function () { return {}; });
+      }).then(function (data) {
         clearPending();
+        if (isMobileHandoff && data && data.access) {
+          var sep = successUrl.indexOf('?') >= 0 ? '&' : '?';
+          var target = successUrl + sep + 'access=' + encodeURIComponent(data.access);
+          if (data.refreshToken || data.refresh) {
+            target += '&refresh=' + encodeURIComponent(data.refreshToken || data.refresh);
+          }
+          window.location.replace(target);
+          return;
+        }
         window.location.replace(successUrl);
       });
     }).catch(function (err) {

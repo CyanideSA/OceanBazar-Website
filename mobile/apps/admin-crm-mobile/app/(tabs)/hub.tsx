@@ -17,13 +17,17 @@ import {
   ChevronRight,
   DollarSign,
   Fingerprint,
+  Gift,
   LogOut,
   Mail,
   Moon,
+  PlusCircle,
+  Settings,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Tag,
+  UserCog,
   Users,
   Zap,
 } from 'lucide-react-native';
@@ -40,32 +44,38 @@ interface HubModuleItem {
   sub: string;
   perm: string;
   icon: typeof Users;
+  route?: string;
 }
 
 const HUB_GROUPS: Array<{ title: string; items: HubModuleItem[] }> = [
   {
-    title: 'Commerce & Growth',
+    title: 'Commerce & Customers',
     items: [
-      { key: 'wholesale', label: 'Wholesale Applications', sub: 'Approve / revoke B2B Partner mode', perm: 'applications', icon: Users },
+      { key: 'add-product', label: 'Add New Product', sub: 'Photos, pricing, tags & trust badges', perm: 'products', icon: PlusCircle, route: '/product-editor' },
+      { key: 'customers', label: 'Customers 360', sub: 'View accounts, orders, status & wholesale', perm: 'customers', icon: Award },
+      { key: 'wholesale', label: 'Wholesale Applications', sub: 'Approve / revoke B2B Partner accounts', perm: 'applications', icon: Users },
+      { key: 'coupons', label: 'Coupons & Discounts', sub: 'Create & manage storefront promo codes', perm: 'coupons', icon: Tag },
+      { key: 'ob-points', label: 'Bloom Points System', sub: 'Reward rules & customer point adjustments', perm: 'obPoints', icon: Gift },
       { key: 'flash-sales', label: 'Flash Campaigns', sub: 'Live deals & countdown timers', perm: 'flashSales', icon: Zap },
-      { key: 'coupons', label: 'Coupons & Discounts', sub: 'Storefront promo codes', perm: 'coupons', icon: Tag },
-      { key: 'customers', label: 'Customers 360', sub: 'Profiles, Bloom Points & orders', perm: 'customers', icon: Award },
     ],
   },
   {
     title: 'Content & Merchandising',
     items: [
-      { key: 'blog', label: 'Blooming Blog Manager', sub: 'Posts, pinned highlights & groups', perm: 'blog', icon: BookOpen },
-      { key: 'brands', label: 'Brands & Trust Badges', sub: 'Rename brands & badge collections', perm: 'brands', icon: Sparkles },
+      { key: 'blog', label: 'Blooming Blog Studio', sub: 'Create posts, pin highlights & manage groups', perm: 'blog', icon: BookOpen },
+      { key: 'brands', label: 'Brands & Categories', sub: 'Rename brands, add brands & categories', perm: 'brands', icon: Sparkles },
+      { key: 'trust-badges', label: 'Trust Badges', sub: 'Create & manage product-linked badges', perm: 'trustBadges', icon: ShieldCheck },
     ],
   },
   {
-    title: 'Finance, Email & Governance',
+    title: 'Finance, Settings & Governance',
     items: [
-      { key: 'finance-vat', label: 'Finance & VAT Policy', sub: 'Inclusive/Exclusive VAT & COD ledger', perm: 'financeVat', icon: DollarSign },
-      { key: 'brevo-email', label: 'Brevo Email Logs', sub: 'Transactional emails (Zero M365)', perm: 'email', icon: Mail },
-      { key: 'audit-logs', label: 'Security & Audit Trail', sub: 'Admin mutations & 2FA events', perm: 'audit', icon: ShieldCheck },
-      { key: 'mobile-releases', label: 'Mobile App Updates Control', sub: 'Store & Admin OTA + Force Update', perm: 'settings', icon: Smartphone },
+      { key: 'finance-vat', label: 'Finance & VAT Policy', sub: 'Live VAT %, Inclusive/Exclusive & summary', perm: 'financeVat', icon: DollarSign },
+      { key: 'settings', label: 'Storefront Site Settings', sub: 'Store name, announcements & support email', perm: 'settings', icon: Settings },
+      { key: 'team', label: 'Team & RBAC Permissions', sub: 'Invite staff via Brevo & manage roles', perm: 'adminUsers', icon: UserCog },
+      { key: 'brevo-email', label: 'Brevo Email & Send', sub: 'Transactional logs & send mail (Zero M365)', perm: 'email', icon: Mail },
+      { key: 'audit-logs', label: 'Security & Audit Trail', sub: 'Every admin mutation & 2FA event', perm: 'audit', icon: ShieldCheck },
+      { key: 'mobile-releases', label: 'Mobile App Updates Control', sub: 'Store & Admin OTA + Force Update + Test Push', perm: 'settings', icon: Smartphone },
     ],
   },
 ];
@@ -88,7 +98,7 @@ export default function AdminHubScreen() {
         <View style={styles.header}>
           <Text style={[styles.title, { color: palette.textPrimary }]}>Command Hub</Text>
           <Text style={[styles.sub, { color: palette.textSecondary }]}>
-            {admin?.email || admin?.username} · {String(admin?.role || 'ADMIN').toUpperCase()}
+            {admin?.email || admin?.username} · Role: {String(admin?.role || 'ADMIN').toUpperCase()}
           </Text>
         </View>
 
@@ -104,7 +114,7 @@ export default function AdminHubScreen() {
                   return (
                     <Pressable
                       key={it.key}
-                      onPress={() => router.push(`/module/${it.key}` as never)}
+                      onPress={() => router.push((it.route || `/module/${it.key}`) as never)}
                       style={[
                         styles.row,
                         idx < visibleItems.length - 1 && {
@@ -172,11 +182,7 @@ export default function AdminHubScreen() {
           onPress={() => {
             Alert.alert('Sign Out', 'Clear this admin session from this device?', [
               { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Sign Out',
-                style: 'destructive',
-                onPress: () => void logout(),
-              },
+              { text: 'Sign Out', style: 'destructive', onPress: () => void logout() },
             ]);
           }}
           icon={<LogOut size={16} color="#4B004B" />}

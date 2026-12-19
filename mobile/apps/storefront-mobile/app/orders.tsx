@@ -1,126 +1,159 @@
-import React, { useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React from 'react';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { useQuery } from '@tanstack/react-query';
-import { FileText, Search } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileText, RotateCcw, Search, XCircle } from 'lucide-react-native';
 import { formatBdt } from '@bloomingbuy/shared-core';
 import { BadgePill, LuxuryButton, RADIUS, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
 import { storefrontApi } from '../src/lib/api';
 import { useStoreApp } from '../src/stores/useStoreApp';
 
 export default function OrdersScreen() {
-  const { locale, isAuthenticated } = useStoreApp();
+  const qc = useQueryClient();
+  const { locale, user } = useStoreApp();
   const isBn = locale === 'bn';
-  const [trackCode, setTrackCode] = useState('');
-  const [tracked, setTracked] = useState<any>(null);
 
   const ordersQ = useQuery({
     queryKey: ['orders'],
-    queryFn: storefrontApi.orders,
-    enabled: isAuthenticated,
+    queryFn: () => storefrontApi.orders(1),
+    enabled: Boolean(user),
   });
 
-  const orders: any[] = Array.isArray(ordersQ.data?.orders) ? ordersQ.data.orders : [];
+  const cancelMut = useMutation({
+    mutationFn: (id: string) => storefrontApi.cancelOrder(id),
+    onSuccess: () => {
+      Alert.alert(isBn ? 'অর্ডার বাতিল হয়েছে' : 'Order Cancelled');
+      void qc.invalidateQueries({ queryKey: ['orders'] });
+    },
+    onError: (err: any) => Alert.alert('Cancel Failed', err?.response?.data?.error || 'Could not cancel order.'),
+  });
 
-  const handleTrack = async () => {
-    if (!trackCode.trim()) return;
-    try {
-      const res = await storefrontApi.trackOrder(trackCode.trim());
-      setTracked(res?.order || res);
-    } catch {
-      Alert.alert(isBn ? 'পাওয়া যায়নি' : 'Not Found', isBn ? 'সঠিক অর্ডার নম্বর দিন।' : 'Check your order number and try again.');
-    }
-  };
+  const orders: any[] = Array.isArray(ordersQ.data?.orders)
+    ? ordersQ.data.orders
+    : Array.isArray(ordersQ.data)
+    ? ordersQ.data
+    : [];
 
   /** Modern 1-page Blooming Buy invoice (Logo only, no company phone, zero OceanBazar text). */
   const handlePrintInvoice = async (order: any) => {
+    const items: any[] = Array.isArray(order.items) ? order.items : [];
+    const rows = items
+      .map(
+        (it, idx) =>
+          `<tr><td style="padding:7px 6px;border-bottom:1px solid #EAE2EC;">${idx + 1}</td><td style="padding:7px 6px;border-bottom:1px solid #EAE2EC;font-weight:600;">${it.productTitle || it.title || 'Item'}</td><td style="padding:7px 6px;border-bottom:1px solid #EAE2EC;text-align:center;">${it.quantity || 1}</td><td style="padding:7px 6px;border-bottom:1px solid #EAE2EC;text-align:right;">৳${Math.round(Number(it.lineTotal ?? it.unitPrice ?? 0)).toLocaleString()}</td></tr>`,
+      )
+      .join('');
+
     const html = `<!doctype html><html><body style="font-family:sans-serif;padding:28px;color:#1F1621;">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #C9A86A;padding-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #4B004B;padding-bottom:14px;">
         <img src="https://bloomingbuy.shop/brand/blooming-buy-logo-480.png" style="height:46px;" />
         <div style="text-align:right;font-size:12px;">
-          <div style="font-weight:700;color:#4B004B;font-size:16px;">INVOICE</div>
+          <div style="font-weight:800;color:#4B004B;font-size:16px;">INVOICE</div>
           <div>Order #${order.orderNumber || order.id}</div>
           <div>https://bloomingbuy.shop</div>
         </div>
       </div>
-      <div style="margin-top:18px;font-size:13px;">
-        <strong>Bill To:</strong> ${order.customerName || 'Customer'}<br/>
-        ${order.shippingAddress?.line1 || ''}, ${order.shippingAddress?.city || ''}<br/>
-        ${order.customerPhone || ''}
+      <div style="margin-top:16px;font-size:13px;background:#FAF8F4;padding:12px;border-radius:10px;">
+        <strong>Bill To:</strong> ${order.shippingAddress?.fullName || order.customerName || user?.name || 'Customer'}<br/>
+        ${order.shippingAddress?.line1 || ''}, ${order.shippingAddress?.district || ''}, ${order.shippingAddress?.city || ''}<br/>
+        ${order.customerPhone || user?.phone || ''}
       </div>
-      <div style="margin-top:20px;font-size:16px;font-weight:700;color:#4B004B;">
-        Total Payable (Cash on Delivery): ৳${Number(order.total || 0).toLocaleString()}
+      <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:12px;">
+        <thead><tr style="background:#4B004B;color:#fff;"><th style="padding:8px;text-align:left;">#</th><th style="padding:8px;text-align:left;">Product</th><th style="padding:8px;">Qty</th><th style="padding:8px;text-align:right;">Total</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div style="margin-top:18px;text-align:right;font-size:16px;font-weight:800;color:#4B004B;">
+        Total Payable (Cash on Delivery): ৳${Math.round(Number(order.total ?? order.totalAmount ?? 0)).toLocaleString()}
       </div>
     </body></html>`;
     const { uri } = await Print.printToFileAsync({ html });
     if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri);
+      await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: `Invoice #${order.orderNumber || order.id}` });
     }
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
-      {/* Public / Guest Order Tracking */}
-      <View style={styles.trackCard}>
-        <Text style={styles.cardTitle}>{isBn ? 'অর্ডার ট্র্যাক করুন' : 'Track Any Order'}</Text>
-        <View style={styles.trackRow}>
-          <TextInput
-            value={trackCode}
-            onChangeText={setTrackCode}
-            placeholder={isBn ? 'অর্ডার নম্বর দিন…' : 'Enter Order Number…'}
-            placeholderTextColor={STOREFRONT_COLORS.textMuted}
-            style={styles.input}
-          />
-          <Pressable onPress={handleTrack} style={styles.searchBtn}>
-            <Search size={18} color="#FFFFFF" />
-          </Pressable>
+      <Pressable onPress={() => router.push('/track')} style={styles.trackBanner}>
+        <Search size={18} color={STOREFRONT_COLORS.plum} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.trackTitle}>{isBn ? 'গেস্ট বা যেকোনো অর্ডার ট্র্যাক করুন' : 'Track Any Order (Guest or Member)'}</Text>
+          <Text style={styles.trackSub}>{isBn ? 'অর্ডার নম্বর ও ফোন/ইমেইল দিয়ে লাইভ স্ট্যাটাস দেখুন' : 'Lookup live status with order number & phone/email'}</Text>
         </View>
-        {tracked ? (
-          <View style={styles.trackedBox}>
-            <Text style={styles.orderNo}>#{tracked.orderNumber || tracked.id}</Text>
-            <BadgePill label={String(tracked.status || 'processing').toUpperCase()} tone="plum" />
-          </View>
-        ) : null}
-      </View>
+      </Pressable>
 
       <FlatList
         data={orders}
         keyExtractor={(o) => String(o.id)}
         contentContainerStyle={styles.list}
-        ListEmptyComponent={
-          <Text style={styles.empty}>
-            {isAuthenticated
-              ? isBn
-                ? 'এখনও কোনো অর্ডার নেই।'
-                : 'You have no orders yet.'
-              : isBn
-              ? 'সব অর্ডার দেখতে সাইন ইন করুন অথবা উপরে অর্ডার নম্বর দিয়ে ট্র্যাক করুন।'
-              : 'Sign in to view your full order history, or track a guest order above.'}
-          </Text>
+        refreshControl={
+          <RefreshControl refreshing={ordersQ.isRefetching} onRefresh={() => void ordersQ.refetch()} tintColor={STOREFRONT_COLORS.plum} />
         }
-        renderItem={({ item }) => (
-          <View style={styles.orderCard}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.orderNo}>#{item.orderNumber || item.id}</Text>
-              <BadgePill label={String(item.status || 'pending').toUpperCase()} tone="gold" />
-            </View>
-            <Text style={styles.total}>{formatBdt(item.total, locale)} · Cash on Delivery</Text>
-            <View style={styles.actionRow}>
-              <LuxuryButton
-                label={isBn ? 'ইনভয়েস PDF' : '1-Page Invoice PDF'}
-                variant="outline"
-                onPress={() => void handlePrintInvoice(item)}
-                locale={locale}
-                style={{ flex: 1 }}
-              />
-              <Pressable onPress={() => void handlePrintInvoice(item)} style={styles.iconBtn}>
-                <FileText size={18} color={STOREFRONT_COLORS.plum} />
-              </Pressable>
-            </View>
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <Text style={styles.empty}>
+              {user
+                ? isBn ? 'এখনও কোনো অর্ডার নেই।' : 'You have no orders yet.'
+                : isBn ? 'সব অর্ডার দেখতে সাইন ইন করুন।' : 'Sign in to view your full order history.'}
+            </Text>
+            {!user ? (
+              <LuxuryButton label={isBn ? 'সাইন ইন করুন' : 'Sign In'} onPress={() => router.push('/auth')} locale={locale} />
+            ) : null}
           </View>
-        )}
+        }
+        renderItem={({ item }) => {
+          const status = String(item.status || 'pending').toLowerCase();
+          const canCancel = status === 'pending' || status === 'confirmed';
+          return (
+            <View style={styles.orderCard}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.orderNo}>#{item.orderNumber || item.id}</Text>
+                <BadgePill label={status.toUpperCase()} tone={status === 'delivered' ? 'success' : 'gold'} />
+              </View>
+              <Text style={styles.total}>
+                {formatBdt(Number(item.total ?? item.totalAmount ?? 0), locale)} · Cash on Delivery
+              </Text>
+              {item.createdAt ? (
+                <Text style={styles.dateText}>{new Date(item.createdAt).toLocaleDateString()}</Text>
+              ) : null}
+
+              <View style={styles.actionRow}>
+                <Pressable onPress={() => void handlePrintInvoice(item)} style={styles.miniBtn}>
+                  <FileText size={15} color={STOREFRONT_COLORS.plum} />
+                  <Text style={styles.miniBtnText}>{isBn ? 'ইনভয়েস PDF' : 'Invoice PDF'}</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => router.push({ pathname: '/returns', params: { orderId: String(item.id) } })}
+                  style={styles.miniBtn}
+                >
+                  <RotateCcw size={15} color={STOREFRONT_COLORS.cta} />
+                  <Text style={styles.miniBtnText}>{isBn ? 'রিটার্ন/রিফান্ড' : 'Return'}</Text>
+                </Pressable>
+
+                {canCancel ? (
+                  <Pressable
+                    onPress={() =>
+                      Alert.alert(isBn ? 'অর্ডার বাতিল' : 'Cancel Order', isBn ? 'এই অর্ডারটি বাতিল করবেন?' : 'Cancel this order?', [
+                        { text: 'No', style: 'cancel' },
+                        { text: 'Yes, Cancel', style: 'destructive', onPress: () => cancelMut.mutate(String(item.id)) },
+                      ])
+                    }
+                    style={[styles.miniBtn, { borderColor: STOREFRONT_COLORS.danger }]}
+                  >
+                    <XCircle size={15} color={STOREFRONT_COLORS.danger} />
+                    <Text style={[styles.miniBtnText, { color: STOREFRONT_COLORS.danger }]}>
+                      {isBn ? 'বাতিল' : 'Cancel'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          );
+        }}
       />
     </SafeAreaView>
   );
@@ -128,57 +161,46 @@ export default function OrdersScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: STOREFRONT_COLORS.canvas },
-  trackCard: {
-    margin: 16,
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.border,
-    backgroundColor: STOREFRONT_COLORS.surface,
-    padding: 16,
-    gap: 10,
-  },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: STOREFRONT_COLORS.plum },
-  trackRow: { flexDirection: 'row', gap: 8 },
-  input: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.borderStrong,
-    backgroundColor: STOREFRONT_COLORS.canvas,
-    paddingHorizontal: 12,
-    fontSize: 14,
-  },
-  searchBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: RADIUS.md,
-    backgroundColor: STOREFRONT_COLORS.plum,
+  trackBanner: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 12,
+    margin: 16,
+    marginBottom: 4,
+    padding: 14,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.gold,
+    backgroundColor: STOREFRONT_COLORS.goldSoft,
   },
-  trackedBox: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 },
-  list: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
+  trackTitle: { fontSize: 14, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  trackSub: { fontSize: 12, color: STOREFRONT_COLORS.textSecondary, marginTop: 2 },
+  list: { padding: 16, gap: 12, paddingBottom: 40 },
+  emptyBox: { alignItems: 'center', gap: 14, marginTop: 40 },
+  empty: { fontSize: 14, color: STOREFRONT_COLORS.textSecondary, textAlign: 'center' },
   orderCard: {
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.border,
     backgroundColor: STOREFRONT_COLORS.surface,
     padding: 16,
     gap: 8,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  orderNo: { fontSize: 15, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  total: { fontSize: 14, fontWeight: '700', color: STOREFRONT_COLORS.cta },
-  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  iconBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: RADIUS.pill,
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  orderNo: { fontSize: 15.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  total: { fontSize: 16, fontWeight: '800', color: STOREFRONT_COLORS.cta },
+  dateText: { fontSize: 12, color: STOREFRONT_COLORS.textMuted },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  miniBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: STOREFRONT_COLORS.canvas,
   },
-  empty: { textAlign: 'center', color: STOREFRONT_COLORS.textMuted, padding: 32, fontSize: 13 },
+  miniBtnText: { fontSize: 12.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
 });

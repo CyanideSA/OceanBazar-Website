@@ -17,7 +17,7 @@ import { attachVariantLabels } from '../utils/variantLabel';
 import { appLog } from '../lib/appLog';
 import { v4 as uuidv4 } from 'uuid';
 import { notifyCustomer } from '../services/customerNotify';
-import { estimateCartWeightKg, quotePathaoDelivery } from '../services/deliveryQuoteService';
+import { estimateCartWeightKg, quotePathaoDelivery, resolvePathaoGeoByText } from '../services/deliveryQuoteService';
 import { validateCheckout } from '../utils/checkoutValidation';
 import { toPricingRow, applyVariantOverride } from '../utils/lineItemPricing';
 import {
@@ -285,8 +285,19 @@ router.post('/place-guest', async (req: Request, res: Response) => {
     return;
   }
 
-  const pathaoCityId = Number(shippingAddress.pathaoCityId) || 0;
-  const pathaoZoneId = Number(shippingAddress.pathaoZoneId) || 0;
+  let pathaoCityId = Number(shippingAddress.pathaoCityId) || 0;
+  let pathaoZoneId = Number(shippingAddress.pathaoZoneId) || 0;
+  if ((!pathaoCityId || !pathaoZoneId) && (shippingAddress.city || shippingAddress.district)) {
+    const resolved = await resolvePathaoGeoByText(
+      shippingAddress.city,
+      shippingAddress.district,
+      shippingAddress.pathaoAreaName,
+    ).catch(() => null);
+    if (resolved) {
+      pathaoCityId = resolved.pathaoCityId;
+      pathaoZoneId = resolved.pathaoZoneId;
+    }
+  }
   const waiveShipping = Boolean(validation.freeShipping);
   let shippingFee = waiveShipping ? 0 : validation.totals.shippingFee;
   if (!waiveShipping && pathaoCityId && pathaoZoneId) {
@@ -930,15 +941,24 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
 
   const codFeeAmount = paymentMethod === 'cod' ? COD_FEE : 0;
 
-  // Prefer live Pathao quote when address has courier geo IDs; otherwise keep core shipping.
+  // Prefer live Pathao quote (auto-resolving city/district if IDs not yet stored on saved address).
   // Waiver coupons (free delivery / all extra charges) keep shipping at 0.
   const waiveShipping = Boolean(coreValidation.freeShipping);
+  let resolvedPathaoCityId = pathaoCityId;
+  let resolvedPathaoZoneId = pathaoZoneId;
+  if (!waiveShipping && (!resolvedPathaoCityId || !resolvedPathaoZoneId) && (address.city || address.district)) {
+    const resolved = await resolvePathaoGeoByText(address.city, address.district).catch(() => null);
+    if (resolved) {
+      resolvedPathaoCityId = resolved.pathaoCityId;
+      resolvedPathaoZoneId = resolved.pathaoZoneId;
+    }
+  }
   let shippingFee = waiveShipping ? 0 : result.totals.shippingFee;
-  if (!waiveShipping && pathaoCityId && pathaoZoneId) {
+  if (!waiveShipping && resolvedPathaoCityId && resolvedPathaoZoneId) {
     try {
       const quote = await quotePathaoDelivery({
-        pathaoCityId,
-        pathaoZoneId,
+        pathaoCityId: resolvedPathaoCityId,
+        pathaoZoneId: resolvedPathaoZoneId,
         itemWeightKg: estimateCartWeightKg(coreValidation.lines.reduce((n, l) => n + (l.quantity || 1), 0)),
       });
       shippingFee = quote.price;
@@ -946,7 +966,7 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
       appLog('warn', 'pathao_quote_on_place_failed', {
         detail: quoteErr instanceof Error ? quoteErr.message : String(quoteErr),
       });
-      // Pay now: keep core shipping as fallback when Pathao is temporarily unavailable
+      // Keep core shipping as fallback when Pathao is temporarily unavailable
     }
   }
 

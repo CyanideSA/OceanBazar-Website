@@ -130,33 +130,41 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!address.pathaoCityId || !address.pathaoZoneId) {
+    const hasGeoIds = Boolean(address.pathaoCityId && address.pathaoZoneId);
+    const hasTextGeo = Boolean((address.city || '').trim().length >= 3 && (address.district || '').trim().length >= 3);
+    if (!hasGeoIds && !hasTextGeo) {
       setCourierShippingFee(null);
       return;
     }
     let cancelled = false;
-    setCourierQuoteLoading(true);
-    deliveryApi
-      .pathaoQuoteGeo({
-        pathaoCityId: address.pathaoCityId,
-        pathaoZoneId: address.pathaoZoneId,
-        itemCount: cart.itemCount ?? cart.items.length,
-      })
-      .then((r) => {
-        if (cancelled) return;
-        const price = Number(r.data?.quote?.price);
-        setCourierShippingFee(Number.isFinite(price) ? price : null);
-      })
-      .catch(() => {
-        if (!cancelled) setCourierShippingFee(null);
-      })
-      .finally(() => {
-        if (!cancelled) setCourierQuoteLoading(false);
-      });
+    const timer = setTimeout(() => {
+      setCourierQuoteLoading(true);
+      deliveryApi
+        .pathaoQuoteGeo({
+          pathaoCityId: address.pathaoCityId,
+          pathaoZoneId: address.pathaoZoneId,
+          city: address.city,
+          district: address.district,
+          area: address.area,
+          itemCount: cart.itemCount ?? cart.items.length,
+        })
+        .then((r) => {
+          if (cancelled) return;
+          const price = Number(r.data?.quote?.price);
+          setCourierShippingFee(Number.isFinite(price) && price > 0 ? price : null);
+        })
+        .catch(() => {
+          if (!cancelled) setCourierShippingFee(null);
+        })
+        .finally(() => {
+          if (!cancelled) setCourierQuoteLoading(false);
+        });
+    }, hasGeoIds ? 0 : 450);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [address.pathaoCityId, address.pathaoZoneId, cart.itemCount, cart.items.length]);
+  }, [address.pathaoCityId, address.pathaoZoneId, address.city, address.district, address.area, cart.itemCount, cart.items.length]);
 
   const placeMutation = useMutation({
     mutationFn: async () => {

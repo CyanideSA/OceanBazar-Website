@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  Image,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -14,6 +16,9 @@ import { BadgePill, LuxuryButton, RADIUS } from '@bloomingbuy/design-system';
 import { adminSdk } from '../src/lib/api';
 import { adminTokenStorage } from '../src/lib/storage';
 import { useAdminApp } from '../src/stores/useAdminApp';
+
+const LOGIN_BG = require('../assets/login-bg.jpg');
+const BRAND_LOGO = require('../assets/bloomingbuy-logo.png');
 
 export default function AdminLoginScreen() {
   const router = useRouter();
@@ -45,7 +50,7 @@ export default function AdminLoginScreen() {
       if (token) {
         await adminTokenStorage.setTokens(token, res.refreshToken);
         const meRes = await adminSdk.me();
-        setAdmin(meRes?.admin || res.admin || { id: 'admin', username, role: 'ADMIN' });
+        setAdmin(meRes?.admin || res.admin || { id: 1, name: username, username, email: '', role: 'ADMIN' });
         router.replace('/(tabs)');
       } else {
         setError('Unexpected response from server.');
@@ -70,7 +75,7 @@ export default function AdminLoginScreen() {
       if (!token) throw new Error('2FA verification failed');
       await adminTokenStorage.setTokens(token, res.refreshToken);
       const meRes = await adminSdk.me();
-      setAdmin(meRes?.admin || res.admin || { id: 'admin', username, role: 'ADMIN' });
+      setAdmin(meRes?.admin || res.admin || { id: 1, name: username, username, email: '', role: 'ADMIN' });
       router.replace('/(tabs)');
     } catch (err: any) {
       setError(err?.response?.data?.error || err?.message || 'Invalid 2FA code.');
@@ -80,121 +85,134 @@ export default function AdminLoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <View style={styles.heroBanner}>
-          <BadgePill label="PRIVATE STAFF ACCESS ONLY" tone="gold" />
-          <Text style={styles.brandTitle}>Blooming Buy</Text>
-          <Text style={styles.brandSub}>Admin CRM · Command Center</Text>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            {step === 'credentials' ? (
-              <Lock size={22} color="#4B004B" />
-            ) : (
-              <ShieldCheck size={22} color="#4B004B" />
-            )}
-            <Text style={styles.cardTitle}>
-              {step === 'credentials' ? 'Staff Sign In' : 'Two-Factor Verification'}
-            </Text>
+    <ImageBackground source={LOGIN_BG} style={styles.root} resizeMode="cover">
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.heroBanner}>
+            <BadgePill label="PRIVATE STAFF ACCESS ONLY" tone="gold" />
+            <View style={styles.logoPill}>
+              <Image source={BRAND_LOGO} style={styles.logo} resizeMode="contain" />
+            </View>
+            <Text style={styles.brandSub}>ADMIN CRM · COMMAND CENTER</Text>
           </View>
 
-          <Text style={styles.cardDesc}>
-            {step === 'credentials'
-              ? 'Authorized Blooming Buy administrators only. Public customer accounts cannot access this application.'
-              : 'Enter the 6-digit TOTP code from your authenticator app to unlock Admin CRM.'}
-          </Text>
-
-          {error ? (
-            <View style={styles.errorBox}>
-              <ShieldAlert size={16} color="#B42318" />
-              <Text style={styles.errorText}>{error}</Text>
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              {step === 'credentials' ? (
+                <Lock size={22} color="#4B004B" />
+              ) : (
+                <ShieldCheck size={22} color="#4B004B" />
+              )}
+              <Text style={styles.cardTitle}>
+                {step === 'credentials' ? 'Staff Sign In' : 'Two-Factor Verification'}
+              </Text>
             </View>
-          ) : null}
 
-          {step === 'credentials' ? (
-            <>
-              <Text style={styles.label}>Username or Email</Text>
-              <TextInput
-                value={username}
-                onChangeText={setUsername}
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder="admin"
-                placeholderTextColor="#9A8DA0"
-                style={styles.input}
-              />
+            <Text style={styles.cardDesc}>
+              {step === 'credentials'
+                ? 'Authorized Blooming Buy administrators only. Public customer accounts cannot access this application.'
+                : 'Enter the 6-digit TOTP code from your authenticator app to unlock Admin CRM.'}
+            </Text>
 
-              <Text style={styles.label}>Password</Text>
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                placeholder="••••••••••••"
-                placeholderTextColor="#9A8DA0"
-                style={styles.input}
-              />
+            {error ? (
+              <View style={styles.errorBox}>
+                <ShieldAlert size={16} color="#B42318" />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
 
-              <LuxuryButton
-                label="Continue Securely"
-                onPress={handleLogin}
-                loading={loading}
-                style={{ marginTop: 10 }}
-              />
-            </>
-          ) : (
-            <>
-              <Text style={styles.label}>6-Digit Authenticator Code</Text>
-              <TextInput
-                value={otp}
-                onChangeText={setOtp}
-                keyboardType="number-pad"
-                maxLength={6}
-                placeholder="000000"
-                placeholderTextColor="#9A8DA0"
-                style={[styles.input, styles.otpInput]}
-              />
-              <LuxuryButton
-                label="Verify & Unlock CRM"
-                onPress={handleVerify2fa}
-                loading={loading}
-                style={{ marginTop: 10 }}
-              />
-              <LuxuryButton
-                label="Back to Credentials"
-                variant="outline"
-                onPress={() => {
-                  setStep('credentials');
-                  setOtp('');
-                  setError('');
-                }}
-              />
-            </>
-          )}
-        </View>
+            {step === 'credentials' ? (
+              <>
+                <Text style={styles.label}>Username or Email</Text>
+                <TextInput
+                  value={username}
+                  onChangeText={setUsername}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder="admin"
+                  placeholderTextColor="#9A8DA0"
+                  style={styles.input}
+                />
 
-        <Text style={styles.footerNote}>
-          Protected by TOTP 2FA · RBAC Audit Trail · Brevo Alerts
-        </Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+                <Text style={styles.label}>Password</Text>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  placeholder="••••••••••••"
+                  placeholderTextColor="#9A8DA0"
+                  style={styles.input}
+                />
+
+                <LuxuryButton
+                  label="Continue Securely"
+                  onPress={handleLogin}
+                  loading={loading}
+                  style={{ marginTop: 10 }}
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.label}>6-Digit Authenticator Code</Text>
+                <TextInput
+                  value={otp}
+                  onChangeText={setOtp}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="000000"
+                  placeholderTextColor="#9A8DA0"
+                  style={[styles.input, styles.otpInput]}
+                />
+                <LuxuryButton
+                  label="Verify & Unlock CRM"
+                  onPress={handleVerify2fa}
+                  loading={loading}
+                  style={{ marginTop: 10 }}
+                />
+                <LuxuryButton
+                  label="Back to Credentials"
+                  variant="outline"
+                  onPress={() => {
+                    setStep('credentials');
+                    setOtp('');
+                    setError('');
+                  }}
+                />
+              </>
+            )}
+          </View>
+
+          <Text style={styles.footerNote}>
+            Protected by TOTP 2FA · Strict RBAC Permissions · Brevo Audit Alerts
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#240826' },
+  overlay: { flex: 1, backgroundColor: 'rgba(22, 6, 26, 0.38)' },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 20, gap: 20 },
-  heroBanner: { alignItems: 'center', gap: 6 },
-  brandTitle: { fontSize: 30, fontWeight: '800', color: '#FAF8F4', letterSpacing: 0.4 },
-  brandSub: { fontSize: 13, color: '#F2E4C6', fontWeight: '600', letterSpacing: 1 },
+  heroBanner: { alignItems: 'center', gap: 10 },
+  logoPill: {
+    backgroundColor: 'rgba(250, 248, 244, 0.96)',
+    borderRadius: 20,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: '#C9A86A',
+  },
+  logo: { width: 175, height: 52 },
+  brandSub: { fontSize: 12, color: '#F2E4C6', fontWeight: '800', letterSpacing: 1.8 },
   card: {
     backgroundColor: '#FAF8F4',
     borderRadius: RADIUS.xl,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: '#C9A86A',
     padding: 22,
     gap: 10,
@@ -228,5 +246,5 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   errorText: { color: '#B42318', fontSize: 12, fontWeight: '600', flex: 1 },
-  footerNote: { textAlign: 'center', color: '#BFA9C4', fontSize: 11 },
+  footerNote: { textAlign: 'center', color: '#F2E4C6', fontSize: 11, fontWeight: '600' },
 });

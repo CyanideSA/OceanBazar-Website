@@ -89,6 +89,11 @@ export default function RootLayout() {
           <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
           <Stack.Screen name="auth" options={{ title: 'Sign In', presentation: 'modal' }} />
           <Stack.Screen name="orders" options={{ title: 'Orders & Tracking' }} />
+          <Stack.Screen name="track" options={{ title: 'Track Order' }} />
+          <Stack.Screen name="returns" options={{ title: 'Returns & Refunds' }} />
+          <Stack.Screen name="rewards" options={{ title: 'Bloom Points & Referral' }} />
+          <Stack.Screen name="addresses" options={{ title: 'Saved Addresses' }} />
+          <Stack.Screen name="wholesale-apply" options={{ title: 'Wholesale Application' }} />
           <Stack.Screen name="chat" options={{ title: 'Live Support Chat' }} />
         </Stack>
         <LanguageWelcomeModal />

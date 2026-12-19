@@ -388,7 +388,7 @@ export default function CheckoutPage() {
       return;
     }
     const addr = addresses.find((a) => a.id === selectedAddressId);
-    if (!addr?.pathaoCityId || !addr?.pathaoZoneId) {
+    if (!addr) {
       setCourierShippingFee(null);
       setCourierQuoteError('');
       return;
@@ -404,11 +404,10 @@ export default function CheckoutPage() {
       .then((r) => {
         if (cancelled) return;
         const price = Number(r.data?.quote?.price);
-        setCourierShippingFee(Number.isFinite(price) ? price : null);
+        setCourierShippingFee(Number.isFinite(price) && price > 0 ? price : null);
       })
       .catch(() => {
         if (cancelled) return;
-        // Keep cart preview shipping (৳25) when Pathao is down; never show axios 404 text.
         setCourierShippingFee(null);
         setCourierQuoteError('');
       })

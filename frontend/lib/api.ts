@@ -330,16 +330,40 @@ export const storefrontApi = {
 export const deliveryApi = {
   track: (trackingNumber: string) => api.get(`/delivery/track/${trackingNumber}`),
   carriers: () => api.get('/delivery/carriers'),
+  pathaoCities: () =>
+    api.get<{ cities: Array<{ city_id: number; city_name: string }> }>('/delivery/pathao/cities'),
+  pathaoZones: (cityId: number) =>
+    api.get<{ zones: Array<{ zone_id: number; zone_name: string }> }>(`/delivery/pathao/zones/${cityId}`),
+  pathaoAreas: (zoneId: number) =>
+    api.get<{ areas: Array<{ area_id: number; area_name: string }> }>(`/delivery/pathao/areas/${zoneId}`),
   pathaoQuote: (data: { shippingAddressId: number; itemCount?: number }) =>
-    api.post<{ quote: { price: number; provider?: string; discount?: number } }>(
-      '/delivery/pathao/quote',
-      data,
-    ),
-  pathaoQuoteGeo: (data: { pathaoCityId: number; pathaoZoneId: number; itemCount?: number }) =>
-    api.post<{ quote: { price: number; provider?: string } }>(
-      '/delivery/pathao/quote',
-      data,
-    ),
+    api.post<{
+      quote: {
+        price: number;
+        provider?: string;
+        providerLabel?: string;
+        discount?: number;
+        verified?: boolean;
+      };
+    }>('/delivery/pathao/quote', data),
+  pathaoQuoteGeo: (data: {
+    pathaoCityId?: number | null;
+    pathaoZoneId?: number | null;
+    city?: string;
+    district?: string;
+    area?: string;
+    itemCount?: number;
+  }) =>
+    api.post<{
+      quote: {
+        price: number;
+        provider?: string;
+        providerLabel?: string;
+        verified?: boolean;
+        pathaoCityId?: number;
+        pathaoZoneId?: number;
+      };
+    }>('/delivery/pathao/quote', data),
 };
 
 // ─── Notifications ──────────────────────────────────────────────────────────

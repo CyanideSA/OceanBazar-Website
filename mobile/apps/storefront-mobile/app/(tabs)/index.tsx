@@ -23,6 +23,7 @@ import { ProductCard } from '../../src/components/ProductCard';
 import { HomeBlogCarousel } from '../../src/components/HomeBlogCarousel';
 
 const HERO_WIDTH = Dimensions.get('window').width - 32;
+const BRAND_LOGO = require('../../assets/bloomingbuy-logo.png');
 
 export default function HomeScreen() {
   const { locale, setLocale } = useStoreApp();
@@ -93,12 +94,9 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Sticky Luxury Header */}
+      {/* Sticky Luxury Header with Actual Blooming Buy Logo */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.brandName}>Blooming Buy</Text>
-          <Text style={styles.brandTag}>{isBn ? 'কোয়ালিটি ও ইন্টিগ্রিটি' : 'Quality & Integrity'}</Text>
-        </View>
+        <Image source={BRAND_LOGO} style={{ width: 152, height: 42 }} contentFit="contain" />
         <Pressable
           onPress={() => setLocale(isBn ? 'en' : 'bn', true)}
           style={styles.langPill}

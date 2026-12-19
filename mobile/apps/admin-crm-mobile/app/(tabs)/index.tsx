@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,14 +19,18 @@ import {
   DollarSign,
   MessageSquare,
   Package,
+  PlusCircle,
+  Settings,
   ShoppingBag,
   Users,
 } from 'lucide-react-native';
-import { BadgePill, RADIUS } from '@bloomingbuy/design-system';
-import { formatBdt } from '@bloomingbuy/shared-core';
+import { BadgePill, LuxuryButton, RADIUS } from '@bloomingbuy/design-system';
+import { formatBdt, hasAdminPermission } from '@bloomingbuy/shared-core';
 import { adminSdk } from '../../src/lib/api';
 import { useAdminApp } from '../../src/stores/useAdminApp';
 import { useAdminPalette } from '../../src/lib/theme';
+
+const BRAND_LOGO = require('../../assets/bloomingbuy-logo.png');
 
 export default function AdminPulseScreen() {
   const router = useRouter();
@@ -33,38 +38,51 @@ export default function AdminPulseScreen() {
   const theme = useAdminApp((s) => s.theme);
   const palette = useAdminPalette(theme);
 
-  const snapshotQuery = useQuery({
+  const overviewQ = useQuery({
+    queryKey: ['admin-overview'],
+    queryFn: () => adminSdk.overview().catch(() => ({})),
+    refetchInterval: 45_000,
+  });
+
+  const liveQ = useQuery({
     queryKey: ['admin-live-snapshot'],
-    queryFn: () => adminSdk.liveSnapshot().catch(() => adminSdk.overview()),
+    queryFn: () => adminSdk.liveSnapshot().catch(() => ({})),
     refetchInterval: 30_000,
   });
 
-  const data: Record<string, any> = snapshotQuery.data || {};
+  const ov: Record<string, any> = overviewQ.data || {};
+  const lv: Record<string, any> = liveQ.data || {};
+
+  const revenueVal = Number(ov.totalRevenue ?? ov.revenue ?? lv.todayRevenue ?? lv.revenueToday ?? 0);
+  const totalOrders = Number(ov.totalOrders ?? ov.ordersCount ?? lv.pendingOrders ?? 0);
+  const totalCustomers = Number(ov.totalCustomers ?? ov.customersCount ?? ov.usersCount ?? 0);
+  const lowStock = Number(ov.lowStockCount ?? lv.lowStockCount ?? lv.lowStock ?? 0);
+
   const kpis = [
     {
-      label: "Today's Revenue",
-      value: formatBdt(Number(data.todayRevenue ?? data.revenueToday ?? data.totalRevenue ?? 0), 'en'),
+      label: 'Total Revenue',
+      value: formatBdt(revenueVal, 'en'),
       icon: DollarSign,
       accent: palette.plum,
       onPress: () => router.push('/module/finance-vat'),
     },
     {
-      label: 'Pending Orders',
-      value: String(data.pendingOrders ?? data.ordersPending ?? data.newOrders ?? 0),
+      label: 'Orders',
+      value: String(totalOrders),
       icon: ShoppingBag,
       accent: '#B45309',
       onPress: () => router.push('/(tabs)/orders'),
     },
     {
-      label: 'Unread Chats',
-      value: String(data.unreadChats ?? data.activeChats ?? 0),
-      icon: MessageSquare,
+      label: 'Customers',
+      value: String(totalCustomers),
+      icon: Users,
       accent: '#047857',
-      onPress: () => router.push('/(tabs)/inbox'),
+      onPress: () => router.push('/module/customers'),
     },
     {
       label: 'Low Stock Alerts',
-      value: String(data.lowStockCount ?? data.lowStock ?? 0),
+      value: String(lowStock),
       icon: AlertTriangle,
       accent: '#B42318',
       onPress: () => router.push('/(tabs)/catalog'),
@@ -72,13 +90,15 @@ export default function AdminPulseScreen() {
   ];
 
   const shortcuts = [
-    { label: 'Fulfill Orders', sub: 'Confirm, Book Courier & PDF', route: '/(tabs)/orders', icon: ShoppingBag },
-    { label: 'Reply Inbox & Blog', sub: 'Live Chat, Tickets & Comments', route: '/(tabs)/inbox', icon: MessageSquare },
-    { label: 'Wholesale Approvals', sub: 'Verify B2B Partner Accounts', route: '/module/wholesale', icon: Users },
-    { label: 'Blooming Blog Studio', sub: 'Posts, Pins & Groups', route: '/module/blog', icon: BookOpen },
-    { label: 'Finance & VAT Policy', sub: 'Tax Inclusive/Exclusive Toggle', route: '/module/finance-vat', icon: DollarSign },
-    { label: 'Mobile App Updates', sub: 'OTA Push & Store Version Control', route: '/module/mobile-releases', icon: BellRing },
-  ];
+    { label: 'Fulfill Orders & Couriers', sub: 'Confirm, Pathao/Steadfast/RedX & PDF Invoice', route: '/(tabs)/orders', icon: ShoppingBag, perm: 'orders' },
+    { label: 'Customers 360', sub: 'Search customers, Bloom Points & status', route: '/module/customers', icon: Users, perm: 'customers' },
+    { label: 'Inbox: Chat, Tickets & Returns', sub: 'Live replies, Refunds & Blog Moderation', route: '/(tabs)/inbox', icon: MessageSquare, perm: 'chat' },
+    { label: 'Wholesale Approvals', sub: 'Verify B2B Partner Accounts', route: '/module/wholesale', icon: Users, perm: 'applications' },
+    { label: 'Blooming Blog Studio', sub: 'Create posts, Pin highlights & Groups', route: '/module/blog', icon: BookOpen, perm: 'blog' },
+    { label: 'Finance & VAT Policy', sub: 'Live VAT % & Inclusive/Exclusive Toggle', route: '/module/finance-vat', icon: DollarSign, perm: 'financeVat' },
+    { label: 'Storefront Site Settings', sub: 'Brand settings, delivery & announcements', route: '/module/settings', icon: Settings, perm: 'settings' },
+    { label: 'Mobile App Updates & Push', sub: 'OTA Push & Play/App Store Version Control', route: '/module/mobile-releases', icon: BellRing, perm: 'settings' },
+  ].filter((s) => hasAdminPermission(admin?.role, s.perm, 'view'));
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.canvas }]} edges={['top']}>
@@ -86,24 +106,36 @@ export default function AdminPulseScreen() {
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl
-            refreshing={snapshotQuery.isRefetching}
-            onRefresh={() => void snapshotQuery.refetch()}
+            refreshing={overviewQ.isRefetching || liveQ.isRefetching}
+            onRefresh={() => {
+              void overviewQ.refetch();
+              void liveQ.refetch();
+            }}
             tintColor={palette.plum}
           />
         }
       >
+        {/* Brand Header with Actual Blooming Buy Logo */}
         <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.eyebrow, { color: palette.gold }]}>BLOOMING BUY ADMIN</Text>
-            <Text style={[styles.title, { color: palette.textPrimary }]}>
-              Live Pulse
-            </Text>
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={styles.logoWrap}>
+              <Image source={BRAND_LOGO} style={{ width: 136, height: 36 }} resizeMode="contain" />
+            </View>
             <Text style={[styles.sub, { color: palette.textSecondary }]}>
-              Signed in as {admin?.name || admin?.username} · {String(admin?.role || 'ADMIN').toUpperCase()}
+              {admin?.name || admin?.username} · {String(admin?.role || 'ADMIN').toUpperCase()}
             </Text>
           </View>
-          <BadgePill label="COD Live" tone="plum" />
+          <BadgePill label="ADMIN CRM" tone="gold" />
         </View>
+
+        {/* Primary High-Impact Action: Add New Product */}
+        {hasAdminPermission(admin?.role, 'products', 'edit') ? (
+          <LuxuryButton
+            label="Add New Product"
+            onPress={() => router.push('/product-editor')}
+            icon={<PlusCircle size={18} color="#FFFFFF" />}
+          />
+        ) : null}
 
         <View style={styles.kpiGrid}>
           {kpis.map((item) => {
@@ -125,7 +157,7 @@ export default function AdminPulseScreen() {
           })}
         </View>
 
-        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Command Shortcuts</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Operations Command</Text>
         <View style={styles.shortcutList}>
           {shortcuts.map((s) => {
             const Icon = s.icon;
@@ -161,11 +193,16 @@ export default function AdminPulseScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { padding: 16, gap: 16, paddingBottom: 36 },
+  scroll: { padding: 16, gap: 14, paddingBottom: 36 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  eyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
-  title: { fontSize: 26, fontWeight: '800', marginTop: 2 },
-  sub: { fontSize: 12, marginTop: 2 },
+  logoWrap: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FAF8F4',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  sub: { fontSize: 12, fontWeight: '600' },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   kpiCard: {
     width: '48.3%',
