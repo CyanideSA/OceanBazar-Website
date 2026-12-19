@@ -1,20 +1,20 @@
-import { ADMIN_DARK_COLORS, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
+import { ADMIN_THEME, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
 
 export function useAdminPalette(theme: 'light' | 'dark') {
   if (theme === 'dark') {
     return {
       isDark: true,
-      canvas: ADMIN_DARK_COLORS.canvas,
-      surface: ADMIN_DARK_COLORS.surface,
+      canvas: ADMIN_THEME.dark.bg,
+      surface: ADMIN_THEME.dark.card,
       surfaceMuted: '#2B1B30',
-      plum: '#E5B7E5',
+      plum: ADMIN_THEME.dark.primary,
       plumButton: STOREFRONT_COLORS.plum,
-      gold: ADMIN_DARK_COLORS.gold,
+      gold: ADMIN_THEME.dark.gold,
       goldTint: '#31241B',
-      textPrimary: ADMIN_DARK_COLORS.textPrimary,
-      textSecondary: ADMIN_DARK_COLORS.textSecondary,
+      textPrimary: ADMIN_THEME.dark.text,
+      textSecondary: ADMIN_THEME.dark.textDim,
       textMuted: '#9B8AA0',
-      border: ADMIN_DARK_COLORS.border,
+      border: ADMIN_THEME.dark.border,
       success: '#34D399',
       successSoft: '#0D2E22',
       warning: '#FBBF24',
@@ -28,7 +28,7 @@ export function useAdminPalette(theme: 'light' | 'dark') {
     isDark: false,
     canvas: STOREFRONT_COLORS.canvas,
     surface: STOREFRONT_COLORS.surface,
-    surfaceMuted: STOREFRONT_COLORS.surfaceMuted,
+    surfaceMuted: STOREFRONT_COLORS.surfaceSubtle,
     plum: STOREFRONT_COLORS.plum,
     plumButton: STOREFRONT_COLORS.plum,
     gold: STOREFRONT_COLORS.gold,
@@ -38,10 +38,10 @@ export function useAdminPalette(theme: 'light' | 'dark') {
     textMuted: STOREFRONT_COLORS.textMuted,
     border: STOREFRONT_COLORS.border,
     success: STOREFRONT_COLORS.success,
-    successSoft: STOREFRONT_COLORS.successSoft,
+    successSoft: STOREFRONT_COLORS.successBg,
     warning: STOREFRONT_COLORS.warning,
-    warningSoft: STOREFRONT_COLORS.warningSoft,
+    warningSoft: STOREFRONT_COLORS.warningBg,
     danger: STOREFRONT_COLORS.danger,
-    dangerSoft: STOREFRONT_COLORS.dangerSoft,
+    dangerSoft: STOREFRONT_COLORS.dangerBg,
   };
 }

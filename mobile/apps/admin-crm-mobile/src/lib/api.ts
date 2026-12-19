@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { createAdminSdk, createBloomingApiClient } from '@bloomingbuy/shared-core';
+import { createAdminSdk, createMobileApiClient } from '@bloomingbuy/shared-core';
 import { adminTokenStorage } from './storage';
 
 const API_BASE =
@@ -10,10 +10,10 @@ export function setAdminUnauthorizedHandler(fn: () => void) {
   onUnauthorizedCallback = fn;
 }
 
-export const adminHttp = createBloomingApiClient({
+export const adminHttp = createMobileApiClient({
   baseURL: API_BASE,
+  app: 'admin',
   storage: adminTokenStorage,
-  appVersion: Constants.expoConfig?.version || '1.0.0',
   onUnauthorized: () => {
     onUnauthorizedCallback?.();
   },

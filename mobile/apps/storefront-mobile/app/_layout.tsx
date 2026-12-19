@@ -23,13 +23,14 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     PlayfairDisplay_700Bold,
     Poppins_400Regular,
     Poppins_600SemiBold,
     HindSiliguri_400Regular,
     HindSiliguri_700Bold,
   });
+  const fontsReady = fontsLoaded || Boolean(fontError);
 
   const { setLocale, setBootstrap, setSession, clearSession } = useStoreApp();
 
@@ -63,12 +64,12 @@ export default function RootLayout() {
   }, [clearSession, setBootstrap, setLocale, setSession]);
 
   useEffect(() => {
-    if (fontsLoaded) {
+    if (fontsReady) {
       void SplashScreen.hideAsync();
     }
-  }, [fontsLoaded]);
+  }, [fontsReady]);
 
-  if (!fontsLoaded) return null;
+  if (!fontsReady) return null;
 
   return (
     <SafeAreaProvider>

@@ -17,6 +17,7 @@ export interface LuxuryButtonProps {
   loading?: boolean;
   disabled?: boolean;
   locale?: Locale;
+  icon?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }
@@ -28,6 +29,7 @@ export function LuxuryButton({
   loading = false,
   disabled = false,
   locale = 'en',
+  icon,
   style,
   accessibilityLabel,
 }: LuxuryButtonProps) {
@@ -75,21 +77,24 @@ export function LuxuryButton({
       {loading ? (
         <ActivityIndicator size="small" color={textByVariant} />
       ) : (
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.85}
-          style={[
-            styles.label,
-            {
-              color: textByVariant,
-              fontFamily: getFontFamily(locale, 'bold'),
-              lineHeight: getLineHeight(locale, 15),
-            },
-          ]}
-        >
-          {label}
-        </Text>
+        <>
+          {icon}
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            style={[
+              styles.label,
+              {
+                color: textByVariant,
+                fontFamily: getFontFamily(locale, 'bold'),
+                lineHeight: getLineHeight(locale, 15),
+              },
+            ]}
+          >
+            {label}
+          </Text>
+        </>
       )}
     </Pressable>
   );
@@ -104,6 +109,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+    gap: 8,
   },
   label: {
     fontSize: 15,
