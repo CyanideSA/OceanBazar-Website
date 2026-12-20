@@ -463,6 +463,7 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     ...(extraAnd.length ? { AND: extraAnd } : {}),
   };
 
+  const needsPriceSort = sort === 'price_asc' || sort === 'price_desc';
   const [products, total] = await Promise.all([
     prismaAny.product.findMany({
       where,
@@ -474,18 +475,26 @@ router.get('/', productCache, async (req: Request, res: Response) => {
         productTags: { include: { tags: true } },
         metrics: true,
       },
-      skip,
-      take,
-      orderBy: sort === 'price_asc'
-        ? undefined
-        : sort === 'createdAt_desc'
-        ? { createdAt: 'desc' }
+      skip: needsPriceSort ? 0 : skip,
+      take: needsPriceSort ? 300 : take,
+      orderBy: sort === 'rating_desc'
+        ? [{ ratingAvg: 'desc' }, { reviewCount: 'desc' }]
+        : sort === 'popular'
+        ? [{ reviewCount: 'desc' }, { createdAt: 'desc' }]
         : { createdAt: 'desc' },
     }),
     prismaAny.product.count({ where }),
   ]);
 
-  const formatted = (products as ProductPayload[]).map((p: ProductPayload) => formatProduct(p, lang));
+  let formatted = (products as ProductPayload[]).map((p: ProductPayload) => formatProduct(p, lang));
+  if (needsPriceSort) {
+    formatted.sort((a: any, b: any) => {
+      const pa = Number(a.retailPrice ?? a.pricing?.retail?.price ?? 0);
+      const pb = Number(b.retailPrice ?? b.pricing?.retail?.price ?? 0);
+      return sort === 'price_asc' ? pa - pb : pb - pa;
+    });
+    formatted = formatted.slice(skip, skip + take);
+  }
 
   res.json({
     products: formatted,

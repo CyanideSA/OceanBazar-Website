@@ -5,6 +5,8 @@ import { requireAuth } from '../middleware/auth';
 import { validateCoupon, applyCoupon, type CouponType } from '../utils/couponRules';
 import { calculateOrderTotals } from '../utils/pricing';
 import { getActiveTaxPolicy, getActiveGatewayFeePolicy } from '../services/taxVatSystem';
+import { generateEntityId } from '../utils/hexId';
+import { ADMIN_PORTAL_URL, sendAdminAlertEmail, sendMail, emailWrapper } from '../services/emailService';
 
 const router = Router();
 
@@ -82,14 +84,20 @@ router.get('/settings', async (_req: Request, res: Response) => {
       testimonialCarouselMs: Number(m('testimonialCarouselMs', 6000)),
       supportEmail: m('supportEmail'),
       supportPhone: m('supportPhone'),
+      businessInquiryEmail: m('businessInquiryEmail', 'admin@bloomingbuy.shop'),
       facebookUrl: m('facebookUrl'),
       instagramUrl: m('instagramUrl'),
       twitterUrl: m('twitterUrl'),
       youtubeUrl: m('youtubeUrl'),
+      threadsUrl: m('threadsUrl'),
       logoDarkUrl: m('logoDarkUrl'),
       logoLightUrl: m('logoLightUrl'),
       faviconUrl: m('faviconUrl'),
       contactAddress: m('contactAddress'),
+      legalName: m('legalName'),
+      tradeLicenseNo: m('tradeLicenseNo'),
+      tinNumber: m('tinNumber'),
+      registeredAddress: m('registeredAddress'),
       onlinePaymentsEnabled: false,
       paymentNotice: 'Cash on Delivery only — online payment methods are currently disabled',
       taxPolicy: taxPolicy
@@ -265,10 +273,11 @@ router.get('/notifications', requireAuth, async (req: Request, res: Response) =>
           { user_id: userId },
           { audience: 'all' },
           { audience: 'customers' },
+          { audience: 'customer' },
         ],
       },
       orderBy: { created_at: 'desc' },
-      take: 20,
+      take: 30,
     });
     res.json({ notifications });
   } catch {
@@ -281,7 +290,7 @@ router.post('/notifications/:id/read', requireAuth, async (req: Request, res: Re
   const userId = req.user!.userId;
   try {
     await prisma.notifications.updateMany({
-      where: { id, OR: [{ user_id: userId }, { audience: 'all' }, { audience: 'customers' }] },
+      where: { id, OR: [{ user_id: userId }, { audience: 'all' }, { audience: 'customers' }, { audience: 'customer' }] },
       data: { read_status: true },
     });
     res.json({ ok: true });
@@ -300,6 +309,100 @@ router.post('/notifications/read-all', requireAuth, async (req: Request, res: Re
     res.json({ ok: true });
   } catch {
     res.status(400).json({ error: 'Could not mark notifications as read' });
+  }
+});
+
+/**
+ * POST /api/storefront/business-inquiries
+ * Public partner / brand / bulk inquiry submission — persists to business_inquiries + notifies admin@bloomingbuy.shop.
+ */
+router.post('/business-inquiries', async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const fullName = String(body.fullName || body.name || '').trim();
+    const businessName = String(body.businessName || body.company || '').trim();
+    const email = String(body.email || '').trim().toLowerCase();
+    const phone = String(body.phone || '').trim();
+    const businessType = String(body.businessType || body.inquiryType || 'partnership').trim();
+    const country = String(body.country || 'Bangladesh').trim();
+    const message = String(body.message || '').trim();
+
+    if (!fullName || (!email && !phone) || !message) {
+      res.status(400).json({ error: 'Full name, email or phone, and message are required.' });
+      return;
+    }
+
+    const prismaAny = prisma as any;
+    const inquiry = await prismaAny.business_inquiries.create({
+      data: {
+        id: generateEntityId(),
+        full_name: fullName.slice(0, 255),
+        business_name: businessName ? businessName.slice(0, 255) : null,
+        email: email ? email.slice(0, 255) : null,
+        phone: phone ? phone.slice(0, 50) : null,
+        business_type: businessType.slice(0, 100),
+        country: country.slice(0, 100),
+        message,
+        status: 'pending',
+      },
+    });
+
+    void sendAdminAlertEmail(
+      `New Business Inquiry — ${businessName || fullName}`,
+      `<h2 style="margin:0 0 12px;color:#4B004B;font-size:21px;font-weight:800;">New Business Inquiry</h2>
+       <div style="background:#FBF7F0;border:1px solid #E8DCC8;border-radius:12px;padding:16px;font-size:14px;line-height:1.7;">
+         <div><strong>Name:</strong> ${fullName}</div>
+         ${businessName ? `<div><strong>Company / Brand:</strong> ${businessName}</div>` : ''}
+         <div><strong>Type:</strong> ${businessType} · ${country}</div>
+         <div><strong>Contact:</strong> ${email || '—'} · ${phone || '—'}</div>
+         <div style="margin-top:8px;"><strong>Message:</strong><br/>${message.replace(/\n/g, '<br/>')}</div>
+       </div>
+       <p style="margin:16px 0 0;"><a href="${ADMIN_PORTAL_URL}" style="display:inline-block;padding:12px 24px;background:#830283;color:#FFFFFF;border-radius:999px;text-decoration:none;font-weight:700;font-size:13.5px;">Review in Admin CRM &rarr;</a></p>`,
+      'business_inquiry_admin_alert',
+    ).catch(() => {});
+
+    res.status(201).json({ ok: true, inquiry, message: 'Business inquiry received.' });
+  } catch (err: any) {
+    console.error('[storefront/business-inquiries POST]', err);
+    res.status(500).json({ error: 'Failed to submit business inquiry.' });
+  }
+});
+
+/**
+ * POST /api/storefront/contact
+ * Public customer Contact Us message — emails contact@bloomingbuy.shop and logs cleanly.
+ */
+router.post('/contact', async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const name = String(body.name || body.fullName || '').trim();
+    const email = String(body.email || '').trim().toLowerCase();
+    const phone = String(body.phone || '').trim();
+    const subject = String(body.subject || 'Customer Contact Inquiry').trim();
+    const message = String(body.message || '').trim();
+
+    if (!name || (!email && !phone) || !message) {
+      res.status(400).json({ error: 'Name, email or phone, and message are required.' });
+      return;
+    }
+
+    const contactTo = (process.env.CONTACT_EMAIL || 'contact@bloomingbuy.shop').trim();
+    void sendMail(
+      contactTo,
+      `[Contact Us] ${subject} — ${name}`,
+      emailWrapper(
+        `<h2 style="margin:0 0 12px;color:#4B004B;">New Contact Message</h2>
+         <p><strong>From:</strong> ${name} (${email || 'no email'}${phone ? ` · ${phone}` : ''})</p>
+         <p><strong>Subject:</strong> ${subject}</p>
+         <div style="background:#FBF7F0;border:1px solid #E8DCC8;border-radius:10px;padding:14px;margin-top:10px;">${message.replace(/\n/g, '<br/>')}</div>`,
+      ),
+      'contact_us_message',
+    ).catch(() => {});
+
+    res.status(201).json({ ok: true, message: 'Message received. Our team will reply shortly.' });
+  } catch (err: any) {
+    console.error('[storefront/contact POST]', err);
+    res.status(500).json({ error: 'Failed to send message.' });
   }
 });
 

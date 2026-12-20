@@ -137,7 +137,8 @@ export const authApi = {
   changePassword: (currentPassword: string, newPassword: string) =>
     api.put('/auth/change-password', { currentPassword, newPassword }),
   resendVerification: () => api.post('/auth/resend-verification'),
-  firebaseLogin: (idToken: string) => api.post('/auth/firebase', { idToken }),
+  firebaseLogin: (idToken: string, referralCode?: string) =>
+    api.post('/auth/firebase', { idToken, ...(referralCode ? { referralCode } : {}) }),
 };
 
 // ─── Products ─────────────────────────────────────────────────────────────────
@@ -384,6 +385,7 @@ export const chatApi = {
 
 // ─── Referral ────────────────────────────────────────────────────────────────
 export const referralApi = {
+  validate: (code: string) => api.get('/referral/validate', { params: { code } }),
   myCode: () => api.get('/referral/my-code'),
   stats: () => api.get('/referral/stats'),
   trackClick: (code: string) => api.post('/referral/track-click', { code }),

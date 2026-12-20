@@ -48,6 +48,8 @@ export default function AuthScreen() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [referralCode, setReferralCode] = useState('');
+  const [refStatus, setRefStatus] = useState<{ state: 'idle' | 'valid' | 'invalid'; referrerName?: string; bonus?: number }>({ state: 'idle' });
   const [otpTarget, setOtpTarget] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState('');
@@ -64,6 +66,32 @@ export default function AuthScreen() {
     return trimmed.includes('@') ? trimmed.toLowerCase() : normalizeBdPhone(trimmed);
   };
 
+  React.useEffect(() => {
+    const clean = referralCode.trim().toUpperCase();
+    if (clean.length < 3) {
+      setRefStatus({ state: 'idle' });
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const res = await storefrontApi.validateReferral(clean);
+        if (cancelled) return;
+        if (res?.valid) {
+          setRefStatus({ state: 'valid', referrerName: res.referrerName, bonus: res.welcomeBonusPoints ?? 100 });
+        } else {
+          setRefStatus({ state: 'invalid' });
+        }
+      } catch {
+        if (!cancelled) setRefStatus({ state: 'idle' });
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [referralCode]);
+
   /** 100% Live Google Sign-In via Firebase bloomingbuybd Handoff + Chrome Custom Tab */
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
@@ -77,6 +105,10 @@ export default function AuthScreen() {
         const refresh = extractQueryParam(res.url, 'refresh');
         if (access) {
           await storeTokenStorage.setTokens(access, refresh || undefined);
+          const cleanRef = referralCode.trim().toUpperCase();
+          if (cleanRef) {
+            await storefrontApi.referralClaim(cleanRef).catch(() => {});
+          }
           const meRes = await storefrontApi.me();
           if (meRes?.user) {
             await setSession(meRes.user, access, refresh);
@@ -167,7 +199,8 @@ export default function AuthScreen() {
     }
     setLoading(true);
     try {
-      const res = await storefrontApi.verifyOtp(target, otp.trim(), 'login');
+      const cleanRef = referralCode.trim().toUpperCase();
+      const res = await storefrontApi.verifyOtp(target, otp.trim(), 'login', cleanRef || undefined);
       if (res?.access && res?.user) {
         await setSession(res.user, res.access, res.refreshToken || res.refresh);
         router.back();
@@ -194,17 +227,28 @@ export default function AuthScreen() {
     }
     setLoading(true);
     try {
+      const cleanRef = referralCode.trim().toUpperCase();
       const res = await storefrontApi.register({
         name: name.trim(),
         ...(email.trim() ? { email: email.trim().toLowerCase() } : {}),
         ...(phone.trim() ? { phone: normalizeBdPhone(phone) } : {}),
         password,
+        ...(cleanRef ? { referralCode: cleanRef } : {}),
       });
       if (res?.access && res?.user) {
         await setSession(res.user, res.access, res.refreshToken || res.refresh);
+        if (cleanRef && !res?.referralApplied?.applied) {
+          await storefrontApi.referralClaim(cleanRef).catch(() => {});
+        }
         Alert.alert(
           isBn ? 'স্বাগতম!' : 'Welcome to Blooming Buy!',
-          isBn ? 'আপনার অ্যাকাউন্ট তৈরি হয়েছে এবং ব্লুম পয়েন্ট চালু হয়েছে।' : 'Your account is ready and Bloom Points are active.'
+          cleanRef && refStatus.state === 'valid'
+            ? isBn
+              ? `আপনার অ্যাকাউন্ট তৈরি হয়েছে এবং রেফারেল বোনাস (+${refStatus.bonus ?? 100} ব্লুম পয়েন্ট) যুক্ত হয়েছে!`
+              : `Your account is ready and your +${refStatus.bonus ?? 100} Bloom Points referral bonus has been credited!`
+            : isBn
+              ? 'আপনার অ্যাকাউন্ট তৈরি হয়েছে এবং ব্লুম পয়েন্ট চালু হয়েছে।'
+              : 'Your account is ready and Bloom Points are active.',
         );
         router.back();
         return;
@@ -446,6 +490,30 @@ export default function AuthScreen() {
                   placeholderTextColor={STOREFRONT_COLORS.textMuted}
                   style={styles.input}
                 />
+                <View style={{ gap: 4 }}>
+                  <TextInput
+                    value={referralCode}
+                    onChangeText={(v) => setReferralCode(v.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12))}
+                    autoCapitalize="characters"
+                    placeholder={isBn ? 'রেফারেল কোড (ঐচ্ছিক — বোনাস পয়েন্ট পান)' : 'Referral Code (Optional — earn bonus Bloom Points)'}
+                    placeholderTextColor={STOREFRONT_COLORS.textMuted}
+                    style={[
+                      styles.input,
+                      refStatus.state === 'valid' && { borderColor: STOREFRONT_COLORS.success, backgroundColor: STOREFRONT_COLORS.successBg },
+                    ]}
+                  />
+                  {refStatus.state === 'valid' ? (
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.success }}>
+                      {isBn
+                        ? `✓ ${refStatus.referrerName || 'সদস্যের'} রেফারেল গৃহীত — +${refStatus.bonus ?? 100} বোনাস ব্লুম পয়েন্ট!`
+                        : `✓ Referred by ${refStatus.referrerName || 'a member'} — +${refStatus.bonus ?? 100} bonus Bloom Points!`}
+                    </Text>
+                  ) : refStatus.state === 'invalid' ? (
+                    <Text style={{ fontSize: 11.5, color: STOREFRONT_COLORS.goldInk }}>
+                      {isBn ? 'কোডটি পাওয়া যায়নি (ঐচ্ছিক, খালি রেখেও অ্যাকাউন্ট তৈরি করতে পারেন)।' : 'Code not found (optional — you can still create your account).'}
+                    </Text>
+                  ) : null}
+                </View>
                 <LuxuryButton
                   label={isBn ? 'অ্যাকাউন্ট তৈরি করুন' : 'Create Blooming Buy Account'}
                   loading={loading}

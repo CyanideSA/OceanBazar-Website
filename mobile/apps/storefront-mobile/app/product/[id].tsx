@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Dimensions,
   FlatList,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -22,6 +23,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
   CheckCircle2,
+  Clock,
+  GitCompare,
   Heart,
   MessageCircleQuestion,
   Minus,
@@ -29,14 +32,17 @@ import {
   Plus,
   Share2,
   ShieldCheck,
+  Sparkles,
   Star,
   Tag,
+  ThumbsUp,
   Truck,
   X,
 } from 'lucide-react-native';
 import {
   calculateProductPrice,
   formatBdt,
+  FREE_SHIPPING_THRESHOLD_DEFAULT,
   normalizeMediaUrl,
   optimizeCloudinaryUrl,
   parseTierBands,
@@ -48,20 +54,26 @@ import {
   getLineHeight,
   LuxuryButton,
   RADIUS,
+  SectionHeader,
   STOREFRONT_COLORS,
   TOUCH_MIN,
 } from '@bloomingbuy/design-system';
 import { storefrontApi } from '../../src/lib/api';
-import { useStoreApp } from '../../src/stores/useStoreApp';
+import { MAX_COMPARE_ITEMS, useStoreApp } from '../../src/stores/useStoreApp';
 import { ProductCard } from '../../src/components/ProductCard';
+import { CompareDock } from '../../src/components/CompareDock';
 
-const IMG_WIDTH = Dimensions.get('window').width;
+const SCREEN_WIDTH = Dimensions.get('window').width;
+const IMG_WIDTH = SCREEN_WIDTH;
+const BANNER_WIDTH = SCREEN_WIDTH - 32;
 
 type TabKey = 'description' | 'specs' | 'attributes' | 'tags' | 'reviews' | 'qa';
-
 type DescBlock = { type: 'text'; text: string } | { type: 'image'; url: string };
 
-/** Splits HTML description into text blocks + inline image blocks so embedded product media renders natively! */
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 function parseDescriptionBlocks(raw?: string | null): DescBlock[] {
   if (!raw) return [];
   const blocks: DescBlock[] = [];
@@ -123,11 +135,81 @@ function kvEntries(obj: unknown): Array<[string, string]> {
   return [];
 }
 
+/** Build display tier rows from either tierBands[] or legacy tier1/tier2/tier3 columns (exact Web PricingBlock parity) */
+function buildDisplayTierRows(tierObj: any, basePrice: number) {
+  if (!tierObj || !basePrice) return [];
+  const bands = parseTierBands(tierObj);
+  if (bands.length > 0) {
+    const rows: Array<{ label: string; minQty: number; maxQty: number | null; discountPct: number; unitPrice: number }> = [];
+    if (bands[0].minQty > 1) {
+      rows.push({
+        label: bands[0].minQty === 2 ? '1' : `1 – ${bands[0].minQty - 1}`,
+        minQty: 1,
+        maxQty: bands[0].minQty - 1,
+        discountPct: 0,
+        unitPrice: basePrice,
+      });
+    }
+    for (const b of bands) {
+      const unit = b.price != null && Number.isFinite(b.price) ? round2(b.price) : round2(basePrice * (1 - b.discountPct / 100));
+      rows.push({
+        label: b.maxQty != null ? `${b.minQty} – ${b.maxQty}` : `${b.minQty}+`,
+        minQty: b.minQty,
+        maxQty: b.maxQty,
+        discountPct: b.discountPct,
+        unitPrice: unit,
+      });
+    }
+    return rows;
+  }
+
+  const legacy = [
+    { min: Number(tierObj.tier1MinQty || 0), disc: Number(tierObj.tier1Discount || 0) },
+    { min: Number(tierObj.tier2MinQty || 0), disc: Number(tierObj.tier2Discount || 0) },
+    { min: Number(tierObj.tier3MinQty || 0), disc: Number(tierObj.tier3Discount || 0) },
+  ].filter((x) => x.min > 0 && x.disc > 0).sort((a, b) => a.min - b.min);
+
+  if (legacy.length === 0) return [];
+  const rows: Array<{ label: string; minQty: number; maxQty: number | null; discountPct: number; unitPrice: number }> = [];
+  if (legacy[0].min > 1) {
+    rows.push({
+      label: legacy[0].min === 2 ? '1' : `1 – ${legacy[0].min - 1}`,
+      minQty: 1,
+      maxQty: legacy[0].min - 1,
+      discountPct: 0,
+      unitPrice: basePrice,
+    });
+  }
+  legacy.forEach((t, idx) => {
+    const nextMin = legacy[idx + 1]?.min;
+    rows.push({
+      label: nextMin ? `${t.min} – ${nextMin - 1}` : `${t.min}+`,
+      minQty: t.min,
+      maxQty: nextMin ? nextMin - 1 : null,
+      discountPct: t.disc,
+      unitPrice: round2(basePrice * (1 - t.disc / 100)),
+    });
+  });
+  return rows;
+}
+
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
-  const { locale, shoppingMode, user, addToCart } = useStoreApp();
+  const {
+    locale,
+    shoppingMode,
+    user,
+    addToCart,
+    compareIds,
+    toggleCompare,
+    recentlyViewed,
+    trackRecentlyViewed,
+  } = useStoreApp();
   const isBn = locale === 'bn';
+
+  const bannerRef = useRef<FlatList<any>>(null);
+  const [bannerIdx, setBannerIdx] = useState(0);
 
   const productQ = useQuery({
     queryKey: ['product', id, locale],
@@ -137,14 +219,71 @@ export default function ProductDetailScreen() {
 
   const resolvedProduct: any = productQ.data?.product || ((productQ.data as any)?.id ? productQ.data : null);
 
-  const relatedQ = useQuery({
-    queryKey: ['related-products', resolvedProduct?.categoryId, locale],
+  // Track Recently Viewed automatically on mount (exact Web useTrackRecentlyViewed parity)
+  useEffect(() => {
+    if (!resolvedProduct?.id) return;
+    const price = Number(resolvedProduct.retailPrice ?? resolvedProduct.pricing?.retail?.price ?? 0);
+    const img =
+      resolvedProduct.primaryImage ||
+      (Array.isArray(resolvedProduct.images) ? resolvedProduct.images[0]?.url : null) ||
+      null;
+    trackRecentlyViewed({
+      id: String(resolvedProduct.id),
+      title: String(resolvedProduct.title || ''),
+      image: img ? normalizeMediaUrl(img) : null,
+      price,
+    });
+  }, [resolvedProduct?.id, resolvedProduct?.title, resolvedProduct?.retailPrice, resolvedProduct?.primaryImage, trackRecentlyViewed]);
+
+  // Web-Parity Related Sections (3 distinct queries: Similar in Category, More Products For You, Featured Picks)
+  const similarQ = useQuery({
+    queryKey: ['pdp-similar', resolvedProduct?.categoryId, resolvedProduct?.id, locale],
     queryFn: () =>
       storefrontApi.products({
         limit: 8,
         lang: locale,
-        ...(resolvedProduct?.categoryId ? { category: resolvedProduct.categoryId } : { collection: 'featured' }),
+        excludeId: String(resolvedProduct.id),
+        ...(resolvedProduct?.categoryId ? { category: resolvedProduct.categoryId } : {}),
       }),
+    enabled: Boolean(resolvedProduct?.id),
+  });
+
+  const moreForYouQ = useQuery({
+    queryKey: ['pdp-more', resolvedProduct?.id, locale],
+    queryFn: () =>
+      storefrontApi.products({
+        limit: 8,
+        lang: locale,
+        excludeId: String(resolvedProduct.id),
+      }),
+    enabled: Boolean(resolvedProduct?.id),
+  });
+
+  const featuredPicksQ = useQuery({
+    queryKey: ['pdp-featured', resolvedProduct?.id, locale],
+    queryFn: () =>
+      storefrontApi.products({
+        collection: 'featured',
+        limit: 8,
+        lang: locale,
+        excludeId: String(resolvedProduct.id),
+      }),
+    enabled: Boolean(resolvedProduct?.id),
+  });
+
+  const [reviewSort, setReviewSort] = useState<'newest' | 'helpful' | 'highest' | 'lowest'>('newest');
+  const [reviewFilterStar, setReviewFilterStar] = useState<number | undefined>(undefined);
+
+  const reviewsQ = useQuery({
+    queryKey: ['product-reviews', resolvedProduct?.id, reviewSort, reviewFilterStar],
+    queryFn: () =>
+      storefrontApi
+        .productReviews(String(resolvedProduct.id), {
+          sort: reviewSort,
+          rating: reviewFilterStar,
+          limit: 20,
+        })
+        .catch(() => ({ reviews: [] })),
     enabled: Boolean(resolvedProduct?.id),
   });
 
@@ -166,21 +305,49 @@ export default function ProductDetailScreen() {
   const [reviewComment, setReviewComment] = useState('');
   const [qaQuestion, setQaQuestion] = useState('');
 
+  // Auto-rotate product banners every 6s (exact Web ProductBannerCarousel parity)
+  const banners: any[] = Array.isArray(resolvedProduct?.banners)
+    ? resolvedProduct.banners.filter((b: any) => b && (b.imageUrl || b.url))
+    : [];
+
+  useEffect(() => {
+    if (banners.length <= 1) return;
+    const t = setInterval(() => {
+      setBannerIdx((prev) => {
+        const next = (prev + 1) % banners.length;
+        bannerRef.current?.scrollToIndex({ index: next, animated: true });
+        return next;
+      });
+    }, 6000);
+    return () => clearInterval(t);
+  }, [banners.length]);
+
   const reviewMut = useMutation({
     mutationFn: () =>
       storefrontApi.submitReview({
         productId: String(resolvedProduct?.id),
         rating: reviewRating,
         title: reviewTitle.trim() || undefined,
+        body: reviewComment.trim(),
         comment: reviewComment.trim(),
+        lang: locale,
       }),
     onSuccess: () => {
       setReviewTitle('');
       setReviewComment('');
-      Alert.alert(isBn ? 'ধন্যবাদ!' : 'Thank You!', isBn ? 'আপনার রিভিউ জমা হয়েছে।' : 'Your review has been submitted.');
+      Alert.alert(
+        isBn ? 'ধন্যবাদ!' : 'Thank You!',
+        isBn ? 'আপনার রিভিউ জমা হয়েছে এবং অনুমোদনের পর প্রদর্শিত হবে।' : 'Your review has been submitted.',
+      );
+      void qc.invalidateQueries({ queryKey: ['product-reviews', resolvedProduct?.id] });
       void qc.invalidateQueries({ queryKey: ['product', id, locale] });
     },
     onError: (err: any) => Alert.alert('Review Error', err?.response?.data?.error || 'Could not submit review.'),
+  });
+
+  const helpfulMut = useMutation({
+    mutationFn: (revId: string) => storefrontApi.markReviewHelpful(revId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['product-reviews', resolvedProduct?.id] }),
   });
 
   const qaMut = useMutation({
@@ -192,7 +359,10 @@ export default function ProductDetailScreen() {
       }),
     onSuccess: () => {
       setQaQuestion('');
-      Alert.alert(isBn ? 'প্রশ্ন জমা হয়েছে' : 'Question Submitted', isBn ? 'আমাদের টিম শীঘ্রই উত্তর দেবে।' : 'Our team will answer your question shortly.');
+      Alert.alert(
+        isBn ? 'প্রশ্ন জমা হয়েছে' : 'Question Submitted',
+        isBn ? 'আমাদের টিম শীঘ্রই উত্তর দেবে।' : 'Our team will answer your question shortly.',
+      );
       void qc.invalidateQueries({ queryKey: ['product-qa', resolvedProduct?.id] });
     },
     onError: (err: any) => Alert.alert('Q&A Error', err?.response?.data?.error || 'Could not submit question.'),
@@ -229,25 +399,50 @@ export default function ProductDetailScreen() {
   const options: any[] = Array.isArray(resolvedProduct.options) ? resolvedProduct.options : [];
   const activeVariant = variants.find((v: any) => v.id === selectedVariantId) || null;
   const effectiveStock = Number(activeVariant ? activeVariant.stock : resolvedProduct.stock ?? 0);
-  const isWholesaleMode = shoppingMode === 'wholesale' && user?.userType === 'wholesale';
+
+  // Wholesale is STRICTLY hidden unless the signed-in user is an admin-approved wholesale member!
+  const isApprovedWholesaleUser = user?.userType === 'wholesale';
+  const wholesaleAvailable = isApprovedWholesaleUser && Boolean(resolvedProduct.pricing?.wholesale);
+  const moq = Math.max(1, Number(resolvedProduct.moq || 1));
+  const isWholesaleActive = wholesaleAvailable && (shoppingMode === 'wholesale' || qty >= moq) && qty >= moq;
+
+  const retailHardMax = Math.min(
+    Number(resolvedProduct.pricing?.retail?.tier3MinQty || 25),
+    Math.max(1, effectiveStock),
+  );
+  const maxAllowedQty = isApprovedWholesaleUser ? Math.max(1, effectiveStock) : Math.max(1, retailHardMax);
 
   const calc = calculateProductPrice(
-    isWholesaleMode ? 'wholesale' : 'retail',
+    isWholesaleActive ? 'wholesale' : 'retail',
     resolvedProduct.pricing,
     qty,
-    resolvedProduct.moq || 1,
+    moq,
     activeVariant?.priceOverride ?? null,
   );
-  const displayPrice = calc.unitPrice || Number(resolvedProduct.retailPrice || 0);
-  const compareAt = Number(activeVariant?.compareAtPrice || resolvedProduct.pricing?.retail?.compareAt || 0);
-  const discountPct = compareAt > displayPrice && displayPrice > 0
-    ? Math.round(((compareAt - displayPrice) / compareAt) * 100)
-    : 0;
 
-  const retailBands = parseTierBands(resolvedProduct.pricing?.retail);
-  const wholesaleBands = parseTierBands(resolvedProduct.pricing?.wholesale);
+  const baseRetailPrice = Number(activeVariant?.priceOverride ?? resolvedProduct.pricing?.retail?.price ?? resolvedProduct.retailPrice ?? 0);
+  const baseWholesalePrice = Number(activeVariant?.priceOverride ?? resolvedProduct.pricing?.wholesale?.price ?? resolvedProduct.wholesalePrice ?? baseRetailPrice);
+  const activeBasePrice = isWholesaleActive ? baseWholesalePrice : baseRetailPrice;
 
-  // Combine images + videos into a single swipeable media gallery (exact Web parity!)
+  const displayPrice = calc.unitPrice || baseRetailPrice;
+  const lineTotal = round2(displayPrice * qty);
+
+  const rawCompareAt = Number(activeVariant?.compareAtPrice || resolvedProduct.pricing?.retail?.compareAt || 0);
+  const previousUnitPrice =
+    rawCompareAt > displayPrice ? rawCompareAt : calc.discountPct > 0 && activeBasePrice > displayPrice ? activeBasePrice : 0;
+  const previousLineTotal = previousUnitPrice > 0 ? round2(previousUnitPrice * qty) : 0;
+  const totalSavings = previousLineTotal > lineTotal ? round2(previousLineTotal - lineTotal) : 0;
+  const discountPctRibbon = previousUnitPrice > displayPrice && displayPrice > 0
+    ? Math.round(((previousUnitPrice - displayPrice) / previousUnitPrice) * 100)
+    : calc.discountPct;
+
+  const activeTierObj = isWholesaleActive ? resolvedProduct.pricing?.wholesale : resolvedProduct.pricing?.retail;
+  const tierRows = buildDisplayTierRows(activeTierObj, activeBasePrice);
+
+  const orderCount = Number(resolvedProduct.orderCount ?? 0);
+  const inCompare = compareIds.includes(String(resolvedProduct.id));
+
+  // Media gallery (images + videos)
   const rawImages: any[] = Array.isArray(resolvedProduct.images) ? resolvedProduct.images : [];
   const gallery: Array<{ id: string; url: string; isVideo: boolean }> = rawImages.length > 0
     ? rawImages.map((img: any, i: number) => ({
@@ -259,7 +454,6 @@ export default function ProductDetailScreen() {
       ? [{ id: 'p', url: normalizeMediaUrl(resolvedProduct.primaryImage), isVideo: false }]
       : [];
 
-  const banners: any[] = Array.isArray(resolvedProduct.banners) ? resolvedProduct.banners : [];
   const specEntries = kvEntries(resolvedProduct.specifications);
   const attrEntries = [
     ...kvEntries(resolvedProduct.attributes),
@@ -274,10 +468,18 @@ export default function ProductDetailScreen() {
         .filter((t: any) => t.name)
     : [];
   const trustBadges: any[] = Array.isArray(resolvedProduct.trustBadges) ? resolvedProduct.trustBadges : [];
-  const reviewsList: any[] = Array.isArray(resolvedProduct.reviews) ? resolvedProduct.reviews : [];
+  const reviewsList: any[] = Array.isArray(reviewsQ.data?.reviews) && reviewsQ.data.reviews.length > 0
+    ? reviewsQ.data.reviews
+    : Array.isArray(resolvedProduct.reviews)
+      ? resolvedProduct.reviews
+      : [];
   const qaItems: any[] = Array.isArray(qaQ.data?.qa) ? qaQ.data.qa : [];
   const blogPosts: any[] = Array.isArray(resolvedProduct.blogPosts) ? resolvedProduct.blogPosts : [];
-  const relatedProducts: ProductItem[] = (relatedQ.data?.products || []).filter((p) => p.id !== resolvedProduct.id).slice(0, 8);
+
+  const otherRecentlyViewed = recentlyViewed.filter((r) => r.id !== String(resolvedProduct.id)).slice(0, 6);
+  const similarProducts: ProductItem[] = (similarQ.data?.products || []).filter((p) => p.id !== resolvedProduct.id).slice(0, 8);
+  const moreForYouProducts: ProductItem[] = (moreForYouQ.data?.products || []).filter((p) => p.id !== resolvedProduct.id).slice(0, 8);
+  const featuredPicks: ProductItem[] = (featuredPicksQ.data?.products || []).filter((p) => p.id !== resolvedProduct.id).slice(0, 8);
 
   const handleSelectOptionValue = (optName: string, valLabel: string) => {
     const next = { ...selectedOptions, [optName]: valLabel };
@@ -287,6 +489,20 @@ export default function ProductDetailScreen() {
       return Object.entries(next).every(([k, val]) => String(attrs[k] || '').toLowerCase() === val.toLowerCase());
     });
     if (hit) setSelectedVariantId(hit.id);
+  };
+
+  const handleComparePress = () => {
+    const res = toggleCompare(String(resolvedProduct.id));
+    if (res.full) {
+      Alert.alert(
+        isBn ? 'তুলনা তালিকা পূর্ণ' : 'Compare List Full',
+        isBn
+          ? `সর্বোচ্চ ${MAX_COMPARE_ITEMS}টি পণ্য তুলনা করা যায়। আগে একটি মুছুন।`
+          : `Compare list is full (max ${MAX_COMPARE_ITEMS}). Remove an item first.`,
+      );
+    } else {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
   };
 
   const handleAdd = (buyNow = false) => {
@@ -324,8 +540,8 @@ export default function ProductDetailScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
-        {/* 1. Full Media Gallery (Images + Videos + Fullscreen Zoom) */}
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 150 }}>
+        {/* 1. MEDIA GALLERY (Images + Videos + Fullscreen Zoom) */}
         <View style={{ position: 'relative' }}>
           <FlatList
             data={gallery}
@@ -364,14 +580,21 @@ export default function ProductDetailScreen() {
                 fill={wished ? STOREFRONT_COLORS.danger : 'none'}
               />
             </Pressable>
+            <Pressable
+              onPress={handleComparePress}
+              style={[styles.iconCircle, inCompare && { backgroundColor: STOREFRONT_COLORS.plum }]}
+              accessibilityLabel="Compare"
+            >
+              <GitCompare size={19} color={inCompare ? '#FFFFFF' : STOREFRONT_COLORS.plum} />
+            </Pressable>
             <Pressable onPress={handleShare} style={styles.iconCircle} accessibilityLabel="Share">
               <Share2 size={19} color={STOREFRONT_COLORS.plum} />
             </Pressable>
           </View>
 
-          {discountPct > 0 ? (
+          {discountPctRibbon > 0 ? (
             <View style={styles.discountRibbon}>
-              <Text style={styles.discountText}>-{discountPct}% OFF</Text>
+              <Text style={styles.discountText}>-{discountPctRibbon}% OFF</Text>
             </View>
           ) : null}
 
@@ -406,7 +629,7 @@ export default function ProductDetailScreen() {
         ) : null}
 
         <View style={styles.body}>
-          {/* 2. Brand, Stock, Title, Rating, SKU, Price */}
+          {/* 2. BRAND, STOCK, TITLE, RATING + ORDER COUNT + COMPARE ACTION */}
           <View style={styles.metaTopRow}>
             <Text style={styles.brand}>
               {resolvedProduct.brandDetail
@@ -434,51 +657,57 @@ export default function ProductDetailScreen() {
             {resolvedProduct.title}
           </Text>
 
-          <View style={styles.ratingRow}>
-            <Star size={15} color={STOREFRONT_COLORS.goldInk} fill={STOREFRONT_COLORS.gold} />
-            <Text style={styles.ratingText}>
-              {Number(resolvedProduct.ratingAvg || 4.9).toFixed(1)} ({resolvedProduct.reviewCount || reviewsList.length || 0}{' '}
-              {isBn ? 'রিভিউ' : 'reviews'})
+          {/* Rating + Divider + Order Count (Exact Web ProductDetailClient parity) */}
+          <View style={styles.ratingOrderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Star size={15} color={STOREFRONT_COLORS.goldInk} fill={STOREFRONT_COLORS.gold} />
+              <Text style={styles.ratingText}>
+                {Number(resolvedProduct.ratingAvg || 4.9).toFixed(1)} ({resolvedProduct.reviewCount || reviewsList.length || 0})
+              </Text>
+            </View>
+            <View style={styles.vertDiv} />
+            <Text style={styles.orderCountText}>
+              {isBn ? 'অর্ডার: ' : 'Orders: '}
+              <Text style={styles.orderCountNum}>{orderCount.toLocaleString()}</Text>
             </Text>
-            {resolvedProduct.sku ? <Text style={styles.skuText}>· SKU: {activeVariant?.sku || resolvedProduct.sku}</Text> : null}
-          </View>
-
-          <View style={styles.priceRow}>
-            <Text style={styles.price}>{formatBdt(displayPrice, locale)}</Text>
-            {compareAt > displayPrice ? (
-              <Text style={styles.compareAt}>{formatBdt(compareAt, locale)}</Text>
+            {resolvedProduct.sku ? (
+              <>
+                <View style={styles.vertDiv} />
+                <Text style={styles.skuText}>SKU: {activeVariant?.sku || resolvedProduct.sku}</Text>
+              </>
             ) : null}
-            {isWholesaleMode ? <BadgePill label="WHOLESALE RATE" tone="magenta" /> : null}
           </View>
 
-          {/* 3. Trust Guarantee Strip + Product-Linked Trust Badges */}
-          <View style={styles.guaranteeRow}>
-            <View style={styles.guaranteeItem}>
-              <Truck size={15} color={STOREFRONT_COLORS.plum} />
-              <Text style={styles.guaranteeText}>{isBn ? 'ক্যাশ অন ডেলিভারি' : 'Cash on Delivery'}</Text>
-            </View>
-            <View style={styles.guaranteeItem}>
-              <ShieldCheck size={15} color={STOREFRONT_COLORS.plum} />
-              <Text style={styles.guaranteeText}>{isBn ? '১০০% অরিজিনাল' : '100% Authentic'}</Text>
-            </View>
+          {/* Actions Strip: Wishlist + Compare + Share */}
+          <View style={styles.actionsBar}>
+            <Pressable
+              onPress={handleComparePress}
+              style={[styles.actionChip, inCompare && styles.actionChipActive]}
+            >
+              <GitCompare size={14} color={inCompare ? '#FFFFFF' : STOREFRONT_COLORS.plum} />
+              <Text style={[styles.actionChipText, inCompare && { color: '#FFFFFF' }]}>
+                {inCompare
+                  ? isBn ? 'তুলনায় যুক্ত ✓' : 'In Compare ✓'
+                  : isBn ? 'তুলনা করুন' : 'Compare'}
+              </Text>
+            </Pressable>
+            <Pressable onPress={() => (user ? wishMut.mutate() : router.push('/auth'))} style={styles.actionChip}>
+              <Heart
+                size={14}
+                color={wished ? STOREFRONT_COLORS.danger : STOREFRONT_COLORS.plum}
+                fill={wished ? STOREFRONT_COLORS.danger : 'none'}
+              />
+              <Text style={styles.actionChipText}>
+                {wished ? (isBn ? 'সেভ করা হয়েছে' : 'Saved') : (isBn ? 'উইশলিস্ট' : 'Wishlist')}
+              </Text>
+            </Pressable>
+            <Pressable onPress={handleShare} style={styles.actionChip}>
+              <Share2 size={14} color={STOREFRONT_COLORS.plum} />
+              <Text style={styles.actionChipText}>{isBn ? 'শেয়ার' : 'Share'}</Text>
+            </Pressable>
           </View>
 
-          {trustBadges.length > 0 ? (
-            <View style={styles.pillWrap}>
-              {trustBadges.map((b: any) => (
-                <Pressable
-                  key={b.id}
-                  onPress={() => router.push({ pathname: '/(tabs)/shop', params: { trustBadge: b.slug } })}
-                  style={styles.trustPill}
-                >
-                  <ShieldCheck size={13} color={STOREFRONT_COLORS.plum} />
-                  <Text style={styles.trustPillText}>{isBn ? b.nameBn || b.nameEn : b.nameEn}</Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-
-          {/* 4. Options & Variants Selector (Color Swatches + Pills — Exact Web Parity) */}
+          {/* 3. OPTIONS & VARIANTS SELECTOR */}
           {options.length > 0 ? (
             <View style={styles.cardBox}>
               {options.map((opt: any) => {
@@ -497,9 +726,7 @@ export default function ProductDetailScreen() {
                             onPress={() => handleSelectOptionValue(optName, vLabel)}
                             style={[styles.variantChip, active && styles.variantChipActive]}
                           >
-                            {val.hex ? (
-                              <View style={[styles.colorDot, { backgroundColor: val.hex }]} />
-                            ) : null}
+                            {val.hex ? <View style={[styles.colorDot, { backgroundColor: val.hex }]} /> : null}
                             <Text style={[styles.variantText, active && { color: '#FFFFFF' }]}>{vLabel}</Text>
                           </Pressable>
                         );
@@ -522,7 +749,7 @@ export default function ProductDetailScreen() {
                       style={[styles.variantChip, active && styles.variantChipActive]}
                     >
                       <Text style={[styles.variantText, active && { color: '#FFFFFF' }]}>
-                        {v.label || v.nameEn || v.sku}
+                        {v.label || v.name || v.nameEn || v.sku}
                       </Text>
                     </Pressable>
                   );
@@ -531,64 +758,219 @@ export default function ProductDetailScreen() {
             </View>
           ) : null}
 
-          {/* 5. Tiered Pricing Table (Retail & Wholesale — Exact Web Parity) */}
-          {(retailBands.length > 0 || (isWholesaleMode && wholesaleBands.length > 0)) ? (
-            <View style={styles.cardBox}>
-              <Text style={styles.secLabel}>
-                {isWholesaleMode
-                  ? isBn ? 'হোলসেল টিয়ার প্রাইসিং' : 'Wholesale Tiered Pricing'
-                  : isBn ? 'বেশি কিনলে আরও ছাড় (টিয়ার প্রাইসিং)' : 'Volume Tier Pricing'}
-              </Text>
-              {(isWholesaleMode && wholesaleBands.length > 0 ? wholesaleBands : retailBands).map((b, i) => (
-                <View key={i} style={styles.tierRow}>
-                  <Text style={styles.tierQty}>
-                    {b.minQty}{b.maxQty ? ` – ${b.maxQty}` : '+'} {isBn ? 'পিস' : 'pcs'}
+          {/* 4. COMPLEX PRICING CRITERIA MODEL + "YOU SAVE ৳..." (Exact Web PricingBlock Parity!) */}
+          {/* NOTE: Retail/Wholesale labels are ONLY shown if the customer is an admin-approved wholesale member */}
+          <View
+            style={[
+              styles.pricingCard,
+              isWholesaleActive && styles.pricingCardWholesale,
+            ]}
+          >
+            {/* Quantity Stepper Row above price */}
+            <View style={styles.qtyRowInner}>
+              <View>
+                <Text style={styles.secLabel}>{isBn ? 'পরিমাণ' : 'Quantity'}</Text>
+                {wholesaleAvailable && !isWholesaleActive ? (
+                  <Text style={styles.moqHint}>
+                    {isBn ? `(হোলসেল শুরু ${moq}+ পিস থেকে)` : `(Wholesale starts from ${moq}+)`}
                   </Text>
-                  <BadgePill label={`-${b.discountPct}% OFF`} tone="gold" />
+                ) : null}
+              </View>
+              <View style={styles.stepper}>
+                <Pressable onPress={() => setQty((q) => Math.max(1, q - 1))} style={styles.stepBtn}>
+                  <Minus size={16} color={STOREFRONT_COLORS.plum} />
+                </Pressable>
+                <TextInput
+                  value={String(qty)}
+                  onChangeText={(t) => {
+                    const n = parseInt(t.replace(/[^\d]/g, ''), 10);
+                    if (Number.isFinite(n) && n >= 1) setQty(Math.min(maxAllowedQty, n));
+                    else if (t === '') setQty(1);
+                  }}
+                  keyboardType="number-pad"
+                  style={styles.qtyInput}
+                />
+                <Pressable onPress={() => setQty((q) => Math.min(maxAllowedQty, q + 1))} style={styles.stepBtn}>
+                  <Plus size={16} color={STOREFRONT_COLORS.plum} />
+                </Pressable>
+              </View>
+            </View>
+
+            {/* Active Mode / Volume Discount Badges */}
+            <View style={styles.pricingBadgesRow}>
+              {isApprovedWholesaleUser ? (
+                <BadgePill
+                  label={isWholesaleActive ? (isBn ? 'হোলসেল রেট' : 'Wholesale') : (isBn ? 'রিটেইল রেট' : 'Retail')}
+                  tone={isWholesaleActive ? 'gold' : 'plum'}
+                />
+              ) : null}
+              {calc.discountPct > 0 ? (
+                <BadgePill
+                  label={isBn ? `-${calc.discountPct}% ভলিউম ছাড়` : `-${calc.discountPct}% volume tier`}
+                  tone="success"
+                />
+              ) : null}
+            </View>
+
+            {/* Unit Price Row */}
+            <View style={styles.priceRow}>
+              <Text style={styles.price}>{formatBdt(displayPrice, locale)}</Text>
+              <Text style={styles.perUnit}>{isBn ? '/ পিস' : '/ unit'}</Text>
+              {previousUnitPrice > displayPrice ? (
+                <Text style={styles.compareAt}>{formatBdt(previousUnitPrice, locale)}</Text>
+              ) : null}
+            </View>
+
+            {/* Total Box + "You save ৳..." (Exact Web PricingBlock Gradient Box) */}
+            <View style={styles.totalSavingsBox}>
+              <View style={styles.metaTopRow}>
+                <Text style={styles.totalBoxLabel}>
+                  {isBn ? `মোট (${qty}টি)` : `Total (${qty} ${qty === 1 ? 'item' : 'items'})`}
+                </Text>
+                <Text style={styles.totalBoxAmount}>{formatBdt(lineTotal, locale)}</Text>
+              </View>
+              {totalSavings > 0 ? (
+                <View style={[styles.metaTopRow, { marginTop: 4 }]}>
+                  <Text style={styles.youSaveText}>
+                    {isBn
+                      ? `আপনার সাশ্রয় ${formatBdt(totalSavings, locale)}`
+                      : `You save ${formatBdt(totalSavings, locale)}`}
+                  </Text>
+                  <Text style={styles.prevTotalStrike}>{formatBdt(previousLineTotal, locale)}</Text>
                 </View>
+              ) : null}
+            </View>
+
+            {/* Interactive Volume Tier Pricing Table (Qty Range | Discount | Unit) */}
+            {tierRows.length > 0 ? (
+              <View style={styles.tierTable}>
+                <View style={styles.tierTableHead}>
+                  <Text style={[styles.tierHeadCell, { flex: 1.2 }]}>{isBn ? 'পরিমাণ' : 'Qty Range'}</Text>
+                  <Text style={[styles.tierHeadCell, { flex: 0.9, textAlign: 'center' }]}>{isBn ? 'ছাড়' : 'Discount'}</Text>
+                  <Text style={[styles.tierHeadCell, { flex: 1, textAlign: 'right' }]}>{isBn ? 'প্রতি পিস' : 'Unit'}</Text>
+                </View>
+                {tierRows.map((row, idx) => {
+                  const isCurrentRow = qty >= row.minQty && (row.maxQty == null || qty <= row.maxQty);
+                  return (
+                    <Pressable
+                      key={idx}
+                      onPress={() => setQty(Math.min(maxAllowedQty, row.minQty))}
+                      style={[styles.tierTableRow, isCurrentRow && styles.tierTableRowActive]}
+                    >
+                      <Text style={[styles.tierCell, { flex: 1.2 }, isCurrentRow && styles.tierCellActive]}>
+                        {row.label} {isBn ? 'পিস' : 'pcs'}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.tierCell,
+                          { flex: 0.9, textAlign: 'center', color: row.discountPct > 0 ? STOREFRONT_COLORS.success : STOREFRONT_COLORS.textMuted },
+                          isCurrentRow && { fontWeight: '800' },
+                        ]}
+                      >
+                        {row.discountPct > 0 ? `-${row.discountPct}%` : '—'}
+                      </Text>
+                      <Text style={[styles.tierCell, { flex: 1, textAlign: 'right' }, isCurrentRow && styles.tierCellActive]}>
+                        {formatBdt(row.unitPrice, locale)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {/* Wholesale MOQ Met Pill (Approved Wholesale Members Only) */}
+            {isWholesaleActive ? (
+              <View style={styles.moqMetBanner}>
+                <Sparkles size={14} color={STOREFRONT_COLORS.goldInk} />
+                <Text style={styles.moqMetText}>
+                  {isBn ? 'MOQ পূরণ হয়েছে — হোলসেল মূল্য প্রযোজ্য' : 'Meets MOQ — wholesale price applies'}
+                </Text>
+              </View>
+            ) : null}
+
+            {/* Free Shipping Unlocked Banner */}
+            {lineTotal >= FREE_SHIPPING_THRESHOLD_DEFAULT ? (
+              <View style={styles.freeShipBanner}>
+                <CheckCircle2 size={14} color={STOREFRONT_COLORS.success} />
+                <Text style={styles.freeShipText}>
+                  {isBn ? 'এই অর্ডারে ফ্রি ডেলিভারি আনলক হয়েছে!' : 'Free shipping + no service charge on this order'}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* 5. ORDER PROTECTION & TRUST BADGES */}
+          <View style={styles.guaranteeRow}>
+            <View style={styles.guaranteeItem}>
+              <Truck size={15} color={STOREFRONT_COLORS.plum} />
+              <Text style={styles.guaranteeText}>{isBn ? 'ক্যাশ অন ডেলিভারি' : 'Cash on Delivery'}</Text>
+            </View>
+            <View style={styles.guaranteeItem}>
+              <ShieldCheck size={15} color={STOREFRONT_COLORS.plum} />
+              <Text style={styles.guaranteeText}>{isBn ? '১০০% অরিজিনাল গ্যারান্টি' : '100% Genuine Product'}</Text>
+            </View>
+          </View>
+
+          {trustBadges.length > 0 ? (
+            <View style={styles.pillWrap}>
+              {trustBadges.map((b: any) => (
+                <Pressable
+                  key={b.id}
+                  onPress={() => router.push({ pathname: '/(tabs)/shop', params: { trustBadge: b.slug } })}
+                  style={styles.trustPill}
+                >
+                  <ShieldCheck size={13} color={STOREFRONT_COLORS.plum} />
+                  <Text style={styles.trustPillText}>{isBn ? b.nameBn || b.nameEn : b.nameEn}</Text>
+                </Pressable>
               ))}
             </View>
           ) : null}
 
-          {/* 6. Quantity Stepper */}
-          <View style={styles.qtyRow}>
-            <Text style={styles.secLabel}>{isBn ? 'পরিমাণ' : 'Quantity'}</Text>
-            <View style={styles.stepper}>
-              <Pressable
-                onPress={() => setQty((q) => Math.max(resolvedProduct.moq || 1, q - 1))}
-                style={styles.stepBtn}
-              >
-                <Minus size={16} color={STOREFRONT_COLORS.plum} />
-              </Pressable>
-              <Text style={styles.qtyVal}>{qty}</Text>
-              <Pressable
-                onPress={() => setQty((q) => Math.min(Math.max(1, effectiveStock), q + 1))}
-                style={styles.stepBtn}
-              >
-                <Plus size={16} color={STOREFRONT_COLORS.plum} />
-              </Pressable>
-            </View>
-          </View>
-
-          {/* 7. Product Banners (if uploaded in Media section!) */}
+          {/* 6. PRODUCT BANNER CAROUSEL (Auto-rotating 3:1 Web Parity!) */}
           {banners.length > 0 ? (
-            <View style={{ gap: 10 }}>
-              {banners.map((bn: any, i: number) => {
-                const url = normalizeMediaUrl(typeof bn === 'string' ? bn : bn.url);
-                if (!url) return null;
-                return (
-                  <Image
-                    key={i}
-                    source={{ uri: optimizeCloudinaryUrl(url, 960) }}
-                    style={styles.productBannerImg}
-                    contentFit="cover"
-                  />
-                );
-              })}
+            <View style={{ gap: 8 }}>
+              <FlatList
+                ref={bannerRef}
+                data={banners}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                keyExtractor={(b, i) => String(b.id || i)}
+                getItemLayout={(_, index) => ({ length: BANNER_WIDTH, offset: BANNER_WIDTH * index, index })}
+                onMomentumScrollEnd={(e) => {
+                  const idx = Math.round(e.nativeEvent.contentOffset.x / BANNER_WIDTH);
+                  if (idx >= 0 && idx < banners.length) setBannerIdx(idx);
+                }}
+                renderItem={({ item: bn }) => {
+                  const url = normalizeMediaUrl(typeof bn === 'string' ? bn : bn.imageUrl || bn.url);
+                  if (!url) return null;
+                  return (
+                    <Pressable
+                      onPress={() => {
+                        if (bn?.linkUrl) void Linking.openURL(String(bn.linkUrl));
+                      }}
+                      style={[styles.productBannerWrap, { width: BANNER_WIDTH }]}
+                    >
+                      <Image
+                        source={{ uri: optimizeCloudinaryUrl(url, 960) }}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                      />
+                    </Pressable>
+                  );
+                }}
+              />
+              {banners.length > 1 ? (
+                <View style={styles.bannerDots}>
+                  {banners.map((_, i) => (
+                    <View key={i} style={[styles.bDot, i === bannerIdx && styles.bDotActive]} />
+                  ))}
+                </View>
+              ) : null}
             </View>
           ) : null}
 
-          {/* 8. EXACT 6 WEB PRODUCT DETAIL TABS (Description · Specs · Attributes · Tags · Reviews · Q&A) */}
+          {/* 7. 6 WEB PRODUCT DETAIL TABS (Description · Specs · Attributes · Tags · Reviews · Q&A) */}
           <View style={styles.tabsContainer}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBar}>
               {tabs.map((t) => {
@@ -621,10 +1003,7 @@ export default function ProductDetailScreen() {
                           contentFit="contain"
                         />
                       ) : (
-                        <Text
-                          key={i}
-                          style={[styles.descText, { lineHeight: getLineHeight(locale, 14.5) }]}
-                        >
+                        <Text key={i} style={[styles.descText, { lineHeight: getLineHeight(locale, 14.5) }]}>
                           {blk.text}
                         </Text>
                       ),
@@ -688,11 +1067,45 @@ export default function ProductDetailScreen() {
 
               {activeTab === 'reviews' && (
                 <View style={{ gap: 12 }}>
+                  {/* Sort & Star Filter Pills (Web Parity) */}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {(
+                      [
+                        ['newest', isBn ? 'নতুন' : 'Newest'],
+                        ['helpful', isBn ? 'সহায়ক' : 'Most Helpful'],
+                        ['highest', '⭐ Highest'],
+                        ['lowest', '⭐ Lowest'],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <Pressable
+                        key={k}
+                        onPress={() => setReviewSort(k)}
+                        style={[styles.miniPill, reviewSort === k && styles.miniPillActive]}
+                      >
+                        <Text style={[styles.miniPillText, reviewSort === k && { color: '#FFFFFF' }]}>{lbl}</Text>
+                      </Pressable>
+                    ))}
+                    {[5, 4, 3, 2, 1].map((st) => (
+                      <Pressable
+                        key={st}
+                        onPress={() => setReviewFilterStar(reviewFilterStar === st ? undefined : st)}
+                        style={[styles.miniPill, reviewFilterStar === st && styles.miniPillActive]}
+                      >
+                        <Text style={[styles.miniPillText, reviewFilterStar === st && { color: '#FFFFFF' }]}>{st}★</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+
                   {reviewsList.length > 0 ? (
                     reviewsList.map((rv: any, i: number) => (
                       <View key={rv.id || i} style={styles.reviewCard}>
                         <View style={styles.metaTopRow}>
-                          <Text style={styles.reviewAuthor}>{rv.user?.name || rv.authorName || 'Verified Customer'}</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={styles.reviewAuthor}>{rv.user?.name || rv.authorName || 'Customer'}</Text>
+                            {rv.verifiedPurchase ? (
+                              <BadgePill label={isBn ? 'ভেরিফায়েড' : 'Verified'} tone="success" />
+                            ) : null}
+                          </View>
                           <View style={{ flexDirection: 'row', gap: 2 }}>
                             {Array.from({ length: Number(rv.rating || 5) }).map((_, s) => (
                               <Star key={s} size={12} color={STOREFRONT_COLORS.goldInk} fill={STOREFRONT_COLORS.gold} />
@@ -700,7 +1113,18 @@ export default function ProductDetailScreen() {
                           </View>
                         </View>
                         {rv.title ? <Text style={styles.reviewTitle}>{rv.title}</Text> : null}
-                        <Text style={styles.descText}>{rv.comment || rv.body}</Text>
+                        <Text style={styles.descText}>{rv.body || rv.comment}</Text>
+                        {rv.id ? (
+                          <Pressable
+                            onPress={() => (user ? helpfulMut.mutate(String(rv.id)) : router.push('/auth'))}
+                            style={styles.helpfulBtn}
+                          >
+                            <ThumbsUp size={12} color={STOREFRONT_COLORS.plum} />
+                            <Text style={styles.helpfulText}>
+                              {isBn ? 'সহায়ক' : 'Helpful'} ({rv.helpfulCount || 0})
+                            </Text>
+                          </Pressable>
+                        ) : null}
                       </View>
                     ))
                   ) : (
@@ -766,7 +1190,7 @@ export default function ProductDetailScreen() {
                             A (Blooming Buy): {q.answer}
                           </Text>
                         ) : (
-                          <Text style={styles.emptyTab}>{isBn ? 'উত্তরের অপেক্ষায়…' : 'Awaiting Blooming Buy answer…'}</Text>
+                          <Text style={styles.emptyTab}>{isBn ? 'উত্তরের অপেক্ষায়…' : 'Awaiting answer from Blooming Buy…'}</Text>
                         )}
                       </View>
                     ))
@@ -786,7 +1210,7 @@ export default function ProductDetailScreen() {
                     <LuxuryButton
                       label={isBn ? 'প্রশ্ন পাঠান' : 'Submit Question'}
                       loading={qaMut.isPending}
-                      disabled={!qaQuestion.trim()}
+                      disabled={qaQuestion.trim().length < 5}
                       onPress={() => qaMut.mutate()}
                     />
                   </View>
@@ -795,72 +1219,136 @@ export default function ProductDetailScreen() {
             </View>
           </View>
 
-          {/* 9. Linked Blooming Blog Posts */}
+          {/* 8. LINKED BLOOMING BLOG POSTS */}
           {blogPosts.length > 0 ? (
             <View style={{ gap: 10 }}>
-              <Text style={styles.sectionHeading}>
-                {isBn ? 'সম্পর্কিত ব্লুমিং ব্লগ পোস্ট' : 'Featured in Blooming Blog'}
-              </Text>
+              <Text style={styles.sectionTitle}>{isBn ? 'সম্পর্কিত ব্লুমিং ব্লগ' : 'Featured in Blooming Blog'}</Text>
               {blogPosts.map((bp: any) => (
-                <Pressable key={bp.id} onPress={() => router.push(`/blog/${bp.slug}`)} style={styles.blogRow}>
-                  {bp.coverImageUrl ? (
-                    <Image source={{ uri: optimizeCloudinaryUrl(bp.coverImageUrl, 240) }} style={styles.blogThumb} contentFit="cover" />
-                  ) : (
-                    <View style={[styles.blogThumb, { alignItems: 'center', justifyContent: 'center' }]}>
-                      <BookOpen size={18} color={STOREFRONT_COLORS.plum} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.blogTitle} numberOfLines={2}>{bp.title || bp.titleEn}</Text>
-                    <Text style={styles.blogLink}>{isBn ? 'পোস্ট পড়ুন →' : 'Read guide →'}</Text>
-                  </View>
+                <Pressable
+                  key={bp.id || bp.slug}
+                  onPress={() => router.push(`/blog/${bp.slug}`)}
+                  style={styles.blogRow}
+                >
+                  <BookOpen size={18} color={STOREFRONT_COLORS.plum} />
+                  <Text numberOfLines={2} style={styles.blogTitle}>{bp.title}</Text>
                 </Pressable>
               ))}
             </View>
           ) : null}
-
-          {/* 10. Related / You May Also Like Products */}
-          {relatedProducts.length > 0 ? (
-            <View style={{ gap: 10, marginTop: 6 }}>
-              <Text style={styles.sectionHeading}>
-                {isBn ? 'আপনার আরও পছন্দ হতে পারে' : 'You May Also Like'}
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
-                {relatedProducts.map((rp) => (
-                  <ProductCard key={rp.id} product={rp} compact />
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
         </View>
+
+        {/* 9. RECENTLY VIEWED (Exact Web RecentlyViewedProducts Parity) */}
+        {otherRecentlyViewed.length > 0 ? (
+          <View style={styles.railSection}>
+            <View style={styles.railHeaderRow}>
+              <Clock size={16} color={STOREFRONT_COLORS.plum} />
+              <Text style={styles.railTitle}>{isBn ? 'সম্প্রতি দেখা পণ্য' : 'Recently Viewed'}</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRail}>
+              {otherRecentlyViewed.map((rv) => (
+                <Pressable key={rv.id} onPress={() => router.push(`/product/${rv.id}`)} style={styles.recentCard}>
+                  {rv.image ? (
+                    <Image source={{ uri: optimizeCloudinaryUrl(rv.image, 360) }} style={styles.recentImg} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.recentImg, { backgroundColor: STOREFRONT_COLORS.surfaceSubtle }]} />
+                  )}
+                  <Text numberOfLines={2} style={styles.recentTitle}>{rv.title}</Text>
+                  <Text style={styles.recentPrice}>{formatBdt(rv.price, locale)}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {/* 10. SIMILAR IN THIS CATEGORY */}
+        {similarProducts.length > 0 ? (
+          <View style={styles.railSection}>
+            <SectionHeader
+              eyebrow={isBn ? 'একই ক্যাটাগরি' : 'Same Category'}
+              title={isBn ? 'একই ধরনের আরও পণ্য' : 'Similar in This Category'}
+              actionLabel={isBn ? 'সব দেখুন' : 'View all'}
+              onActionPress={() =>
+                router.push({
+                  pathname: '/(tabs)/shop',
+                  params: resolvedProduct?.categoryId ? { category: resolvedProduct.categoryId } : undefined,
+                })
+              }
+              locale={locale}
+            />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRail}>
+              {similarProducts.map((p) => (
+                <ProductCard key={p.id} product={p} compact />
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {/* 11. MORE PRODUCTS FOR YOU */}
+        {moreForYouProducts.length > 0 ? (
+          <View style={styles.railSection}>
+            <SectionHeader
+              eyebrow={isBn ? 'আপনার জন্য বাছাইকৃত' : 'Curated For You'}
+              title={isBn ? 'আপনার জন্য আরও পণ্য' : 'More Products For You'}
+              actionLabel={isBn ? 'সব দেখুন' : 'View all'}
+              onActionPress={() => router.push('/(tabs)/shop')}
+              locale={locale}
+            />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRail}>
+              {moreForYouProducts.map((p) => (
+                <ProductCard key={p.id} product={p} compact />
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {/* 12. FEATURED PICKS (Exact Web Rounded Muted Panel) */}
+        {featuredPicks.length > 0 ? (
+          <View style={styles.featuredWrap}>
+            <SectionHeader
+              eyebrow={isBn ? 'ব্লুমিং বাই স্পটলাইট' : 'Blooming Buy Spotlight'}
+              title={isBn ? 'ফিচার্ড পিকস' : 'Featured Picks'}
+              actionLabel={isBn ? 'সব দেখুন' : 'See all'}
+              onActionPress={() => router.push({ pathname: '/(tabs)/shop', params: { collection: 'featured' } })}
+              locale={locale}
+            />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRail}>
+              {featuredPicks.map((p) => (
+                <ProductCard key={p.id} product={p} compact />
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
       </ScrollView>
 
-      {/* Sticky Add to Bag + Buy Now Bar */}
+      {/* Compare Floating Dock (above sticky CTA bar) */}
+      <CompareDock bottomOffset={86} />
+
+      {/* Sticky Add to Cart + Buy Now Bar */}
       <View style={styles.stickyBar}>
         <LuxuryButton
-          label={isBn ? 'ব্যাগে যোগ করুন' : 'Add to Bag'}
+          label={isBn ? 'কার্টে যোগ করুন' : 'Add to Cart'}
           variant="outline"
           disabled={effectiveStock <= 0}
           onPress={() => handleAdd(false)}
           style={{ flex: 1 }}
+          locale={locale}
         />
         <LuxuryButton
           label={isBn ? 'এখনই কিনুন' : 'Buy Now'}
           disabled={effectiveStock <= 0}
           onPress={() => handleAdd(true)}
           style={{ flex: 1 }}
+          locale={locale}
         />
       </View>
 
       {/* Fullscreen Image Zoom Modal */}
-      <Modal visible={Boolean(zoomImg)} transparent animationType="fade">
+      <Modal visible={Boolean(zoomImg)} transparent animationType="fade" onRequestClose={() => setZoomImg(null)}>
         <View style={styles.zoomOverlay}>
           <Pressable onPress={() => setZoomImg(null)} style={styles.zoomClose}>
             <X size={24} color="#FFFFFF" />
           </Pressable>
-          {zoomImg ? (
-            <Image source={{ uri: optimizeCloudinaryUrl(zoomImg, 1440) }} style={{ width: IMG_WIDTH, height: IMG_WIDTH * 1.15 }} contentFit="contain" />
-          ) : null}
+          {zoomImg ? <Image source={{ uri: zoomImg }} style={styles.zoomImg} contentFit="contain" /> : null}
         </View>
       </Modal>
     </SafeAreaView>
@@ -869,19 +1357,21 @@ export default function ProductDetailScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: STOREFRONT_COLORS.canvas },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: STOREFRONT_COLORS.canvas },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: STOREFRONT_COLORS.canvas },
   errTitle: { fontSize: 16, fontWeight: '700', color: STOREFRONT_COLORS.plum },
-  heroImg: { width: IMG_WIDTH, height: IMG_WIDTH * 0.92, backgroundColor: STOREFRONT_COLORS.surfaceSubtle },
-  floatingActions: { position: 'absolute', top: 14, right: 14, gap: 10 },
+  heroImg: { width: IMG_WIDTH, height: IMG_WIDTH * 0.96, backgroundColor: STOREFRONT_COLORS.surfaceSubtle },
+  floatingActions: { position: 'absolute', top: 14, right: 14, gap: 8 },
   iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(250,248,244,0.94)',
-    borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.border,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.92)',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 3,
   },
   discountRibbon: {
     position: 'absolute',
@@ -892,34 +1382,124 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: RADIUS.pill,
   },
-  discountText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  dots: { position: 'absolute', bottom: 12, alignSelf: 'center', flexDirection: 'row', gap: 6 },
+  discountText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
+  dots: { position: 'absolute', bottom: 12, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.6)' },
   dotActive: { width: 20, backgroundColor: STOREFRONT_COLORS.plum },
   thumbStrip: { paddingHorizontal: 16, paddingTop: 10, gap: 8 },
-  thumbItem: { borderRadius: 10, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden' },
+  thumbItem: { borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent' },
   thumbItemActive: { borderColor: STOREFRONT_COLORS.plum },
   thumbImg: { width: 58, height: 58 },
-  body: { padding: 16, gap: 12 },
+  body: { padding: 16, gap: 14 },
   metaTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   brand: { fontSize: 11.5, fontWeight: '800', letterSpacing: 1, color: STOREFRONT_COLORS.goldInk, textTransform: 'uppercase' },
-  title: { fontSize: 21, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  ratingText: { fontSize: 12.5, fontWeight: '700', color: STOREFRONT_COLORS.textPrimary },
+  title: { fontSize: 22, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  ratingOrderRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  ratingText: { fontSize: 13, fontWeight: '700', color: STOREFRONT_COLORS.textPrimary },
+  vertDiv: { width: 1, height: 14, backgroundColor: STOREFRONT_COLORS.borderStrong },
+  orderCountText: { fontSize: 13, color: STOREFRONT_COLORS.textSecondary },
+  orderCountNum: { fontWeight: '800', color: STOREFRONT_COLORS.plum },
   skuText: { fontSize: 12, color: STOREFRONT_COLORS.textMuted },
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-  price: { fontSize: 26, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  compareAt: { fontSize: 16, color: STOREFRONT_COLORS.textMuted, textDecorationLine: 'line-through' },
-  guaranteeRow: {
+  actionsBar: { flexDirection: 'row', gap: 8 },
+  actionChip: {
     flexDirection: 'row',
-    gap: 10,
-    padding: 12,
-    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.borderStrong,
+    backgroundColor: STOREFRONT_COLORS.surface,
+  },
+  actionChipActive: { backgroundColor: STOREFRONT_COLORS.plum, borderColor: STOREFRONT_COLORS.plum },
+  actionChipText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  pricingCard: {
+    borderRadius: RADIUS.xl,
+    borderWidth: 1.5,
+    borderColor: 'rgba(131, 2, 131, 0.28)',
+    backgroundColor: '#FFFDFB',
+    padding: 15,
+    gap: 11,
+  },
+  pricingCardWholesale: {
+    borderColor: STOREFRONT_COLORS.gold,
     backgroundColor: STOREFRONT_COLORS.goldTint,
+  },
+  qtyRowInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  moqHint: { fontSize: 11, color: STOREFRONT_COLORS.goldInk, fontWeight: '600', marginTop: 2 },
+  pricingBadgesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' },
+  price: { fontSize: 28, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  perUnit: { fontSize: 12.5, color: STOREFRONT_COLORS.textMuted, fontWeight: '600' },
+  compareAt: { fontSize: 15, color: STOREFRONT_COLORS.textMuted, textDecorationLine: 'line-through', marginLeft: 4 },
+  totalSavingsBox: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(131, 2, 131, 0.2)',
+    backgroundColor: '#FAF2FB',
+    padding: 12,
+  },
+  totalBoxLabel: { fontSize: 13, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  totalBoxAmount: { fontSize: 18, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  youSaveText: { fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.success },
+  prevTotalStrike: { fontSize: 12.5, color: STOREFRONT_COLORS.textMuted, textDecorationLine: 'line-through' },
+  tierTable: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.surface,
+    overflow: 'hidden',
+  },
+  tierTableHead: {
+    flexDirection: 'row',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: STOREFRONT_COLORS.surfaceSubtle,
+    borderBottomWidth: 1,
+    borderBottomColor: STOREFRONT_COLORS.border,
+  },
+  tierHeadCell: { fontSize: 11, fontWeight: '800', color: STOREFRONT_COLORS.textMuted, textTransform: 'uppercase' },
+  tierTableRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: STOREFRONT_COLORS.border,
+  },
+  tierTableRowActive: { backgroundColor: '#F6E8F8' },
+  tierCell: { fontSize: 12.5, color: STOREFRONT_COLORS.textPrimary, fontWeight: '600' },
+  tierCellActive: { color: STOREFRONT_COLORS.plum, fontWeight: '800' },
+  moqMetBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    padding: 9,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FDF1D6',
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.gold,
   },
-  guaranteeItem: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
+  moqMetText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  freeShipBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    padding: 9,
+    borderRadius: RADIUS.md,
+    backgroundColor: STOREFRONT_COLORS.successBg,
+  },
+  freeShipText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.success },
+  guaranteeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingVertical: 10,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.surface,
+  },
+  guaranteeItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   guaranteeText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum },
   pillWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   trustPill: {
@@ -930,8 +1510,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.borderStrong,
-    backgroundColor: STOREFRONT_COLORS.surface,
+    borderColor: STOREFRONT_COLORS.gold,
+    backgroundColor: STOREFRONT_COLORS.goldTint,
   },
   trustPillText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum },
   cardBox: {
@@ -942,12 +1522,12 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 10,
   },
-  secLabel: { fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  secLabel: { fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.plum, textTransform: 'uppercase', letterSpacing: 0.4 },
   variantChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
@@ -955,11 +1535,8 @@ const styles = StyleSheet.create({
     backgroundColor: STOREFRONT_COLORS.canvas,
   },
   variantChipActive: { backgroundColor: STOREFRONT_COLORS.plum, borderColor: STOREFRONT_COLORS.plum },
-  colorDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: '#FFFFFF' },
+  colorDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: 'rgba(0,0,0,0.2)' },
   variantText: { fontSize: 12.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
-  tierRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
-  tierQty: { fontSize: 13, fontWeight: '700', color: STOREFRONT_COLORS.textPrimary },
-  qtyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -968,9 +1545,19 @@ const styles = StyleSheet.create({
     borderColor: STOREFRONT_COLORS.borderStrong,
     backgroundColor: STOREFRONT_COLORS.surface,
   },
-  stepBtn: { width: TOUCH_MIN, height: 40, alignItems: 'center', justifyContent: 'center' },
-  qtyVal: { minWidth: 32, textAlign: 'center', fontSize: 15, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  productBannerImg: { width: '100%', aspectRatio: 16 / 6, borderRadius: RADIUS.lg, backgroundColor: STOREFRONT_COLORS.surfaceSubtle },
+  stepBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  qtyInput: { width: 42, textAlign: 'center', fontSize: 15, fontWeight: '800', color: STOREFRONT_COLORS.plum, paddingVertical: 0 },
+  productBannerWrap: {
+    aspectRatio: 3 / 1,
+    borderRadius: RADIUS.xl,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.surfaceSubtle,
+  },
+  bannerDots: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
+  bDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: STOREFRONT_COLORS.borderStrong },
+  bDotActive: { width: 18, backgroundColor: STOREFRONT_COLORS.plum },
   tabsContainer: {
     borderRadius: RADIUS.xl,
     borderWidth: 1,
@@ -978,9 +1565,9 @@ const styles = StyleSheet.create({
     backgroundColor: STOREFRONT_COLORS.surface,
     overflow: 'hidden',
   },
-  tabBar: { padding: 10, gap: 8, borderBottomWidth: 1, borderColor: STOREFRONT_COLORS.border },
+  tabBar: { padding: 10, gap: 6, borderBottomWidth: 1, borderBottomColor: STOREFRONT_COLORS.border },
   tabPill: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: RADIUS.pill,
     backgroundColor: STOREFRONT_COLORS.canvas,
@@ -988,93 +1575,132 @@ const styles = StyleSheet.create({
     borderColor: STOREFRONT_COLORS.border,
   },
   tabPillActive: { backgroundColor: STOREFRONT_COLORS.plum, borderColor: STOREFRONT_COLORS.plum },
-  tabPillText: { fontSize: 12.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  tabPillText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum },
   tabContent: { padding: 14 },
-  descText: { fontSize: 14, color: STOREFRONT_COLORS.textPrimary },
-  inlineDescImg: { width: '100%', height: 220, borderRadius: RADIUS.md, backgroundColor: STOREFRONT_COLORS.surfaceSubtle },
+  descText: { fontSize: 14, color: STOREFRONT_COLORS.textPrimary, lineHeight: 21 },
+  inlineDescImg: { width: '100%', height: 220, borderRadius: RADIUS.md, backgroundColor: STOREFRONT_COLORS.canvas },
   emptyTab: { fontSize: 13, color: STOREFRONT_COLORS.textMuted, fontStyle: 'italic' },
   kvTable: { borderRadius: RADIUS.md, borderWidth: 1, borderColor: STOREFRONT_COLORS.border, overflow: 'hidden' },
-  kvRow: { flexDirection: 'row', padding: 10, backgroundColor: STOREFRONT_COLORS.canvas },
-  kvBorder: { borderBottomWidth: 1, borderColor: STOREFRONT_COLORS.border },
-  kvKey: { width: '42%', fontSize: 12.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
-  kvVal: { flex: 1, fontSize: 12.5, color: STOREFRONT_COLORS.textPrimary },
+  kvRow: { flexDirection: 'row', padding: 10, gap: 10, backgroundColor: STOREFRONT_COLORS.canvas },
+  kvBorder: { borderBottomWidth: 1, borderBottomColor: STOREFRONT_COLORS.border },
+  kvKey: { flex: 1, fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  kvVal: { flex: 1.4, fontSize: 12.5, color: STOREFRONT_COLORS.textPrimary },
   tagChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: RADIUS.pill,
-    backgroundColor: STOREFRONT_COLORS.goldTint,
-    borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.gold,
-  },
-  tagChipText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum },
-  reviewCard: {
-    padding: 12,
-    borderRadius: RADIUS.md,
     backgroundColor: STOREFRONT_COLORS.canvas,
     borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.borderStrong,
+  },
+  tagChipText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  miniPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
     borderColor: STOREFRONT_COLORS.border,
-    gap: 4,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+  },
+  miniPillActive: { backgroundColor: STOREFRONT_COLORS.plum, borderColor: STOREFRONT_COLORS.plum },
+  miniPillText: { fontSize: 11.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  reviewCard: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+    padding: 12,
+    gap: 5,
   },
   reviewAuthor: { fontSize: 13, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  reviewTitle: { fontSize: 13, fontWeight: '700', color: STOREFRONT_COLORS.textPrimary },
-  formBox: { gap: 8, paddingTop: 10, borderTopWidth: 1, borderColor: STOREFRONT_COLORS.border },
+  reviewTitle: { fontSize: 13.5, fontWeight: '700', color: STOREFRONT_COLORS.textPrimary },
+  helpfulBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: STOREFRONT_COLORS.surface,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+  },
+  helpfulText: { fontSize: 11.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  formBox: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+    padding: 12,
+    gap: 10,
+  },
   input: {
     minHeight: 44,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.borderStrong,
-    backgroundColor: STOREFRONT_COLORS.canvas,
+    backgroundColor: STOREFRONT_COLORS.surface,
     paddingHorizontal: 12,
     fontSize: 13.5,
-    color: STOREFRONT_COLORS.plum,
+    color: STOREFRONT_COLORS.textPrimary,
   },
-  sectionHeading: { fontSize: 16, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  sectionTitle: { fontSize: 16, fontWeight: '800', color: STOREFRONT_COLORS.plum },
   blogRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 10,
+    gap: 10,
+    padding: 12,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.border,
     backgroundColor: STOREFRONT_COLORS.surface,
   },
-  blogThumb: { width: 64, height: 64, borderRadius: RADIUS.md, backgroundColor: STOREFRONT_COLORS.surfaceSubtle },
-  blogTitle: { fontSize: 13.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
-  blogLink: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.cta, marginTop: 4 },
+  blogTitle: { flex: 1, fontSize: 13.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  railSection: { marginTop: 18, gap: 6 },
+  railHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, marginBottom: 4 },
+  railTitle: { fontSize: 16, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  hRail: { paddingHorizontal: 16, gap: 12 },
+  recentCard: {
+    width: 136,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.surface,
+    overflow: 'hidden',
+    paddingBottom: 10,
+    gap: 6,
+  },
+  recentImg: { width: '100%', height: 116 },
+  recentTitle: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum, paddingHorizontal: 8 },
+  recentPrice: { fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.cta, paddingHorizontal: 8 },
+  featuredWrap: {
+    marginTop: 22,
+    marginHorizontal: 12,
+    paddingVertical: 16,
+    borderRadius: RADIUS.xl,
+    backgroundColor: STOREFRONT_COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+  },
   stickyBar: {
     position: 'absolute',
+    bottom: 0,
     left: 0,
     right: 0,
-    bottom: 0,
     flexDirection: 'row',
     gap: 10,
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 14,
+    paddingVertical: 12,
     backgroundColor: STOREFRONT_COLORS.surface,
     borderTopWidth: 1,
-    borderColor: STOREFRONT_COLORS.border,
+    borderTopColor: STOREFRONT_COLORS.border,
   },
-  zoomOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(10,4,14,0.94)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  zoomClose: {
-    position: 'absolute',
-    top: 48,
-    right: 20,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 10,
-  },
+  zoomOverlay: { flex: 1, backgroundColor: 'rgba(10, 4, 14, 0.94)', alignItems: 'center', justifyContent: 'center' },
+  zoomClose: { position: 'absolute', top: 52, right: 20, zIndex: 10, padding: 10 },
+  zoomImg: { width: IMG_WIDTH, height: IMG_WIDTH * 1.2 },
 });

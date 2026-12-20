@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Dimensions,
   FlatList,
   Pressable,
@@ -7,21 +8,28 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
+  ArrowUpRight,
   Bell,
+  Building2,
+  FileText,
   Flame,
+  HelpCircle,
+  Mail,
   MessageCircle,
   Search,
   ShieldCheck,
   Sparkles,
   Star,
+  Ticket,
   Truck,
   Zap,
 } from 'lucide-react-native';
@@ -36,6 +44,7 @@ import {
   BadgePill,
   getFontFamily,
   getLineHeight,
+  LuxuryButton,
   RADIUS,
   SectionHeader,
   STOREFRONT_COLORS,
@@ -46,10 +55,48 @@ import { useStoreApp } from '../../src/stores/useStoreApp';
 import { WholesaleModeSwitcher } from '../../src/components/WholesaleModeSwitcher';
 import { ProductCard } from '../../src/components/ProductCard';
 import { HomeBlogCarousel } from '../../src/components/HomeBlogCarousel';
+import { CompareDock } from '../../src/components/CompareDock';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const HERO_WIDTH = SCREEN_WIDTH - 24;
 const BRAND_LOGO = require('../../assets/bloomingbuy-logo.png');
+
+const DEFAULT_THE_EDIT = [
+  {
+    key: 'nails',
+    titleEn: 'Nails',
+    titleBn: 'নেলস',
+    query: 'nails',
+    bg: '#FCE8F6',
+    border: '#F0C7E6',
+    accent: '#830283',
+  },
+  {
+    key: 'tops',
+    titleEn: 'Tops',
+    titleBn: 'টপস',
+    query: 'tops',
+    bg: '#EFEAFE',
+    border: '#D5C7FA',
+    accent: '#4B004B',
+  },
+  {
+    key: 'masks',
+    titleEn: 'Sheet Masks',
+    titleBn: 'শিট মাস্ক',
+    query: 'sheet mask',
+    bg: '#FDECEF',
+    border: '#F7CDD6',
+    accent: '#9A2448',
+  },
+];
+
+const EDIT_PALETTES = [
+  { bg: '#FCE8F6', border: '#F0C7E6', accent: '#830283' },
+  { bg: '#EFEAFE', border: '#D5C7FA', accent: '#4B004B' },
+  { bg: '#FDECEF', border: '#F7CDD6', accent: '#9A2448' },
+  { bg: '#FAF0DC', border: '#E7D1A4', accent: '#8B621A' },
+];
 
 function parseAspectRatio(raw?: string | number | null, fallback = 8 / 3): number {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0.3 && raw < 5) return raw;
@@ -63,15 +110,29 @@ function parseAspectRatio(raw?: string | number | null, fallback = 8 / 3): numbe
   return fallback;
 }
 
-function navigateInternalLink(url?: string | null) {
+function navigateInternalLink(url?: string | null, fallbackQuery?: string) {
   const raw = String(url || '').trim();
   if (!raw) {
-    router.push('/(tabs)/shop');
+    if (fallbackQuery) {
+      router.push({ pathname: '/(tabs)/shop', params: { q: fallbackQuery } });
+    } else {
+      router.push('/(tabs)/shop');
+    }
     return;
   }
   const prodMatch = /\/products?\/([A-Za-z0-9_-]{6,})/i.exec(raw);
-  if (prodMatch) {
+  if (prodMatch && !['best-rated', 'top-trending', 'featured', 'latest'].includes(prodMatch[1])) {
     router.push(`/product/${prodMatch[1]}`);
+    return;
+  }
+  const searchMatch = /[?&](?:search|q)=([^&]+)/i.exec(raw);
+  if (searchMatch) {
+    router.push({ pathname: '/(tabs)/shop', params: { q: decodeURIComponent(searchMatch[1]) } });
+    return;
+  }
+  const catMatch = /[?&]category=([^&]+)/i.exec(raw);
+  if (catMatch) {
+    router.push({ pathname: '/(tabs)/shop', params: { category: decodeURIComponent(catMatch[1]) } });
     return;
   }
   if (raw.includes('/blog')) {
@@ -86,6 +147,10 @@ function navigateInternalLink(url?: string | null) {
     router.push('/chat');
     return;
   }
+  if (fallbackQuery) {
+    router.push({ pathname: '/(tabs)/shop', params: { q: fallbackQuery } });
+    return;
+  }
   router.push('/(tabs)/shop');
 }
 
@@ -96,12 +161,10 @@ export default function HomeScreen() {
   const testimonialRef = useRef<FlatList<any>>(null);
   const [heroIdx, setHeroIdx] = useState(0);
   const [testiIdx, setTestiIdx] = useState(0);
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [newsletterDone, setNewsletterDone] = useState(false);
 
   const settingsQ = useQuery({ queryKey: ['settings'], queryFn: storefrontApi.settings });
-  const catsQ = useQuery({
-    queryKey: ['categories', locale],
-    queryFn: () => storefrontApi.categories(locale),
-  });
   const topBrandsQ = useQuery({
     queryKey: ['top-brands'],
     queryFn: () => storefrontApi.topBrands().catch(() => ({ brands: [] })),
@@ -128,6 +191,19 @@ export default function HomeScreen() {
     queryFn: () => storefrontApi.blogSlideshow(locale, 8),
   });
 
+  const newsletterMut = useMutation({
+    mutationFn: () => storefrontApi.subscribeNewsletter(newsletterEmail.trim().toLowerCase()),
+    onSuccess: () => {
+      setNewsletterDone(true);
+      setNewsletterEmail('');
+    },
+    onError: (err: any) =>
+      Alert.alert(
+        isBn ? 'ত্রুটি' : 'Subscription Error',
+        err?.response?.data?.error || (isBn ? 'সঠিক ইমেইল দিন।' : 'Please enter a valid email address.'),
+      ),
+  });
+
   const heroSlides: Array<Record<string, any>> = Array.isArray(settingsQ.data?.heroSlides)
     ? settingsQ.data.heroSlides
         .filter((s: any) => s && s.enabled !== false && (s.mobileImageUrl || s.imageUrl))
@@ -152,7 +228,7 @@ export default function HomeScreen() {
     return () => clearInterval(t);
   }, [heroSlides.length, settingsQ.data?.defaultBannerRotationMs]);
 
-  // Auto-slide Customer Testimonials (just like Web mobile marquee)
+  // Auto-slide Customer Testimonials
   useEffect(() => {
     if (testimonials.length <= 1) return;
     const ms = Math.max(3500, Number(settingsQ.data?.testimonialCarouselMs) || 5500);
@@ -169,14 +245,13 @@ export default function HomeScreen() {
   const frequentlySearched: Array<any> = Array.isArray(settingsQ.data?.frequentlySearched)
     ? settingsQ.data.frequentlySearched
     : [];
-  const homepageEdits: Array<any> = Array.isArray(settingsQ.data?.homepageEdits)
-    ? settingsQ.data.homepageEdits
+
+  // Web-Parity "The Edit" (uses CRM homepageEdits when configured, falls back to exact Web Nails / Tops / Sheet Masks)
+  const rawEdits: Array<any> = Array.isArray(settingsQ.data?.homepageEdits)
+    ? settingsQ.data.homepageEdits.filter((e: any) => e && (e.titleEn || e.titleBn || e.title))
     : [];
-  const categories: Array<any> = Array.isArray(catsQ.data?.categories)
-    ? catsQ.data.categories
-    : Array.isArray(catsQ.data)
-      ? catsQ.data
-      : [];
+  const editCards = rawEdits.length > 0 ? rawEdits : DEFAULT_THE_EDIT;
+
   const topBrands: Array<any> = Array.isArray(topBrandsQ.data?.brands)
     ? topBrandsQ.data.brands
     : Array.isArray(topBrandsQ.data)
@@ -190,7 +265,6 @@ export default function HomeScreen() {
   const onRefresh = () => {
     void Promise.all([
       settingsQ.refetch(),
-      catsQ.refetch(),
       topBrandsQ.refetch(),
       featuredQ.refetch(),
       bestRatedQ.refetch(),
@@ -203,7 +277,7 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Sticky Luxury Header — Actual Blooming Buy Logo + Notifications + Language */}
+      {/* Sticky Luxury Header — Actual Blooming Buy Logo + Notifications + English / বাংলা */}
       <View style={styles.header}>
         <Image source={BRAND_LOGO} style={{ width: 148, height: 40 }} contentFit="contain" />
         <View style={styles.headerRight}>
@@ -219,7 +293,7 @@ export default function HomeScreen() {
             style={styles.langPill}
             accessibilityRole="button"
           >
-            <Text style={styles.langText}>{isBn ? 'EN' : 'বাংলা'}</Text>
+            <Text style={styles.langText}>{isBn ? 'English' : 'বাংলা'}</Text>
           </Pressable>
         </View>
       </View>
@@ -237,9 +311,10 @@ export default function HomeScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 24 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={STOREFRONT_COLORS.plum} />}
       >
-        {/* 1. FULL-VISIBLE AUTO-SLIDING HERO BANNERS (100% Uncropped Aspect Ratio + Interactive Overlays) */}
+        {/* 1. FULL-VISIBLE AUTO-SLIDING HERO BANNERS */}
         {heroSlides.length > 0 ? (
           <View style={styles.heroWrap}>
             <FlatList
@@ -273,7 +348,6 @@ export default function HomeScreen() {
                       contentFit="contain"
                       transition={200}
                     />
-                    {/* Render admin-configured overlay buttons cleanly at exact % coordinates */}
                     {overlays.map((ov: any, oIdx: number) => {
                       const label = isBn
                         ? ov.textBn || ov.textEn || ov.text || ''
@@ -334,7 +408,7 @@ export default function HomeScreen() {
               bg: '#C23B22',
               accent: '#FF8A5B',
               icon: Zap,
-              onPress: () => router.push('/(tabs)/shop'),
+              onPress: () => router.push({ pathname: '/(tabs)/shop', params: { collection: 'featured' } }),
             },
             {
               tag: isBn ? 'এখন ট্রেন্ডিং' : 'Trending now',
@@ -375,7 +449,7 @@ export default function HomeScreen() {
           })}
         </ScrollView>
 
-        {/* 3. FREQUENTLY SEARCHED CHIPS (Live from Settings) */}
+        {/* 3. FREQUENTLY SEARCHED CHIPS */}
         {frequentlySearched.length > 0 ? (
           <View style={styles.freqWrap}>
             <Text style={styles.freqLabel}>{isBn ? 'সবচেয়ে বেশি খোঁজা হচ্ছে' : 'FREQUENTLY SEARCHED'}</Text>
@@ -402,78 +476,62 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* 4. SHOP BY CATEGORY (Visual Horizontal Cards) */}
-        {categories.length > 0 ? (
-          <View style={styles.section}>
-            <SectionHeader
-              eyebrow={isBn ? 'ক্যাটাগরি অনুযায়ী' : 'Browse by Category'}
-              title={isBn ? 'শপ বাই ক্যাটাগরি' : 'Shop by Category'}
-              actionLabel={isBn ? 'সব দেখুন' : 'All'}
-              onActionPress={() => router.push('/(tabs)/shop')}
-              locale={locale}
-            />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRail}>
-              {categories.slice(0, 12).map((cat: any) => {
-                const img = cat.imageUrl ? optimizeCloudinaryUrl(cat.imageUrl, 320) : '';
-                const name = isBn ? cat.nameBn || cat.nameEn || cat.name : cat.nameEn || cat.name;
-                return (
-                  <Pressable
-                    key={cat.id}
-                    onPress={() => router.push({ pathname: '/(tabs)/shop', params: { category: cat.slug || cat.id } })}
-                    style={styles.catCard}
-                  >
-                    {img ? (
-                      <Image source={{ uri: img }} style={styles.catImg} contentFit="cover" />
-                    ) : (
-                      <View style={[styles.catImg, styles.catFallback]}>
-                        <Sparkles size={20} color={STOREFRONT_COLORS.plum} />
-                      </View>
-                    )}
-                    <Text numberOfLines={2} style={styles.catName}>
-                      {name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        ) : null}
-
-        {/* 5. SHOP THE EDIT (Live from Settings homepageEdits) */}
-        {homepageEdits.length > 0 ? (
-          <View style={styles.section}>
-            <SectionHeader
-              eyebrow={isBn ? 'কিউরেটেড এডিট' : 'Curated Spotlight'}
-              title={isBn ? 'শপ দ্য এডিট' : 'Shop The Edit'}
-              locale={locale}
-            />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRail}>
-              {homepageEdits.slice(0, 8).map((ed: any, idx: number) => {
-                const title = isBn ? ed.titleBn || ed.titleEn || ed.title : ed.titleEn || ed.title;
-                const img = ed.imageUrl ? optimizeCloudinaryUrl(ed.imageUrl, 520) : '';
-                return (
-                  <Pressable
-                    key={ed.id || idx}
-                    onPress={() => navigateInternalLink(ed.href || ed.linkUrl)}
-                    style={styles.editCard}
-                  >
-                    {img ? (
-                      <Image source={{ uri: img }} style={styles.editImg} contentFit="cover" />
-                    ) : null}
-                    <View style={styles.editBody}>
-                      <Text numberOfLines={2} style={styles.editTitle}>
-                        {title || 'Blooming Edit'}
+        {/* 4. THE EDIT (Exact Web ShopTheEdit: Nails · Tops · Sheet Masks — Replaces Shop by Category) */}
+        <View style={styles.section}>
+          <SectionHeader
+            eyebrow={isBn ? 'দ্য এডিট' : 'The edit'}
+            title={isBn ? 'এই মুহূর্তে আমাদের পছন্দ' : 'Shop what we love right now'}
+            actionLabel={isBn ? 'সব দেখুন' : 'View all'}
+            onActionPress={() => router.push('/(tabs)/shop')}
+            locale={locale}
+          />
+          <View style={styles.editStack}>
+            {editCards.slice(0, 6).map((ed: any, idx: number) => {
+              const pal = EDIT_PALETTES[idx % EDIT_PALETTES.length];
+              const title = isBn
+                ? ed.titleBn || ed.titleEn || ed.title || 'Blooming Edit'
+                : ed.titleEn || ed.title || ed.titleBn || 'Blooming Edit';
+              const img = ed.imageUrl ? optimizeCloudinaryUrl(ed.imageUrl, 640) : '';
+              const query = ed.query || title;
+              return (
+                <Pressable
+                  key={ed.key || ed.id || idx}
+                  onPress={() => navigateInternalLink(ed.href || ed.link || ed.linkUrl, query)}
+                  style={[
+                    styles.theEditCard,
+                    {
+                      backgroundColor: ed.bg || pal.bg,
+                      borderColor: ed.border || pal.border,
+                    },
+                  ]}
+                >
+                  {img ? (
+                    <Image source={{ uri: img }} style={styles.theEditImg} contentFit="cover" />
+                  ) : null}
+                  <View style={styles.theEditRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.theEditEyebrow}>{isBn ? 'কালেকশন' : 'COLLECTION'}</Text>
+                      <Text
+                        style={[
+                          styles.theEditTitle,
+                          { fontFamily: getFontFamily(locale, 'heading'), color: ed.accent || pal.accent },
+                        ]}
+                      >
+                        {title}
                       </Text>
-                      <Text style={styles.editLink}>{isBn ? 'কালেকশন দেখুন →' : 'Explore Edit →'}</Text>
                     </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                    <View style={styles.theEditBrowsePill}>
+                      <Text style={styles.theEditBrowseText}>{isBn ? 'দেখুন' : 'Browse'}</Text>
+                      <ArrowUpRight size={14} color={STOREFRONT_COLORS.plum} />
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
-        ) : null}
+        </View>
 
-        {/* 6. TOP BRANDS ROW (Live from /api/products/top-brands) */}
+        {/* 5. TOP BRANDS ROW */}
         {topBrands.length > 0 ? (
           <View style={styles.section}>
             <SectionHeader
@@ -489,7 +547,7 @@ export default function HomeScreen() {
                 return (
                   <Pressable
                     key={b.id || name || i}
-                    onPress={() => router.push({ pathname: '/(tabs)/shop', params: { q: name } })}
+                    onPress={() => router.push({ pathname: '/(tabs)/shop', params: { brand: b.id || b.slug || name } })}
                     style={styles.brandPillCard}
                   >
                     {logo ? (
@@ -505,7 +563,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* 7. LIVE FLASH DEALS CAROUSEL */}
+        {/* 6. LIVE FLASH DEALS CAROUSEL */}
         {flashCampaigns.length > 0 ? (
           <View style={styles.section}>
             <View style={styles.flashBanner}>
@@ -525,21 +583,24 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* 8. FEATURED · BEST RATED · TOP TRENDING RAILS */}
+        {/* 7. FEATURED · BEST RATED · TOP TRENDING RAILS */}
         {[
           {
             eyebrow: isBn ? 'কিউরেটেড কালেকশন' : 'Curated Picks',
             title: isBn ? 'ফিচার্ড পণ্য' : 'Featured Products',
+            collection: 'featured',
             products: featuredQ.data?.products || [],
           },
           {
             eyebrow: isBn ? 'কাস্টমারদের প্রিয়' : 'Customer Favorites',
             title: isBn ? 'বেস্ট রেটেড' : 'Best Rated',
+            collection: 'best-rated',
             products: bestRatedQ.data?.products || [],
           },
           {
             eyebrow: isBn ? 'এখন সবচেয়ে জনপ্রিয়' : 'Trending in Bangladesh',
             title: isBn ? 'টপ ট্রেন্ডিং' : 'Top Trending',
+            collection: 'top-trending',
             products: trendingQ.data?.products || [],
           },
         ].map((rail) =>
@@ -549,7 +610,7 @@ export default function HomeScreen() {
                 eyebrow={rail.eyebrow}
                 title={rail.title}
                 actionLabel={isBn ? 'সব দেখুন' : 'See all'}
-                onActionPress={() => router.push('/(tabs)/shop')}
+                onActionPress={() => router.push({ pathname: '/(tabs)/shop', params: { collection: rail.collection } })}
                 locale={locale}
               />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRail}>
@@ -561,7 +622,7 @@ export default function HomeScreen() {
           ) : null,
         )}
 
-        {/* 9. PRODUCT-LINKED TRUST BADGES */}
+        {/* 8. PRODUCT-LINKED TRUST BADGES */}
         {trustBadges.length > 0 ? (
           <View style={styles.section}>
             <SectionHeader
@@ -587,7 +648,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* 10. CUSTOMER TESTIMONIALS AUTO-SLIDING CAROUSEL (Matches Web HomeTestimonials) */}
+        {/* 9. CUSTOMER TESTIMONIALS AUTO-SLIDING CAROUSEL */}
         {testimonials.length > 0 ? (
           <View style={styles.section}>
             <SectionHeader
@@ -618,12 +679,7 @@ export default function HomeScreen() {
                       ))}
                       <BadgePill label={isBn ? 'ভেরিফায়েড ক্রেতা' : 'Verified Buyer'} tone="success" />
                     </View>
-                    <Text
-                      style={[
-                        styles.testiQuote,
-                        { lineHeight: getLineHeight(locale, 14) },
-                      ]}
-                    >
+                    <Text style={[styles.testiQuote, { lineHeight: getLineHeight(locale, 14) }]}>
                       “{quote}”
                     </Text>
                     <Text style={styles.testiAuthor}>— {t.name || 'Blooming Buy Customer'}</Text>
@@ -641,10 +697,51 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* 11. BLOOMING BLOG AUTO-SLIDING CAROUSEL (With Fixed HTTPS Covers!) */}
+        {/* 10. BLOOMING BLOG AUTO-SLIDING CAROUSEL */}
         <HomeBlogCarousel posts={blogPosts} />
 
-        {/* 12. LUXURY STOREFRONT CONCIERGE FOOTER */}
+        {/* 11. NEWSLETTER SUBSCRIPTION (Exact Web Footer Newsletter) */}
+        <View style={styles.newsletterBox}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Mail size={18} color={STOREFRONT_COLORS.plum} />
+            <Text style={[styles.newsletterTitle, { fontFamily: getFontFamily(locale, 'heading') }]}>
+              {isBn ? 'ব্লুমিং বাই নিউজলেটার' : 'Join the Blooming Buy List'}
+            </Text>
+          </View>
+          <Text style={styles.newsletterSub}>
+            {isBn
+              ? 'নতুন প্রোডাক্ট ড্রপ, এক্সক্লুসিভ কুপন এবং ফ্ল্যাশ সেলের খবর সবার আগে পান।'
+              : 'Get early access to new beauty drops, exclusive coupons, and flash deals.'}
+          </Text>
+          {newsletterDone ? (
+            <View style={styles.newsSuccess}>
+              <Text style={styles.newsSuccessText}>
+                {isBn ? '✓ সাবস্ক্রিপশন সফল হয়েছে! স্বাগতম।' : '✓ You are subscribed! Welcome to Blooming Buy.'}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.newsRow}>
+              <TextInput
+                value={newsletterEmail}
+                onChangeText={setNewsletterEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder={isBn ? 'আপনার ইমেইল লিখুন…' : 'Enter your email address…'}
+                placeholderTextColor={STOREFRONT_COLORS.textMuted}
+                style={styles.newsInput}
+              />
+              <LuxuryButton
+                label={isBn ? 'সাবস্ক্রাইব' : 'Subscribe'}
+                loading={newsletterMut.isPending}
+                disabled={!newsletterEmail.includes('@')}
+                onPress={() => newsletterMut.mutate()}
+                style={{ minHeight: 44, paddingHorizontal: 16 }}
+              />
+            </View>
+          )}
+        </View>
+
+        {/* 12. LUXURY STOREFRONT CONCIERGE & FULL WEB FOOTER LINKS */}
         <View style={styles.conciergeBox}>
           <Image source={BRAND_LOGO} style={{ width: 130, height: 36 }} contentFit="contain" />
           <Text style={styles.conciergeSub}>
@@ -662,8 +759,30 @@ export default function HomeScreen() {
               <Text style={[styles.conciergeBtnText, { color: '#FFFFFF' }]}>{isBn ? 'লাইভ চ্যাট' : 'Live Support'}</Text>
             </Pressable>
           </View>
+
+          <View style={styles.footerGrid}>
+            {[
+              { label: isBn ? 'সাপোর্ট সেন্টার' : 'Support Center', icon: HelpCircle, route: '/support' },
+              { label: isBn ? 'সাপোর্ট টিকেট' : 'Support Tickets', icon: Ticket, route: '/tickets' },
+              { label: isBn ? 'কেন ব্লুমিং বাই' : 'Why Blooming Buy', icon: Sparkles, route: '/why-blooming-buy' },
+              { label: isBn ? 'হোলসেল হাব' : 'Wholesale Hub', icon: Building2, route: '/wholesale-apply' },
+              { label: isBn ? 'যোগাযোগ' : 'Contact Us', icon: Mail, route: '/contact' },
+              { label: isBn ? 'বিজনেস ইনকোয়ারি' : 'Business Inquiries', icon: Building2, route: '/business-inquiries' },
+              { label: isBn ? 'নীতিমালা ও শর্তাবলী' : 'Policies & Terms', icon: FileText, route: '/policies' },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <Pressable key={item.route} onPress={() => router.push(item.route as any)} style={styles.footerChip}>
+                  <Icon size={13} color={STOREFRONT_COLORS.plum} />
+                  <Text style={styles.footerChipText}>{item.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       </ScrollView>
+
+      <CompareDock bottomOffset={12} />
     </SafeAreaView>
   );
 }
@@ -788,70 +907,87 @@ const styles = StyleSheet.create({
   searchChipText: { fontSize: 12.5, fontWeight: '600', color: STOREFRONT_COLORS.plum },
   section: { marginTop: 20 },
   hRail: { paddingHorizontal: 16, gap: 12 },
-  catCard: {
-    width: 92,
-    alignItems: 'center',
-    gap: 6,
-  },
-  catImg: {
-    width: 76,
-    height: 76,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.border,
-    backgroundColor: STOREFRONT_COLORS.surface,
-  },
-  catFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: STOREFRONT_COLORS.goldTint },
-  catName: { fontSize: 11.5, fontWeight: '700', color: STOREFRONT_COLORS.plum, textAlign: 'center' },
-  editCard: {
-    width: 210,
+  editStack: { paddingHorizontal: 16, gap: 10 },
+  theEditCard: {
     borderRadius: RADIUS.xl,
     borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.border,
-    backgroundColor: STOREFRONT_COLORS.surface,
+    padding: 16,
+    gap: 10,
     overflow: 'hidden',
   },
-  editImg: { width: '100%', height: 116, backgroundColor: STOREFRONT_COLORS.surfaceSubtle },
-  editBody: { padding: 12, gap: 4 },
-  editTitle: { fontSize: 14, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  editLink: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.cta },
+  theEditImg: {
+    width: '100%',
+    height: 116,
+    borderRadius: RADIUS.lg,
+  },
+  theEditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  theEditEyebrow: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    color: STOREFRONT_COLORS.textMuted,
+    textTransform: 'uppercase',
+  },
+  theEditTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  theEditBrowsePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+  },
+  theEditBrowseText: { fontSize: 12, fontWeight: '800', color: STOREFRONT_COLORS.plum },
   brandPillCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.border,
     backgroundColor: STOREFRONT_COLORS.surface,
   },
-  brandLogo: { width: 26, height: 26, borderRadius: 6 },
+  brandLogo: { width: 22, height: 22, borderRadius: 11 },
   brandPillText: { fontSize: 13, fontWeight: '700', color: STOREFRONT_COLORS.plum },
   flashBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     marginHorizontal: 16,
-    marginBottom: 12,
-    padding: 12,
+    marginBottom: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.gold,
     backgroundColor: STOREFRONT_COLORS.goldTint,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   flashTitle: { fontSize: 15, fontWeight: '800', color: STOREFRONT_COLORS.plum },
   trustCard: {
-    width: 156,
-    padding: 14,
+    width: 152,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.border,
     backgroundColor: STOREFRONT_COLORS.surface,
+    padding: 14,
     gap: 6,
   },
-  trustName: { fontSize: 13, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  trustCount: { fontSize: 11.5, color: STOREFRONT_COLORS.textSecondary },
+  trustName: { fontSize: 13.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  trustCount: { fontSize: 11.5, color: STOREFRONT_COLORS.textMuted },
   testiCard: {
     borderRadius: RADIUS.xl,
     borderWidth: 1,
@@ -860,23 +996,53 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 10,
   },
-  starsRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  starsRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   testiQuote: { fontSize: 13.5, color: STOREFRONT_COLORS.textPrimary, fontStyle: 'italic' },
-  testiAuthor: { fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  conciergeBox: {
-    margin: 16,
-    marginTop: 8,
-    marginBottom: 32,
-    padding: 20,
+  testiAuthor: { fontSize: 12, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  newsletterBox: {
+    marginHorizontal: 16,
+    marginTop: 22,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: STOREFRONT_COLORS.gold,
-    backgroundColor: STOREFRONT_COLORS.surface,
-    alignItems: 'center',
-    gap: 8,
+    backgroundColor: STOREFRONT_COLORS.goldTint,
+    padding: 16,
+    gap: 10,
   },
-  conciergeSub: { fontSize: 12, color: STOREFRONT_COLORS.textSecondary, textAlign: 'center' },
-  conciergeBtns: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  newsletterTitle: { fontSize: 18, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  newsletterSub: { fontSize: 12.5, color: STOREFRONT_COLORS.textSecondary, lineHeight: 18 },
+  newsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  newsInput: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.borderStrong,
+    backgroundColor: STOREFRONT_COLORS.surface,
+    paddingHorizontal: 14,
+    fontSize: 13.5,
+    color: STOREFRONT_COLORS.plum,
+  },
+  newsSuccess: {
+    borderRadius: RADIUS.md,
+    backgroundColor: STOREFRONT_COLORS.successBg,
+    padding: 12,
+  },
+  newsSuccessText: { fontSize: 13, fontWeight: '700', color: STOREFRONT_COLORS.success },
+  conciergeBox: {
+    marginHorizontal: 16,
+    marginTop: 18,
+    marginBottom: 20,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.surface,
+    padding: 18,
+    alignItems: 'center',
+    gap: 10,
+  },
+  conciergeSub: { fontSize: 12, color: STOREFRONT_COLORS.textSecondary, textAlign: 'center', lineHeight: 18 },
+  conciergeBtns: { flexDirection: 'row', gap: 10, marginTop: 2 },
   conciergePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -888,6 +1054,31 @@ const styles = StyleSheet.create({
     borderColor: STOREFRONT_COLORS.plum,
     backgroundColor: STOREFRONT_COLORS.canvas,
   },
-  conciergePillPrimary: { backgroundColor: STOREFRONT_COLORS.plum },
-  conciergeBtnText: { fontSize: 12.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  conciergePillPrimary: {
+    backgroundColor: STOREFRONT_COLORS.plum,
+  },
+  conciergeBtnText: { fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  footerGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: STOREFRONT_COLORS.border,
+    width: '100%',
+  },
+  footerChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADIUS.pill,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+  },
+  footerChipText: { fontSize: 11.5, fontWeight: '700', color: STOREFRONT_COLORS.plum },
 });

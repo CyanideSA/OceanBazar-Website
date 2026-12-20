@@ -53,10 +53,11 @@ export default function RewardsScreen() {
 
   const shareReferral = () => {
     if (!myCode) return;
+    const shareUrl = refCodeQ.data?.shareUrl || `https://bloomingbuy.shop/${locale}/auth/register?ref=${myCode}`;
     void Share.share({
       message: isBn
-        ? `Blooming Buy-এ আমার রেফারেল কোড ${myCode} ব্যবহার করুন আর ব্লুম পয়েন্ট বোনাস পান! https://bloomingbuy.shop/bn?ref=${myCode}`
-        : `Use my Blooming Buy referral code ${myCode} and earn bonus Bloom Points! https://bloomingbuy.shop/en?ref=${myCode}`,
+        ? `Blooming Buy-এ আমার রেফারেল কোড ${myCode} ব্যবহার করে অ্যাকাউন্ট খুলুন আর +১০০ ব্লুম পয়েন্ট বোনাস পান! ${shareUrl}`
+        : `Join Blooming Buy with my referral code ${myCode} and get +100 bonus Bloom Points! ${shareUrl}`,
     });
   };
 
@@ -103,8 +104,13 @@ export default function RewardsScreen() {
           </View>
           <Text style={styles.muted}>
             {isBn
-              ? `সফল রেফারেল: ${refStatsQ.data?.totalReferrals ?? refStatsQ.data?.conversions ?? 0}`
-              : `Total successful referrals: ${refStatsQ.data?.totalReferrals ?? refStatsQ.data?.conversions ?? 0}`}
+              ? `ক্লিক: ${refStatsQ.data?.clickCount ?? 0} · সফল রেফারেল: ${refStatsQ.data?.signupCount ?? 0} · অর্জিত পয়েন্ট: ${refStatsQ.data?.earnedPoints ?? 0}`
+              : `Clicks: ${refStatsQ.data?.clickCount ?? 0} · Referred signups: ${refStatsQ.data?.signupCount ?? 0} · Earned: ${refStatsQ.data?.earnedPoints ?? 0} pts`}
+          </Text>
+          <Text style={[styles.muted, { fontSize: 11.5 }]}>
+            {isBn
+              ? 'বন্ধু সাইন আপ করলেই আপনি +২০০ এবং আপনার বন্ধু +১০০ ব্লুম পয়েন্ট পাবেন।'
+              : 'Earn +200 Bloom Points when a friend registers with your code — and they get +100 Welcome Points!'}
           </Text>
 
           <View style={styles.claimRow}>

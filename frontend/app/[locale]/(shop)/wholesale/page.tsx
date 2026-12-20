@@ -9,7 +9,7 @@ import {
   BadgePercent, CheckCircle2, XCircle, ArrowRight, Star,
   BarChart3, HeadphonesIcon, RefreshCcw,
 } from 'lucide-react';
-import { customersApi, ticketsApi } from '@/lib/api';
+import api, { customersApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/lib/utils';
 
@@ -80,8 +80,18 @@ export default function WholesalePage() {
         companyName: companyName.trim(),
         taxId: taxId.trim() ? taxId.trim() : null,
         segment: segment.trim() ? segment.trim() : null,
+      }).catch(() => {});
+      await api.post('/wholesale/apply', {
+        businessName: companyName.trim(),
+        businessType: segment.trim() || undefined,
+        tradeLicense: taxId.trim() || 'PENDING-VERIFICATION',
+        contactPerson: contactPerson.trim(),
+        email: email.trim() || undefined,
+        phone: phone.trim() || undefined,
+        address: address.trim() || 'Bangladesh',
+        expectedVolume: expectedMonthlyVolume.trim() || undefined,
+        notes: description.trim(),
       });
-      await ticketsApi.create({ subject, category: 'other', priority: 'medium', message: payloadMessage });
     },
     onSuccess: () => { setSubmitted(true); },
     onError: (e: unknown) => {

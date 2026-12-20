@@ -20,42 +20,79 @@ export function createStorefrontSdk(api: AxiosInstance) {
     brands: () => api.get('/brands').then((r) => r.data),
     flashSales: (lang: Locale = 'en') => api.get('/flash-sales', { params: { lang } }).then((r) => r.data),
 
-    // Products, Reviews & Q&A
+    // Products, Filters, Search, Compare, Reviews & Q&A
     products: (params?: Record<string, string | number | boolean | undefined>) =>
       api.get<{ products: ProductItem[]; total?: number; pagination?: any }>('/products', { params }).then((r) => r.data),
+    productFilters: (lang: Locale = 'en') =>
+      api.get('/products/filters', { params: { lang } }).then((r) => r.data),
+    compareProducts: (ids: string[], lang: Locale = 'en') =>
+      api.get<{ products: any[] }>('/products/compare', { params: { ids: ids.join(','), lang } }).then((r) => r.data),
+    searchSuggest: (q: string, lang: Locale = 'en', limit = 8) =>
+      api.get<{ suggestions: Array<{ id: string; title: string; price?: number; image?: string; category?: string }> }>(
+        '/search/suggest',
+        { params: { q, lang, limit } },
+      ).then((r) => r.data),
+    searchTrending: (lang: Locale = 'en', limit = 8) =>
+      api.get<{ trending: string[] }>('/search/trending', { params: { lang, limit } }).then((r) => r.data),
+    searchLog: (query: string) =>
+      api.post('/search/log', { query }).then((r) => r.data).catch(() => ({ ok: false })),
     topBrands: () => api.get('/products/top-brands').then((r) => r.data),
     product: (id: string, lang: Locale = 'en') =>
       api.get<{ product: ProductItem }>(`/products/${encodeURIComponent(id)}`, { params: { lang } }).then((r) => r.data),
-    productReviews: (productId: string) =>
-      api.get(`/reviews/${encodeURIComponent(productId)}`).then((r) => r.data),
-    submitReview: (payload: { productId: string; rating: number; comment: string; title?: string }) =>
-      api.post('/reviews', payload).then((r) => r.data),
+    productReviews: (productId: string, params?: { sort?: string; rating?: number; page?: number; limit?: number }) =>
+      api.get(`/reviews/product/${encodeURIComponent(productId)}`, { params }).then((r) => r.data),
+    submitReview: (payload: { productId: string; rating: number; comment?: string; body?: string; title?: string; lang?: Locale }) =>
+      api.post('/reviews', {
+        ...payload,
+        body: payload.body ?? payload.comment ?? '',
+        comment: payload.comment ?? payload.body ?? '',
+      }).then((r) => r.data),
+    markReviewHelpful: (reviewId: string) =>
+      api.post(`/reviews/${encodeURIComponent(reviewId)}/helpful`).then((r) => r.data),
     qaList: (productId: string) =>
       api.get(`/qa/${encodeURIComponent(productId)}`).then((r) => r.data),
     qaAsk: (productId: string, payload: { question: string; askerName?: string; askerEmail?: string }) =>
       api.post(`/qa/${encodeURIComponent(productId)}`, payload).then((r) => r.data),
 
-    // Auth (Google Firebase Handoff, Email/Phone OTP, Password, Register, Forgot/Reset Password)
+    // Auth (Google Firebase Handoff, Email/Phone OTP, Password, Register + ReferralCode, Forgot/Reset Password)
     sendOtp: (target: string, type: 'login' | 'forgot_password' | 'verify_email' = 'login') =>
       api.post('/auth/send-otp', { target, type }).then((r) => r.data),
-    verifyOtp: (target: string, code: string, type: 'login' | 'verify_email' = 'login') =>
-      api.post('/auth/verify-otp', { target, code, type, clientPlatform: 'mobile' }).then((r) => r.data),
+    verifyOtp: (target: string, code: string, type: 'login' | 'verify_email' = 'login', referralCode?: string) =>
+      api.post('/auth/verify-otp', {
+        target,
+        code,
+        type,
+        clientPlatform: 'mobile',
+        ...(referralCode ? { referralCode } : {}),
+      }).then((r) => r.data),
     loginPassword: (identifier: string, password: string) =>
       api.post('/auth/login', { identifier, password, clientPlatform: 'mobile' }).then((r) => r.data),
-    register: (payload: { name: string; email?: string; phone?: string; password: string }) =>
+    register: (payload: { name: string; email?: string; phone?: string; password: string; referralCode?: string }) =>
       api.post('/auth/register', { ...payload, clientPlatform: 'mobile' }).then((r) => r.data),
     forgotPassword: (target: string) =>
       api.post('/auth/forgot-password', { target }).then((r) => r.data),
     resetPassword: (target: string, otp: string, newPassword: string) =>
       api.post('/auth/reset-password', { target, otp, newPassword }).then((r) => r.data),
-    firebaseLogin: (idToken: string) =>
-      api.post('/auth/firebase', { idToken, clientPlatform: 'mobile' }).then((r) => r.data),
+    firebaseLogin: (idToken: string, referralCode?: string) =>
+      api.post('/auth/firebase', {
+        idToken,
+        clientPlatform: 'mobile',
+        ...(referralCode ? { referralCode } : {}),
+      }).then((r) => r.data),
     me: () => api.get<{ user: CustomerUser }>('/auth/me').then((r) => r.data),
     logout: (refreshToken?: string) => api.post('/auth/logout', { refreshToken }).then((r) => r.data),
 
-    // Push Notifications
-    registerPushToken: (payload: { fcmToken: string; platform: 'android' | 'ios'; locale: Locale; appVersion: string }) =>
+    // Push & In-App Notifications
+    registerPushToken: (payload: { fcmToken: string; platform: 'android' | 'ios'; locale: Locale; appVersion: string; deviceId?: string }) =>
       api.post('/mobile/push-token', payload).then((r) => r.data),
+    unregisterPushToken: (fcmToken: string) =>
+      api.delete('/mobile/push-token', { data: { fcmToken } }).then((r) => r.data),
+    storefrontNotifications: () =>
+      api.get<{ notifications: any[] }>('/storefront/notifications').then((r) => r.data),
+    markNotificationRead: (id: string) =>
+      api.post(`/storefront/notifications/${encodeURIComponent(id)}/read`).then((r) => r.data),
+    markAllNotificationsRead: () =>
+      api.post('/storefront/notifications/read-all').then((r) => r.data),
 
     // Saved Addresses & Profile
     profile: () => api.get('/profile').then((r) => r.data),
@@ -110,25 +147,61 @@ export function createStorefrontSdk(api: AxiosInstance) {
     validateCoupon: (code: string, subtotal: number) =>
       api.post('/storefront/coupons/validate', { code, subtotal }).then((r) => r.data),
 
-    // Orders (Logged-in + Guest + Public Tracking)
+    // Orders (Logged-in + Guest + Public Tracking + Live Courier Refresh)
     placeOrder: (payload: Record<string, unknown>) => api.post('/orders/place', payload).then((r) => r.data),
     placeGuestOrder: (payload: Record<string, unknown>) => api.post('/orders/place-guest', payload).then((r) => r.data),
     orders: (page = 1) => api.get('/orders', { params: { page } }).then((r) => r.data),
     orderDetail: (id: string) => api.get(`/orders/${encodeURIComponent(id)}`).then((r) => r.data),
+    orderTracking: (id: string) => api.get(`/orders/${encodeURIComponent(id)}/tracking`).then((r) => r.data),
     cancelOrder: (id: string) => api.post(`/orders/${encodeURIComponent(id)}/cancel`).then((r) => r.data),
     reorder: (id: string) => api.post(`/orders/${encodeURIComponent(id)}/reorder`).then((r) => r.data),
     trackPublic: (orderNumber: string, phone: string, email?: string) =>
       api.post('/orders/track-public', { orderNumber, phone, email }).then((r) => r.data),
 
-    // Returns & Refunds
+    // Returns & Refunds (with Return Detail & Refund Payout Account)
     returns: () => api.get('/returns').then((r) => r.data),
-    createReturn: (payload: { orderId: string; reason: string; description?: string; items?: unknown[] }) =>
+    returnDetail: (id: string) => api.get(`/returns/${encodeURIComponent(id)}`).then((r) => r.data),
+    createReturn: (payload: { orderId: string; reason: string; reasonCategory?: string; description?: string; items?: unknown[] }) =>
       api.post('/returns', payload).then((r) => r.data),
+    submitReturnRefundAccount: (
+      id: string,
+      payload: { method: 'bkash' | 'nagad' | 'rocket' | 'bank_transfer'; accountNumber: string; accountName?: string; bankName?: string; branchName?: string; notes?: string },
+    ) => api.post(`/returns/${encodeURIComponent(id)}/refund-account`, payload).then((r) => r.data),
+
+    // Support Tickets
+    tickets: () => api.get<{ tickets: any[] }>('/tickets').then((r) => r.data),
+    ticketDetail: (id: string) => api.get<{ ticket: any }>(`/tickets/${encodeURIComponent(id)}`).then((r) => r.data),
+    createTicket: (payload: { orderId?: string; productId?: string; subject: string; category?: string; priority?: string; message: string }) =>
+      api.post('/tickets', payload).then((r) => r.data),
+    replyTicket: (id: string, payload: { message: string; attachments?: string[] }) =>
+      api.post(`/tickets/${encodeURIComponent(id)}/messages`, payload).then((r) => r.data),
+    markTicketSeen: (id: string) =>
+      api.post(`/tickets/${encodeURIComponent(id)}/seen`).then((r) => r.data),
+
+    // Business Inquiries, Contact Us & Newsletter
+    submitBusinessInquiry: (payload: {
+      fullName: string;
+      businessName?: string;
+      email: string;
+      phone?: string;
+      businessType?: string;
+      country?: string;
+      message: string;
+    }) => api.post('/storefront/business-inquiries', payload).then((r) => r.data),
+    submitContact: (payload: { name: string; email: string; phone?: string; subject: string; message: string }) =>
+      api.post('/storefront/contact', payload).then((r) => r.data),
+    subscribeNewsletter: (email: string) =>
+      api.post('/newsletter/subscribe', { email }).then((r) => r.data),
 
     // Bloom Points & Referrals
     obPointsBalance: () => api.get('/ob-points/balance').then((r) => r.data),
     obPointsLedger: (page = 1) => api.get('/ob-points/ledger', { params: { page } }).then((r) => r.data),
     obPointsTiers: () => api.get('/ob-points/tiers').then((r) => r.data),
+    validateReferral: (code: string) =>
+      api.get<{ valid: boolean; code?: string; referrerName?: string; signupBonusPoints?: number; welcomeBonusPoints?: number }>(
+        '/referral/validate',
+        { params: { code } },
+      ).then((r) => r.data),
     referralMyCode: () => api.get('/referral/my-code').then((r) => r.data),
     referralStats: () => api.get('/referral/stats').then((r) => r.data),
     referralClaim: (code: string) => api.post('/referral/claim', { code }).then((r) => r.data),
@@ -153,15 +226,31 @@ export function createStorefrontSdk(api: AxiosInstance) {
     addBlogComment: (slugOrId: string, body: string) =>
       api.post(`/blog/posts/${encodeURIComponent(slugOrId)}/comments`, { body }).then((r) => r.data),
 
-    // Live Support Chat (exact real BFF /api/chat routes)
-    startChat: (payload?: { name?: string; email?: string; phone?: string; issue?: string; visitorId?: string }) =>
-      api.post('/chat/start', payload || {}).then((r) => r.data),
+    // Live Support Chat (exact real BFF /api/chat routes with actions, typing & read receipts)
+    startChat: (payload?: { name?: string; email?: string; phone?: string; issue?: string; visitorId?: string; channel?: string }) =>
+      api.post('/chat/start', { channel: 'mobile', ...(payload || {}) }).then((r) => r.data),
     chatSession: (visitorId?: string) =>
       api.get('/chat/session', { params: visitorId ? { visitorId } : undefined }).then((r) => r.data),
-    sendChatMessage: (sessionId: string, content: string, visitorId?: string) =>
-      api.post('/chat/message', { sessionId, content, ...(visitorId ? { visitorId } : {}) }).then((r) => r.data),
+    sendChatMessage: (sessionId: string, message: string, visitorId?: string, attachments?: string[]) =>
+      api.post('/chat/message', {
+        sessionId,
+        message,
+        ...(visitorId ? { visitorId } : {}),
+        ...(attachments?.length ? { attachments } : {}),
+      }).then((r) => r.data),
+    chatAction: (sessionId: string, action: string, payload?: Record<string, unknown>, visitorId?: string) =>
+      api.post('/chat/action', {
+        sessionId,
+        action,
+        ...(payload ? { payload } : {}),
+        ...(visitorId ? { visitorId } : {}),
+      }).then((r) => r.data),
     escalateChat: (sessionId: string, visitorId?: string) =>
       api.post('/chat/escalate', { sessionId, ...(visitorId ? { visitorId } : {}) }).then((r) => r.data),
+    chatTyping: (sessionId: string) =>
+      api.post('/chat/typing', { sessionId }).then((r) => r.data).catch(() => ({ ok: false })),
+    chatRead: (sessionId: string, visitorId?: string) =>
+      api.post('/chat/read', { sessionId, ...(visitorId ? { visitorId } : {}) }).then((r) => r.data).catch(() => ({ ok: false })),
     closeChat: (sessionId: string, visitorId?: string) =>
       api.post('/chat/session/close', { sessionId, ...(visitorId ? { visitorId } : {}) }).then((r) => r.data),
   };

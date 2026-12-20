@@ -9,6 +9,10 @@ const KEYS = {
   deviceId: 'bb_store_device_id',
   locale: 'bb_store_locale',
   cart: 'bb_store_cart_v1',
+  compare: 'bb_store_compare_v1',
+  recentlyViewed: 'bb_store_recent_viewed_v1',
+  recentSearches: 'bb_store_recent_searches_v1',
+  pushEnabled: 'bb_store_push_enabled_v1',
 };
 
 export const storeTokenStorage: TokenStorageAdapter = {
@@ -40,6 +44,27 @@ export async function readSavedLocale(): Promise<'en' | 'bn' | null> {
 
 export async function persistLocale(locale: 'en' | 'bn'): Promise<void> {
   await SecureStore.setItemAsync(KEYS.locale, locale).catch(() => {});
+}
+
+export async function readJsonKey<T>(key: keyof typeof KEYS, fallback: T): Promise<T> {
+  try {
+    const raw = await SecureStore.getItemAsync(KEYS[key]);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function writeJsonKey(key: keyof typeof KEYS, value: unknown): Promise<void> {
+  try {
+    const serialized = JSON.stringify(value);
+    if (serialized.length < 1900) {
+      await SecureStore.setItemAsync(KEYS[key], serialized);
+    }
+  } catch {
+    /* non-fatal */
+  }
 }
 
 export const storeOtaDriver: OtaDriver = {

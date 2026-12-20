@@ -8,7 +8,15 @@ import {
   type ProductItem,
   type UserMode,
 } from '@bloomingbuy/shared-core';
-import { persistLocale, storeTokenStorage } from '../lib/storage';
+import { persistLocale, readJsonKey, storeTokenStorage, writeJsonKey } from '../lib/storage';
+
+export interface RecentlyViewedItem {
+  id: string;
+  title: string;
+  image?: string | null;
+  price: number;
+  ts: number;
+}
 
 interface StoreAppState {
   locale: Locale;
@@ -22,17 +30,31 @@ interface StoreAppState {
   shoppingMode: UserMode;
   bootstrap: MobileBootstrapConfig | null;
   cart: CartItemLocal[];
+  compareIds: string[];
+  recentlyViewed: RecentlyViewedItem[];
+  recentSearches: string[];
+  pushEnabled: boolean;
 
+  hydrateLocalPrefs: () => Promise<void>;
   setLocale: (locale: Locale, markPicked?: boolean) => void;
   setSession: (user: CustomerUser, access: string, refresh?: string | null) => Promise<void>;
   clearSession: () => Promise<void>;
   setShoppingMode: (mode: UserMode) => void;
   setBootstrap: (config: MobileBootstrapConfig) => void;
+  setPushEnabled: (enabled: boolean) => void;
   addToCart: (product: ProductItem, qty?: number, variantId?: string | null) => void;
   updateCartQty: (productId: string, qty: number, variantId?: string | null) => void;
   removeFromCart: (productId: string, variantId?: string | null) => void;
   clearCart: () => void;
+  toggleCompare: (productId: string) => { added: boolean; full: boolean };
+  removeCompare: (productId: string) => void;
+  clearCompare: () => void;
+  trackRecentlyViewed: (item: Omit<RecentlyViewedItem, 'ts'>) => void;
+  addRecentSearch: (query: string) => void;
+  clearRecentSearches: () => void;
 }
+
+export const MAX_COMPARE_ITEMS = 4;
 
 export const useStoreApp = create<StoreAppState>((set, get) => ({
   locale: 'en',
@@ -42,6 +64,25 @@ export const useStoreApp = create<StoreAppState>((set, get) => ({
   shoppingMode: 'retail',
   bootstrap: null,
   cart: [],
+  compareIds: [],
+  recentlyViewed: [],
+  recentSearches: [],
+  pushEnabled: false,
+
+  hydrateLocalPrefs: async () => {
+    const [compareIds, recentlyViewed, recentSearches, pushEnabled] = await Promise.all([
+      readJsonKey<string[]>('compare', []),
+      readJsonKey<RecentlyViewedItem[]>('recentlyViewed', []),
+      readJsonKey<string[]>('recentSearches', []),
+      readJsonKey<boolean>('pushEnabled', false),
+    ]);
+    set({
+      compareIds: Array.isArray(compareIds) ? compareIds.slice(0, MAX_COMPARE_ITEMS) : [],
+      recentlyViewed: Array.isArray(recentlyViewed) ? recentlyViewed.slice(0, 8) : [],
+      recentSearches: Array.isArray(recentSearches) ? recentSearches.slice(0, 6) : [],
+      pushEnabled: Boolean(pushEnabled),
+    });
+  },
 
   setLocale: (locale, markPicked = true) => {
     void persistLocale(locale);
@@ -77,6 +118,11 @@ export const useStoreApp = create<StoreAppState>((set, get) => ({
 
   setBootstrap: (bootstrap) => set({ bootstrap }),
 
+  setPushEnabled: (enabled) => {
+    set({ pushEnabled: enabled });
+    void writeJsonKey('pushEnabled', enabled);
+  },
+
   addToCart: (product, qty = 1, variantId = null) => {
     const mode = get().shoppingMode;
     const minQty = mode === 'wholesale' ? Math.max(1, product.moq || 1) : 1;
@@ -86,7 +132,7 @@ export const useStoreApp = create<StoreAppState>((set, get) => ({
 
     set((state) => {
       const idx = state.cart.findIndex(
-        (c) => c.productId === product.id && (c.variantId || null) === (variantId || null)
+        (c) => c.productId === product.id && (c.variantId || null) === (variantId || null),
       );
       if (idx >= 0) {
         const next = [...state.cart];
@@ -139,10 +185,67 @@ export const useStoreApp = create<StoreAppState>((set, get) => ({
   removeFromCart: (productId, variantId = null) => {
     set((state) => ({
       cart: state.cart.filter(
-        (item) => !(item.productId === productId && (item.variantId || null) === (variantId || null))
+        (item) => !(item.productId === productId && (item.variantId || null) === (variantId || null)),
       ),
     }));
   },
 
   clearCart: () => set({ cart: [] }),
+
+  toggleCompare: (productId) => {
+    const cur = get().compareIds;
+    if (cur.includes(productId)) {
+      const next = cur.filter((x) => x !== productId);
+      set({ compareIds: next });
+      void writeJsonKey('compare', next);
+      return { added: false, full: false };
+    }
+    if (cur.length >= MAX_COMPARE_ITEMS) {
+      return { added: false, full: true };
+    }
+    const next = [...cur, productId];
+    set({ compareIds: next });
+    void writeJsonKey('compare', next);
+    return { added: true, full: false };
+  },
+
+  removeCompare: (productId) => {
+    const next = get().compareIds.filter((x) => x !== productId);
+    set({ compareIds: next });
+    void writeJsonKey('compare', next);
+  },
+
+  clearCompare: () => {
+    set({ compareIds: [] });
+    void writeJsonKey('compare', []);
+  },
+
+  trackRecentlyViewed: (item) => {
+    if (!item.id) return;
+    const prev = get().recentlyViewed.filter((x) => x.id !== item.id);
+    const compact: RecentlyViewedItem = {
+      id: item.id,
+      title: String(item.title || '').slice(0, 72),
+      image: item.image || null,
+      price: Number(item.price || 0),
+      ts: Date.now(),
+    };
+    const next = [compact, ...prev].slice(0, 8);
+    set({ recentlyViewed: next });
+    void writeJsonKey('recentlyViewed', next);
+  },
+
+  addRecentSearch: (query) => {
+    const clean = query.trim();
+    if (clean.length < 2) return;
+    const prev = get().recentSearches.filter((x) => x.toLowerCase() !== clean.toLowerCase());
+    const next = [clean, ...prev].slice(0, 6);
+    set({ recentSearches: next });
+    void writeJsonKey('recentSearches', next);
+  },
+
+  clearRecentSearches: () => {
+    set({ recentSearches: [] });
+    void writeJsonKey('recentSearches', []);
+  },
 }));

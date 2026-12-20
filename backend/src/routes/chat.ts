@@ -11,6 +11,7 @@ import { getWelcomeMessages, processMessage, processAction } from '../services/c
 import { parseBotContext } from '../services/chat/chatEngine';
 import { emitToRoom, emitToUser, emitBroadcast } from '../lib/adminEvents';
 import { decorateChatSession } from '../lib/profileAvatars';
+import { sendMobilePushToAdmins } from '../services/fcmPushService';
 
 const router = Router();
 const prismaAny = prisma as any;
@@ -57,9 +58,10 @@ async function pushAndSave(sessionId: string, newMessages: object[]) {
 // Start or resume a chat session. Works for both logged-in users and visitors.
 router.post('/start', optionalAuth, async (req: Request, res: Response) => {
   try {
-    const { name, email, phone, issue, visitorId } = req.body;
+    const { name, email, phone, issue, visitorId, channel } = req.body;
     const userId: string = (req as any).user?.userId ?? visitorId ?? `visitor-${generateEntityId()}`;
     const customerName = name || 'Guest';
+    const resolvedChannel = String(channel || req.headers['x-client-platform'] || 'web').toLowerCase() === 'mobile' ? 'mobile' : 'web';
 
     // Resume existing active session
     let session = await prismaAny.chat_sessions.findFirst({
@@ -80,7 +82,7 @@ router.post('/start', optionalAuth, async (req: Request, res: Response) => {
           customer_issue: issue || null,
           customer_form: { name, email, phone, issue },
           status: 'bot',
-          channel: 'web',
+          channel: resolvedChannel,
           messages: welcomeMsgs,
           bot_context: { memory: [], flow: null, step: 0, slots: {} },
           is_active: true,
@@ -191,9 +193,11 @@ router.post('/claim-visitor', requireAuth, async (req: Request, res: Response) =
 /* ── POST /api/chat/message ───────────────────────────────────────────────── */
 router.post('/message', optionalAuth, async (req: Request, res: Response) => {
   try {
-    let { sessionId, message, visitorId, attachments } = req.body;
+    let { sessionId, message, content, visitorId, attachments } = req.body;
+    const textBody = String(message ?? content ?? '').trim();
     const userId: string = (req as any).user?.userId ?? visitorId;
-    if (!userId || !message?.trim()) { res.status(400).json({ error: 'Missing fields' }); return; }
+    if (!userId || !textBody) { res.status(400).json({ error: 'Missing fields' }); return; }
+    message = textBody;
 
     // Auto-find active session if sessionId not provided
     let session: any = null;
@@ -386,6 +390,13 @@ router.post('/escalate', optionalAuth, async (req: Request, res: Response) => {
       session: updated,
     });
     emitBroadcast('chat:human_requested', { sessionId, customerName: session.customer_name });
+    void sendMobilePushToAdmins({
+      title: `Live Chat Request — ${session.customer_name || 'Customer'}`,
+      body: session.customer_issue || 'A customer requested a human support agent.',
+      channelId: 'chat',
+      screen: 'chat',
+      entityId: sessionId,
+    }).catch(() => {});
 
     res.json({ session: await decorateChatSession(updated), queued: true });
   } catch (err) {
@@ -398,7 +409,7 @@ router.post('/escalate', optionalAuth, async (req: Request, res: Response) => {
 router.post('/typing', optionalAuth, async (req: Request, res: Response) => {
   const { sessionId } = req.body;
   const session = await prismaAny.chat_sessions.findUnique({ where: { id: sessionId } });
-  if (session?.agent_id) {
+  if (session && (session.agent_id || session.status === 'waiting_agent' || session.status === 'active')) {
     emitToRoom('admin:chat', 'chat:customer_typing', { sessionId });
   }
   res.json({ ok: true });

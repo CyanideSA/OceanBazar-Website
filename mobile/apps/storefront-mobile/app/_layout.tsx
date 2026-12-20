@@ -45,7 +45,7 @@ export default function RootLayout() {
   });
   const fontsReady = fontsLoaded || Boolean(fontError);
 
-  const { setLocale, setBootstrap, setSession, clearSession } = useStoreApp();
+  const { setLocale, setBootstrap, setSession, clearSession, hydrateLocalPrefs } = useStoreApp();
 
   useEffect(() => {
     registerStoreUnauthorizedHandler(() => {
@@ -53,6 +53,7 @@ export default function RootLayout() {
     });
 
     (async () => {
+      await hydrateLocalPrefs();
       const savedLang = await readSavedLocale();
       if (savedLang) setLocale(savedLang, true);
 
@@ -95,7 +96,7 @@ export default function RootLayout() {
         }
       }
     })();
-  }, [clearSession, setBootstrap, setLocale, setSession]);
+  }, [clearSession, hydrateLocalPrefs, setBootstrap, setLocale, setSession]);
 
   useEffect(() => {
     if (fontsReady) {
@@ -129,8 +130,15 @@ export default function RootLayout() {
           <Stack.Screen name="returns" options={{ title: 'Returns & Refunds' }} />
           <Stack.Screen name="rewards" options={{ title: 'Bloom Points & Referral' }} />
           <Stack.Screen name="addresses" options={{ title: 'Saved Addresses' }} />
-          <Stack.Screen name="wholesale-apply" options={{ title: 'Wholesale Application' }} />
+          <Stack.Screen name="wholesale-apply" options={{ title: 'Wholesale Hub' }} />
           <Stack.Screen name="chat" options={{ title: 'Live Support Chat' }} />
+          <Stack.Screen name="compare" options={{ title: 'Compare Products' }} />
+          <Stack.Screen name="support" options={{ title: 'Support Center' }} />
+          <Stack.Screen name="tickets" options={{ title: 'Support Tickets' }} />
+          <Stack.Screen name="why-blooming-buy" options={{ title: 'Why Blooming Buy' }} />
+          <Stack.Screen name="contact" options={{ title: 'Contact Us' }} />
+          <Stack.Screen name="business-inquiries" options={{ title: 'Business Inquiries' }} />
+          <Stack.Screen name="policies" options={{ title: 'Policies & Terms' }} />
         </Stack>
         <LanguageWelcomeModal />
       </QueryClientProvider>
