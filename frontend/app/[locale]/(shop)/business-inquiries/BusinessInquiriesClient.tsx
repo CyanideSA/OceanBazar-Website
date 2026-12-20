@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
-import api from '@/lib/api';
+import { api } from '@/lib/api';
 
 const FEATURES = [
   { icon: Globe,           color: 'text-primary',                           bg: 'bg-primary/10',     titleKey: 'feat1Title', bodyKey: 'feat1Body' },

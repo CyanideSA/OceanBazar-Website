@@ -9,7 +9,7 @@ import {
   BadgePercent, CheckCircle2, XCircle, ArrowRight, Star,
   BarChart3, HeadphonesIcon, RefreshCcw,
 } from 'lucide-react';
-import api, { customersApi } from '@/lib/api';
+import { api, customersApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/lib/utils';
 
