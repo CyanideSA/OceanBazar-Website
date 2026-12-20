@@ -264,7 +264,7 @@ export async function reversePointsForOrder(
         type: 'adjust',
         points: -clawbackPoints,
         orderId,
-        note: `${CLAWBACK_NOTE_PREFIX} reverse ${clawbackPoints} earned OB for order ${orderId}${opts?.reason ? ` (${opts.reason})` : ''}`,
+        note: `${CLAWBACK_NOTE_PREFIX} reverse ${clawbackPoints} earned Bloom Points for order ${orderId}${opts?.reason ? ` (${opts.reason})` : ''}`,
       },
     });
   }
@@ -276,7 +276,7 @@ export async function reversePointsForOrder(
         type: 'adjust',
         points: restorePoints,
         orderId,
-        note: `${RESTORE_NOTE_PREFIX} return ${restorePoints} redeemed OB for order ${orderId}`,
+        note: `${RESTORE_NOTE_PREFIX} return ${restorePoints} redeemed Bloom Points for order ${orderId}`,
       },
     });
   }

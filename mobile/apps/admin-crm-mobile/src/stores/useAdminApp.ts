@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AdminUserProfile, MobileBootstrapConfig } from '@bloomingbuy/shared-core';
+import { setCustomAdminRolePermissions, type AdminUserProfile, type MobileBootstrapConfig } from '@bloomingbuy/shared-core';
 import { adminTokenStorage, readAdminPrefs, saveAdminTheme, saveBiometricPref } from '../lib/storage';
 import { adminSdk } from '../lib/api';
 
@@ -42,6 +42,10 @@ export const useAdminApp = create<AdminAppState>((set) => ({
       try {
         const res = await adminSdk.me();
         admin = res?.admin || null;
+        if (admin) {
+          const perms = await adminSdk.allRolePermissions().catch(() => null);
+          if (perms) setCustomAdminRolePermissions(perms);
+        }
       } catch {
         await adminTokenStorage.clearTokens();
       }

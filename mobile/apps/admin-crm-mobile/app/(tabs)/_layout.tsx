@@ -27,7 +27,7 @@ export default function AdminTabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Pulse',
+          title: 'Dashboard',
           tabBarIcon: ({ color, size }) => <Activity color={color} size={size} />,
         }}
       />
@@ -48,7 +48,7 @@ export default function AdminTabsLayout() {
       <Tabs.Screen
         name="catalog"
         options={{
-          title: 'Catalog',
+          title: 'Products',
           tabBarIcon: ({ color, size }) => <Package color={color} size={size} />,
         }}
       />

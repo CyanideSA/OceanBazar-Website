@@ -46,9 +46,22 @@ export const ADMIN_PERMISSIONS: Record<string, Record<string, string[]>> = {
   rolePermissions: { view: ['SUPER_ADMIN'], edit: ['SUPER_ADMIN'] },
 };
 
+export const ADMIN_PERMISSION_CATALOG = Object.entries(ADMIN_PERMISSIONS).map(([module, actions]) => ({
+  module,
+  actions: Object.keys(actions),
+}));
+
+let customOverrides: Record<string, Record<string, Record<string, boolean>>> = {};
+
+export function setCustomAdminRolePermissions(map: Record<string, Record<string, Record<string, boolean>>> | null | undefined) {
+  customOverrides = map || {};
+}
+
 export function hasAdminPermission(role: string | undefined, moduleKey: string, action = 'view'): boolean {
   const normalized = String(role || '').toUpperCase();
   if (normalized === 'SUPER_ADMIN') return true;
+  const override = customOverrides[normalized.toLowerCase()]?.[moduleKey]?.[action];
+  if (override !== undefined) return Boolean(override);
   const allowed = ADMIN_PERMISSIONS[moduleKey]?.[action];
   return Array.isArray(allowed) ? allowed.includes(normalized) : false;
 }

@@ -66,3 +66,20 @@ export async function uploadAdminMediaPhoto(uri: string, folder = 'bloomingbuy/p
   const { url } = await uploadAdminMediaFile(uri, { folder });
   return url;
 }
+
+/** Upload / change Admin CRM profile avatar via POST /api/admin/governance/profile-image */
+export async function uploadAdminProfilePhoto(uri: string): Promise<string | null> {
+  const form = new FormData();
+  const rawName = uri.split('/').pop()?.split('?')[0] || `avatar_${Date.now()}.jpg`;
+  const ext = rawName.split('.').pop()?.toLowerCase() || 'jpg';
+  const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+  form.append('file', { uri, name: rawName, type: mime } as unknown as Blob);
+  const res = await adminHttp.post('/admin/governance/profile-image', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60_000,
+  });
+  const raw = res.data?.profileImage ?? null;
+  return raw ? normalizeMediaUrl(String(raw)) : null;
+}
+
+export const ADMIN_API_ORIGIN = API_BASE.replace(/\/api\/?$/, '');

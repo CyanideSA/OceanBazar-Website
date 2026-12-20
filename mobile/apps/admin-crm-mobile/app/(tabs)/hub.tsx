@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -12,21 +12,52 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import {
+  Activity,
+  AlertOctagon,
+  AlertTriangle,
   Award,
+  BarChart2,
+  Bell,
   BookOpen,
+  Briefcase,
+  CheckCircle2,
   ChevronRight,
+  Clock,
+  Cpu,
+  CreditCard,
   DollarSign,
+  FileSearch,
+  FileText,
   Fingerprint,
+  FolderTree,
   Gift,
+  Globe,
+  HelpCircle,
+  Home,
+  KeyRound,
+  Link2,
+  Lock,
   LogOut,
   Mail,
+  Megaphone,
+  MessageSquare,
   Moon,
+  Package,
   PlusCircle,
+  RotateCcw,
+  Search,
   Settings,
+  Share2,
+  Shield,
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Star,
   Tag,
+  Target,
+  Ticket,
+  TrendingUp,
+  Truck,
   UserCog,
   Users,
   Zap,
@@ -37,6 +68,8 @@ import { adminSdk } from '../../src/lib/api';
 import { adminOtaDriver } from '../../src/lib/storage';
 import { useAdminApp } from '../../src/stores/useAdminApp';
 import { useAdminPalette } from '../../src/lib/theme';
+import { AdminProfileAvatar } from '../../src/components/AdminProfileAvatar';
+import { SearchBar } from '../../src/components/AdminPrimitives';
 
 interface HubModuleItem {
   key: string;
@@ -47,35 +80,93 @@ interface HubModuleItem {
   route?: string;
 }
 
+/**
+ * Exact 8 Web `LayoutV2.jsx` NAV_GROUPS covering ALL 44 Admin CRM modules.
+ */
 const HUB_GROUPS: Array<{ title: string; items: HubModuleItem[] }> = [
   {
-    title: 'Commerce & Customers',
+    title: 'Overview',
     items: [
-      { key: 'add-product', label: 'Add New Product', sub: 'Photos, pricing, tags & trust badges', perm: 'products', icon: PlusCircle, route: '/product-editor' },
-      { key: 'customers', label: 'Customers 360', sub: 'View accounts, orders, status & wholesale', perm: 'customers', icon: Award },
-      { key: 'wholesale', label: 'Wholesale Applications', sub: 'Approve / revoke B2B Partner accounts', perm: 'applications', icon: Users },
-      { key: 'coupons', label: 'Coupons & Discounts', sub: 'Create & manage storefront promo codes', perm: 'coupons', icon: Tag },
-      { key: 'ob-points', label: 'Bloom Points System', sub: 'Reward rules & customer point adjustments', perm: 'obPoints', icon: Gift },
-      { key: 'flash-sales', label: 'Flash Campaigns', sub: 'Live deals & countdown timers', perm: 'flashSales', icon: Zap },
+      { key: 'dashboard', label: 'Dashboard', sub: 'Executive KPIs, AI Insights, Sales & Activity', perm: 'dashboard', icon: Home, route: '/(tabs)' },
+      { key: 'analytics', label: 'Analytics', sub: 'Sales, Customers, Products, Categories & Funnel', perm: 'analytics', icon: BarChart2 },
+      { key: 'ab-tests', label: 'A/B Tests', sub: 'All 11 experiments incl. Bloom Point Redemption', perm: 'abTests', icon: Activity },
     ],
   },
   {
-    title: 'Content & Merchandising',
+    title: 'Catalog',
     items: [
-      { key: 'blog', label: 'Blooming Blog Studio', sub: 'Create posts, pin highlights & manage groups', perm: 'blog', icon: BookOpen },
-      { key: 'brands', label: 'Brands & Categories', sub: 'Rename brands, add brands & categories', perm: 'brands', icon: Sparkles },
-      { key: 'trust-badges', label: 'Trust Badges', sub: 'Create & manage product-linked badges', perm: 'trustBadges', icon: ShieldCheck },
+      { key: 'products', label: 'Products', sub: 'All, Draft, Published, Suspended & Export CSV', perm: 'products', icon: Package, route: '/(tabs)/catalog' },
+      { key: 'add-product', label: 'New Product Wizard', sub: '8-step product builder with media & variants', perm: 'products', icon: PlusCircle, route: '/product-editor' },
+      { key: 'catalog', label: 'Catalog Explorer', sub: 'Category folder tree, move, rename & banners', perm: 'catalog', icon: FolderTree },
+      { key: 'brands', label: 'Brands', sub: 'Create, rename, logo upload & active status', perm: 'brands', icon: Award },
+      { key: 'tags', label: 'Tags', sub: 'Tag groups & searchable product tags CRUD', perm: 'tags', icon: Tag },
+      { key: 'trust-badges', label: 'Trust Badges', sub: 'Product-linked trust badges & reorder', perm: 'trustBadges', icon: ShieldCheck },
+      { key: 'blog', label: 'Blooming Blog', sub: 'Posts, Groups/Libraries & Comment moderation', perm: 'blog', icon: BookOpen },
+      { key: 'search-analytics', label: 'Search Analytics', sub: 'Top search terms, 30d volume & zero-results', perm: 'searchAnalytics', icon: Search },
     ],
   },
   {
-    title: 'Finance, Settings & Governance',
+    title: 'Commerce',
     items: [
-      { key: 'finance-vat', label: 'Finance & VAT Policy', sub: 'Live VAT %, Inclusive/Exclusive & summary', perm: 'financeVat', icon: DollarSign },
-      { key: 'settings', label: 'Storefront Site Settings', sub: 'Store name, announcements & support email', perm: 'settings', icon: Settings },
-      { key: 'team', label: 'Team & RBAC Permissions', sub: 'Invite staff via Brevo & manage roles', perm: 'adminUsers', icon: UserCog },
-      { key: 'brevo-email', label: 'Brevo Email & Send', sub: 'Transactional logs & send mail (Zero M365)', perm: 'email', icon: Mail },
-      { key: 'audit-logs', label: 'Security & Audit Trail', sub: 'Every admin mutation & 2FA event', perm: 'audit', icon: ShieldCheck },
-      { key: 'mobile-releases', label: 'Mobile App Updates Control', sub: 'Store & Admin OTA + Force Update + Test Push', perm: 'settings', icon: Smartphone },
+      { key: 'orders', label: 'Orders', sub: 'Fulfillment, COD status, Couriers & PDF Invoice', perm: 'orders', icon: FileText, route: '/(tabs)/orders' },
+      { key: 'delivery', label: 'Delivery', sub: 'Pathao, Steadfast, RedX, Paperfly & live track', perm: 'delivery', icon: Truck },
+      { key: 'returns', label: 'Returns', sub: 'Full 9-stage RMA workflow & step-up refund', perm: 'returns', icon: RotateCcw },
+      { key: 'payments', label: 'Payments', sub: 'Ledger, mismatches, mark paid & refunds', perm: 'payments', icon: CreditCard },
+      { key: 'finance-vat', label: 'Finance & VAT', sub: 'VAT Inclusive/Exclusive, rate & live simulator', perm: 'financeVat', icon: DollarSign },
+      { key: 'coupons', label: 'Coupons', sub: 'Percent, fixed & free shipping promo codes', perm: 'coupons', icon: Ticket },
+      { key: 'ob-points', label: 'Bloom Points', sub: 'Loyalty tiers, adjustments & Referral Tracking', perm: 'obPoints', icon: Gift },
+      { key: 'flash-sales', label: 'Flash Sales', sub: 'Campaign builder, tiered flash pricing & report', perm: 'flashSales', icon: Zap },
+    ],
+  },
+  {
+    title: 'Customers',
+    items: [
+      { key: 'customers', label: 'Customers', sub: 'Customer 360, edit, wholesale toggle & orders', perm: 'customers', icon: Users },
+      { key: 'reviews', label: 'Reviews', sub: 'Moderate customer product ratings & reviews', perm: 'reviews', icon: Star },
+      { key: 'qa', label: 'Product Q&A', sub: 'Answer questions with photo uploads & approve', perm: 'qa', icon: HelpCircle },
+      { key: 'disputes', label: 'Disputes', sub: 'Internal reports, investigation & resolution', perm: 'disputes', icon: AlertTriangle },
+    ],
+  },
+  {
+    title: 'Communications',
+    items: [
+      { key: 'chat', label: 'Live Chat', sub: 'Realtime queue, claim, quick replies & resolve', perm: 'chat', icon: MessageSquare, route: '/(tabs)/inbox' },
+      { key: 'tickets', label: 'Tickets', sub: 'Support threads, priorities & attachments', perm: 'tickets', icon: MessageSquare },
+      { key: 'client-errors', label: 'Client Errors', sub: 'Storefront crash logs, stack trace & review', perm: 'clientErrors', icon: AlertOctagon },
+      { key: 'brevo-email', label: 'Email (Brevo SMTP)', sub: '3-way sender, compose, inbox, logs & templates', perm: 'email', icon: Mail },
+      { key: 'meta', label: 'Meta Suite', sub: 'Facebook/IG connect, catalog sync & posts', perm: 'meta', icon: Share2 },
+      { key: 'integrations', label: 'Integrations', sub: 'Brevo, Couriers, GA4, Merchant Center & Meta', perm: 'integrations', icon: Link2 },
+      { key: 'customer-timeline', label: 'Customer Timeline', sub: 'Unified emails, chats & tickets per customer', perm: 'customerTimeline', icon: Clock },
+      { key: 'notifications', label: 'Alerts', sub: 'Admin inbox, customer broadcast & web push', perm: 'notifications', icon: Bell },
+      { key: 'engagement', label: 'Engagement', sub: 'Newsletter, back-in-stock alerts & pending Q&A', perm: 'engagement', icon: Sparkles },
+    ],
+  },
+  {
+    title: 'Intelligence',
+    items: [
+      { key: 'crm-intelligence', label: 'CRM Intelligence', sub: 'Churn risk, segments, LTV & deal pipeline', perm: 'crmIntelligence', icon: Cpu },
+      { key: 'analytics-ai', label: 'AI Analytics', sub: 'Demand forecast, cohorts, restock & carts', perm: 'analyticsAi', icon: TrendingUp },
+      { key: 'ai-marketing', label: 'AI Marketing', sub: 'AI copy generator & automated journeys', perm: 'aiMarketing', icon: Megaphone },
+      { key: 'advertising', label: 'Advertising', sub: 'ROAS, campaigns, catalog sync & tracking', perm: 'advertising', icon: Target },
+      { key: 'seo', label: 'SEO Center', sub: 'AI metadata generator, coverage & sitemap ping', perm: 'seo', icon: Globe },
+    ],
+  },
+  {
+    title: 'Business',
+    items: [
+      { key: 'applications', label: 'Applications', sub: 'Wholesale applications & Partner Requests', perm: 'applications', icon: Briefcase },
+    ],
+  },
+  {
+    title: 'Admin',
+    items: [
+      { key: 'team', label: 'Team', sub: 'Staff directory, Brevo invite, 2FA & passwords', perm: 'adminUsers', icon: UserCog },
+      { key: 'pending-approvals', label: 'Verification', sub: 'Super Admin pending approvals queue', perm: 'pendingApprovals', icon: CheckCircle2 },
+      { key: 'role-permissions', label: 'Permissions', sub: 'Admin & Staff role permission overrides', perm: 'rolePermissions', icon: KeyRound },
+      { key: 'audit-logs', label: 'Audit Logs', sub: 'Searchable mutation & security audit trail', perm: 'audit', icon: FileSearch },
+      { key: 'security', label: 'Security Center', sub: '2FA posture, active sessions & revoke all', perm: 'security', icon: Lock },
+      { key: 'settings', label: 'Settings', sub: 'General, Site Content, Lists & Integrations', perm: 'settings', icon: Settings },
+      { key: 'mobile-releases', label: 'Mobile App Releases', sub: 'Store & Admin OTA + Force Update + Test Push', perm: 'settings', icon: Smartphone },
     ],
   },
 ];
@@ -90,56 +181,84 @@ export default function AdminHubScreen() {
   const logout = useAdminApp((s) => s.logout);
   const palette = useAdminPalette(theme);
 
+  const [query, setQuery] = useState('');
   const appVersion = Constants.expoConfig?.version || '1.0.0';
+
+  const filteredGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return HUB_GROUPS.map((g) => ({
+      ...g,
+      items: g.items.filter(
+        (it) =>
+          hasAdminPermission(admin?.role, it.perm, 'view') &&
+          (!q || it.label.toLowerCase().includes(q) || it.sub.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)),
+      ),
+    })).filter((g) => g.items.length > 0);
+  }, [admin?.role, query]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.canvas }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: palette.textPrimary }]}>Command Hub</Text>
-          <Text style={[styles.sub, { color: palette.textSecondary }]}>
-            {admin?.email || admin?.username} · Role: {String(admin?.role || 'ADMIN').toUpperCase()}
-          </Text>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* Profile Header with Upload / Change / Delete Avatar (#44) */}
+        <View style={[styles.profileCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <AdminProfileAvatar size={56} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.title, { color: palette.textPrimary }]} numberOfLines={1}>
+              {admin?.name || admin?.username || 'Admin'}
+            </Text>
+            <Text style={[styles.sub, { color: palette.textSecondary }]} numberOfLines={1}>
+              {admin?.email || admin?.username}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+              <Shield size={12} color={palette.plum} />
+              <Text style={{ color: palette.plum, fontSize: 11, fontWeight: '800' }}>
+                {String(admin?.role || 'ADMIN').toUpperCase()} · Tap avatar to change / ✕ to remove
+              </Text>
+            </View>
+          </View>
         </View>
 
-        {HUB_GROUPS.map((group) => {
-          const visibleItems = group.items.filter((it) => hasAdminPermission(admin?.role, it.perm, 'view'));
-          if (visibleItems.length === 0) return null;
-          return (
-            <View key={group.title} style={{ gap: 8 }}>
-              <Text style={[styles.groupTitle, { color: palette.gold }]}>{group.title.toUpperCase()}</Text>
-              <View style={[styles.groupCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                {visibleItems.map((it, idx) => {
-                  const Icon = it.icon;
-                  return (
-                    <Pressable
-                      key={it.key}
-                      onPress={() => router.push((it.route || `/module/${it.key}`) as never)}
-                      style={[
-                        styles.row,
-                        idx < visibleItems.length - 1 && {
-                          borderBottomWidth: 1,
-                          borderBottomColor: palette.border,
-                        },
-                      ]}
-                    >
-                      <View style={[styles.iconBox, { backgroundColor: palette.goldTint }]}>
-                        <Icon size={18} color={palette.plum} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.itemLabel, { color: palette.textPrimary }]}>{it.label}</Text>
-                        <Text style={[styles.itemSub, { color: palette.textSecondary }]}>{it.sub}</Text>
-                      </View>
-                      <ChevronRight size={18} color={palette.textMuted} />
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          );
-        })}
+        <SearchBar
+          palette={palette}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Quick jump to any of the 44 Admin CRM pages…"
+        />
 
-        {/* Admin App Preferences (Light/Dark + Biometric Lock) */}
+        {filteredGroups.map((group) => (
+          <View key={group.title} style={{ gap: 8 }}>
+            <Text style={[styles.groupTitle, { color: palette.gold }]}>{group.title.toUpperCase()}</Text>
+            <View style={[styles.groupCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              {group.items.map((it, idx) => {
+                const Icon = it.icon;
+                return (
+                  <Pressable
+                    key={it.key}
+                    onPress={() => router.push((it.route || `/module/${it.key}`) as never)}
+                    style={[
+                      styles.row,
+                      idx < group.items.length - 1 && {
+                        borderBottomWidth: 1,
+                        borderBottomColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.iconBox, { backgroundColor: palette.goldTint }]}>
+                      <Icon size={18} color={palette.plum} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.itemLabel, { color: palette.textPrimary }]}>{it.label}</Text>
+                      <Text style={[styles.itemSub, { color: palette.textSecondary }]}>{it.sub}</Text>
+                    </View>
+                    <ChevronRight size={17} color={palette.textMuted} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ))}
+
+        {/* Admin App Preferences */}
         <View style={{ gap: 8 }}>
           <Text style={[styles.groupTitle, { color: palette.gold }]}>APP SECURITY & PREFERENCES</Text>
           <View style={[styles.groupCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -164,7 +283,6 @@ export default function AdminHubScreen() {
           </View>
         </View>
 
-        {/* Settings -> App Updates (In-App Instant OTA + Private Store Track) */}
         <InAppUpdaterCard
           appName="Blooming Buy Admin"
           currentVersion={appVersion}
@@ -194,14 +312,21 @@ export default function AdminHubScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { padding: 16, gap: 18, paddingBottom: 40 },
-  header: { gap: 2 },
-  title: { fontSize: 24, fontWeight: '800' },
+  scroll: { padding: 16, gap: 16, paddingBottom: 42 },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 14,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+  },
+  title: { fontSize: 18, fontWeight: '800' },
   sub: { fontSize: 12 },
   groupTitle: { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
   groupCard: { borderRadius: RADIUS.lg, borderWidth: 1, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
-  iconBox: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13 },
+  iconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   itemLabel: { fontSize: 14, fontWeight: '700' },
-  itemSub: { fontSize: 12, marginTop: 1 },
+  itemSub: { fontSize: 11.5, marginTop: 1 },
 });
