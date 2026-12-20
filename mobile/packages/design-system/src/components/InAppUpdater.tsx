@@ -9,6 +9,7 @@ export interface OtaDriver {
   checkForUpdate: () => Promise<{ isAvailable: boolean }>;
   fetchUpdate: () => Promise<void>;
   reloadApp: () => Promise<void>;
+  getCurrentOtaVersion?: () => string | null;
 }
 
 export interface InAppUpdaterCardProps {
@@ -39,6 +40,7 @@ export function InAppUpdaterCard({
   autoCheckOnMount = true,
 }: InAppUpdaterCardProps) {
   const isBn = locale === 'bn';
+  const liveOtaVersion = otaDriver?.getCurrentOtaVersion?.() || currentOtaVersion;
   const [state, setState] = useState<UpdateState>('idle');
   const [release, setRelease] = useState<MobileReleaseInfo | null>(null);
   const [message, setMessage] = useState('');
@@ -55,9 +57,11 @@ export function InAppUpdaterCard({
         return;
       }
 
+      let nativeCheckSucceeded = false;
       if (otaDriver) {
         try {
           const otaRes = await otaDriver.checkForUpdate();
+          nativeCheckSucceeded = true;
           if (otaRes?.isAvailable) {
             setState('ota_available');
             return;
@@ -67,7 +71,7 @@ export function InAppUpdaterCard({
         }
       }
 
-      if (info && info.bundleUrl && info.otaVersion && info.otaVersion !== currentOtaVersion) {
+      if (!nativeCheckSucceeded && info && info.bundleUrl && info.otaVersion && info.otaVersion !== liveOtaVersion) {
         setState('ota_available');
         return;
       }
@@ -77,7 +81,7 @@ export function InAppUpdaterCard({
       setState('error');
       setMessage(isBn ? 'আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ দেখুন।' : 'Could not check for updates. Check your internet connection.');
     }
-  }, [currentOtaVersion, currentVersion, fetchRelease, isBn, otaDriver]);
+  }, [currentVersion, fetchRelease, isBn, liveOtaVersion, otaDriver]);
 
   useEffect(() => {
     if (autoCheckOnMount) {
@@ -125,7 +129,7 @@ export function InAppUpdaterCard({
               {isBn ? 'অ্যাপ আপডেট' : 'App Updates'}
             </Text>
             <Text style={styles.sub}>
-              {appName} · v{currentVersion} ({currentOtaVersion})
+              {appName} · v{currentVersion} ({liveOtaVersion})
             </Text>
           </View>
           {state === 'up_to_date' && (

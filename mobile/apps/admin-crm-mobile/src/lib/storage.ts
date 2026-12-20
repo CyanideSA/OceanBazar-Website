@@ -64,4 +64,8 @@ export const adminOtaDriver: OtaDriver = {
   reloadApp: async () => {
     await Updates.reloadAsync();
   },
+  getCurrentOtaVersion: () => {
+    const manifest = Updates.manifest as Record<string, any> | null | undefined;
+    return manifest?.metadata?.otaVersion || manifest?.extra?.otaVersion || null;
+  },
 };
