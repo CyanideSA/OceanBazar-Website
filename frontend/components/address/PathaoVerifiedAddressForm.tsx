@@ -46,9 +46,10 @@ export default function PathaoVerifiedAddressForm({
   hideLabelField,
   labels = {},
 }: Props) {
-  const [cities, setCities] = useState<Array<{ city_id: number; city_name: string }>>([]);
-  const [zones, setZones] = useState<Array<{ zone_id: number; zone_name: string }>>([]);
+  const [cities, setCities] = useState<Array<{ city_id: number; city_name: string; search_tags?: string | null; provider?: string }>>([]);
+  const [zones, setZones] = useState<Array<{ zone_id: number; zone_name: string; search_tags?: string | null; provider?: string }>>([]);
   const [areas, setAreas] = useState<Array<{ area_id: number; area_name: string }>>([]);
+  const [courierProvider, setCourierProvider] = useState<'steadfast' | 'pathao'>('steadfast');
   const [loadingCities, setLoadingCities] = useState(false);
   const [loadingZones, setLoadingZones] = useState(false);
   const [loadingAreas, setLoadingAreas] = useState(false);
@@ -65,7 +66,10 @@ export default function PathaoVerifiedAddressForm({
     deliveryApi
       .pathaoCities()
       .then((r) => {
-        if (active && Array.isArray(r.data?.cities)) setCities(r.data.cities);
+        if (!active) return;
+        if (r.data?.provider === 'pathao') setCourierProvider('pathao');
+        else setCourierProvider('steadfast');
+        if (Array.isArray(r.data?.cities)) setCities(r.data.cities);
       })
       .catch(() => {})
       .finally(() => {
@@ -159,7 +163,7 @@ export default function PathaoVerifiedAddressForm({
 
       <label className="text-sm">
         <span className="mb-1 flex items-center gap-1.5 text-muted-foreground">
-          {labels.city || 'City / District'} *
+          {labels.city || 'District / City (Steadfast Coverage)'} *
           {loadingCities && <Loader2 className="h-3 w-3 animate-spin text-[#4B004B]" />}
         </span>
         {cities.length > 0 ? (
@@ -184,7 +188,7 @@ export default function PathaoVerifiedAddressForm({
               );
             }}
           >
-            <option value="">Select City</option>
+            <option value="">Select District / City</option>
             {cities.map((c) => (
               <option key={c.city_id} value={c.city_id}>
                 {c.city_name}
@@ -196,7 +200,7 @@ export default function PathaoVerifiedAddressForm({
             className={field}
             required
             value={value.city ?? ''}
-            placeholder="e.g. Dhaka"
+            placeholder="e.g. Dhaka City"
             onChange={(e) => patch({ city: e.target.value, pathaoCityId: null }, { cityName: e.target.value })}
           />
         )}
@@ -204,7 +208,7 @@ export default function PathaoVerifiedAddressForm({
 
       <label className="text-sm">
         <span className="mb-1 flex items-center gap-1.5 text-muted-foreground">
-          {labels.zone || 'Zone / Thana'} *
+          {labels.zone || 'Police Station / Thana'} *
           {loadingZones && <Loader2 className="h-3 w-3 animate-spin text-[#4B004B]" />}
         </span>
         {zones.length > 0 ? (
@@ -227,7 +231,7 @@ export default function PathaoVerifiedAddressForm({
               );
             }}
           >
-            <option value="">Select Zone</option>
+            <option value="">Select Police Station / Thana</option>
             {zones.map((z) => (
               <option key={z.zone_id} value={z.zone_id}>
                 {z.zone_name}
@@ -293,7 +297,9 @@ export default function PathaoVerifiedAddressForm({
       {isVerified && (
         <div className="sm:col-span-2 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>Courier address verified ({value.city} · {value.district}) — live delivery fee calculated automatically.</span>
+          <span>
+            {courierProvider === 'steadfast' ? 'Steadfast Courier' : 'Courier'} address verified ({value.city} · {value.district}) — delivery fee calculated automatically.
+          </span>
         </div>
       )}
 

@@ -149,9 +149,9 @@ router.get('/health/summary', async (_req: Request, res: Response) => {
 router.get('/couriers', (_req: Request, res: Response) => {
   res.json({
     couriers: [
-      { id: 'paperfly', name: 'Paperfly', active: true },
-      { id: 'pathao', name: 'Pathao Courier', active: true },
       { id: 'steadfast', name: 'Steadfast Courier', active: true },
+      { id: 'pathao', name: 'Pathao Courier', active: true },
+      { id: 'paperfly', name: 'Paperfly', active: true },
     ],
   });
 });
@@ -185,15 +185,48 @@ router.get('/pathao/stores', async (_req: Request, res: Response) => {
   catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
-// ─── Steadfast balance ───────────────────────────────────────────────────────
+// ─── Steadfast live operations (balance, payments, states, stats, fraud score) ─
 
 router.get('/steadfast/balance', async (_req: Request, res: Response) => {
   try { res.json(await steadfastService.getBalance()); }
   catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/steadfast/payments', async (_req: Request, res: Response) => {
-  try { res.json({ payments: await steadfastService.getPayments() }); }
+router.get('/steadfast/payments', async (req: Request, res: Response) => {
+  try {
+    const sort = req.query.sort === 'desc' ? 'desc' : 'asc';
+    const page = Number(req.query.page) || 1;
+    res.json({ payments: await steadfastService.getPayments({ sort, page }) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/steadfast/states', async (_req: Request, res: Response) => {
+  try { res.json({ states: await steadfastService.getParcelStates() }); }
+  catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+router.get('/steadfast/stats', async (req: Request, res: Response) => {
+  try {
+    res.json(
+      await steadfastService.getStats({
+        from: req.query.from ? String(req.query.from) : undefined,
+        to: req.query.to ? String(req.query.to) : undefined,
+      }),
+    );
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/steadfast/police-stations', async (_req: Request, res: Response) => {
+  try { res.json({ districts: await steadfastService.getPoliceStations() }); }
+  catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+router.get('/steadfast/fraud-check/:phone', async (req: Request, res: Response) => {
+  try { res.json(await steadfastService.getFraudScore(routeParam(req.params.phone))); }
   catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 

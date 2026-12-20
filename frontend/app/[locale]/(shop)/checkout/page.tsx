@@ -251,6 +251,8 @@ export default function CheckoutPage() {
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [policiesAgreed, setPoliciesAgreed] = useState(false);
   const [courierShippingFee, setCourierShippingFee] = useState<number | null>(null);
+  const [courierLabel, setCourierLabel] = useState<string>('');
+  const [courierEta, setCourierEta] = useState<string>('');
   const [courierQuoteLoading, setCourierQuoteLoading] = useState(false);
   const [courierQuoteError, setCourierQuoteError] = useState('');
   const [sslGatewayUrl, setSslGatewayUrl] = useState<string | null>(null);
@@ -403,12 +405,17 @@ export default function CheckoutPage() {
       })
       .then((r) => {
         if (cancelled) return;
-        const price = Number(r.data?.quote?.price);
+        const q = r.data?.quote;
+        const price = Number(q?.price);
         setCourierShippingFee(Number.isFinite(price) && price > 0 ? price : null);
+        setCourierLabel(q?.providerLabel ? String(q.providerLabel) : '');
+        setCourierEta(q?.estimatedDays ? String(q.estimatedDays) : '');
       })
       .catch(() => {
         if (cancelled) return;
         setCourierShippingFee(null);
+        setCourierLabel('');
+        setCourierEta('');
         setCourierQuoteError('');
       })
       .finally(() => {
@@ -976,6 +983,15 @@ export default function CheckoutPage() {
               )}
             </span>
           </div>
+          {courierLabel ? (
+            <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+              <span className="inline-flex items-center gap-1.5">
+                <Truck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                {courierLabel}
+              </span>
+              {courierEta ? <span>Est. {courierEta}</span> : null}
+            </div>
+          ) : null}
           {(() => {
             const subtotal = Number(activeCart?.subtotal ?? 0);
             const threshold = checkoutMeta.freeFeesThreshold;

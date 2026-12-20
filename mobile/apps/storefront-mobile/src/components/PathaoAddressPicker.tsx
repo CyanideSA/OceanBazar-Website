@@ -37,8 +37,8 @@ type PickerStep = 'city' | 'zone' | 'area' | null;
 
 export function PathaoAddressPicker({ value, onChange, locale }: Props) {
   const isBn = locale === 'bn';
-  const [cities, setCities] = useState<Array<{ city_id: number; city_name: string }>>([]);
-  const [zones, setZones] = useState<Array<{ zone_id: number; zone_name: string }>>([]);
+  const [cities, setCities] = useState<Array<{ city_id: number; city_name: string; search_tags?: string | null }>>([]);
+  const [zones, setZones] = useState<Array<{ zone_id: number; zone_name: string; search_tags?: string | null }>>([]);
   const [areas, setAreas] = useState<Array<{ area_id: number; area_name: string }>>([]);
   const [loading, setLoading] = useState(false);
   const [modalStep, setModalStep] = useState<PickerStep>(null);
@@ -86,12 +86,12 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
     const q = search.trim().toLowerCase();
     if (modalStep === 'city') {
       return cities
-        .filter((c) => !q || c.city_name.toLowerCase().includes(q))
+        .filter((c) => !q || c.city_name.toLowerCase().includes(q) || String(c.search_tags || '').toLowerCase().includes(q))
         .map((c) => ({ id: c.city_id, name: c.city_name }));
     }
     if (modalStep === 'zone') {
       return zones
-        .filter((z) => !q || z.zone_name.toLowerCase().includes(q))
+        .filter((z) => !q || z.zone_name.toLowerCase().includes(q) || String(z.search_tags || '').toLowerCase().includes(q))
         .map((z) => ({ id: z.zone_id, name: z.zone_name }));
     }
     if (modalStep === 'area') {
@@ -125,7 +125,7 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
         >
           <MapPin size={16} color={STOREFRONT_COLORS.plum} />
           <Text style={[styles.selectorText, !value.city && { color: STOREFRONT_COLORS.textMuted }]}>
-            {value.city || (isBn ? 'শহর / জেলা নির্বাচন করুন *' : 'Select City / District *')}
+            {value.city || (isBn ? 'জেলা / শহর নির্বাচন করুন (Steadfast) *' : 'Select District / City (Steadfast) *')}
           </Text>
           <ChevronDown size={16} color={STOREFRONT_COLORS.textMuted} />
         </Pressable>
@@ -150,7 +150,7 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
         >
           <MapPin size={16} color={STOREFRONT_COLORS.plum} />
           <Text style={[styles.selectorText, !value.district && { color: STOREFRONT_COLORS.textMuted }]}>
-            {value.district || (isBn ? 'থানা / জোন নির্বাচন করুন *' : 'Select Zone / Thana *')}
+            {value.district || (isBn ? 'থানা / পুলিশ স্টেশন নির্বাচন করুন *' : 'Select Police Station / Thana *')}
           </Text>
           {loading ? (
             <ActivityIndicator size="small" color={STOREFRONT_COLORS.plum} />
@@ -190,8 +190,8 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
           <CheckCircle2 size={16} color={STOREFRONT_COLORS.success} />
           <Text style={styles.verifiedText}>
             {isBn
-              ? `কুরিয়ার ঠিকানা যাচাই হয়েছে (${value.city} · ${value.district})`
-              : `Courier address verified (${value.city} · ${value.district})`}
+              ? `Steadfast কুরিয়ার ঠিকানা যাচাই হয়েছে (${value.city} · ${value.district})`
+              : `Steadfast Courier verified (${value.city} · ${value.district})`}
           </Text>
         </View>
       ) : null}

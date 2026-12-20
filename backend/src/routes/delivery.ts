@@ -14,19 +14,77 @@ import {
   getCachedPathaoAreas,
   getCachedPathaoCities,
   getCachedPathaoZones,
+  isSteadfastLiveConfigured,
   quotePathaoDelivery,
   resolvePathaoGeoByText,
 } from '../services/deliveryQuoteService';
+import * as steadfastService from '../services/steadfastService';
 
 const router = Router();
 
-// ─── Pathao Public Geo Lookups (for Web + Mobile Checkout Address Verification) ─
+// ─── Steadfast Live Public Geo & Quote Endpoints (Primary Courier) ───────────
+
+router.get('/steadfast/districts', async (_req: Request, res: Response) => {
+  try {
+    const cities = await getCachedPathaoCities();
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.json({
+      provider: isSteadfastLiveConfigured() ? 'steadfast' : 'fallback',
+      districts: cities.map((c) => ({
+        id: c.city_id,
+        name: c.city_name,
+        search_tags: c.search_tags || null,
+      })),
+      cities,
+    });
+  } catch (err: any) {
+    res.status(502).json({ error: err?.message || 'Could not load Steadfast districts', districts: [], cities: [] });
+  }
+});
+
+router.get('/steadfast/police-stations/:districtId', async (req: Request, res: Response) => {
+  try {
+    const districtId = Number(routeParam(req.params.districtId));
+    if (!Number.isFinite(districtId) || districtId <= 0) {
+      res.status(400).json({ error: 'Valid districtId is required', policeStations: [], zones: [] });
+      return;
+    }
+    const zones = await getCachedPathaoZones(districtId);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.json({
+      provider: isSteadfastLiveConfigured() ? 'steadfast' : 'fallback',
+      policeStations: zones.map((z) => ({
+        id: z.zone_id,
+        name: z.zone_name,
+        district_id: districtId,
+        search_tags: z.search_tags || null,
+      })),
+      zones,
+    });
+  } catch (err: any) {
+    res.status(502).json({ error: err?.message || 'Could not load Steadfast police stations', policeStations: [], zones: [] });
+  }
+});
+
+router.get('/steadfast/police-stations', async (_req: Request, res: Response) => {
+  try {
+    const districts = isSteadfastLiveConfigured()
+      ? await steadfastService.getPoliceStations()
+      : [];
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.json({ provider: 'steadfast', districts });
+  } catch (err: any) {
+    res.status(502).json({ error: err?.message || 'Could not load Steadfast police stations', districts: [] });
+  }
+});
+
+// ─── Unified Courier Public Geo Lookups (Steadfast-first, Pathao-compatible) ─
 
 router.get('/pathao/cities', async (_req: Request, res: Response) => {
   try {
     const cities = await getCachedPathaoCities();
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.json({ cities });
+    res.json({ provider: isSteadfastLiveConfigured() ? 'steadfast' : 'pathao', cities });
   } catch (err: any) {
     res.status(502).json({ error: err?.message || 'Could not load courier cities', cities: [] });
   }
@@ -69,12 +127,14 @@ router.get('/pathao/areas/:zoneId', async (req: Request, res: Response) => {
  *  - OR pathaoCityId + pathaoZoneId (verified Pathao selection)
  *  - OR city + district (+ optional area) free-text auto-verification against Pathao catalog.
  */
-router.post('/pathao/quote', optionalAuth, async (req: Request, res: Response) => {
+const handleDeliveryQuote = async (req: Request, res: Response) => {
   try {
     const body = (req.body || {}) as {
       shippingAddressId?: number | string;
       pathaoCityId?: number | string;
       pathaoZoneId?: number | string;
+      districtId?: number | string;
+      policeStationId?: number | string;
       city?: string;
       district?: string;
       area?: string;
@@ -85,8 +145,8 @@ router.post('/pathao/quote', optionalAuth, async (req: Request, res: Response) =
     const itemCount = Math.max(1, Number(body.itemCount) || 1);
     const weightKg = Number(body.weightKg) > 0 ? Number(body.weightKg) : estimateCartWeightKg(itemCount);
 
-    let pathaoCityId = Number(body.pathaoCityId) || 0;
-    let pathaoZoneId = Number(body.pathaoZoneId) || 0;
+    let pathaoCityId = Number(body.districtId ?? body.pathaoCityId) || 0;
+    let pathaoZoneId = Number(body.policeStationId ?? body.pathaoZoneId) || 0;
     let pathaoCityName = String(body.city || '').trim();
     let pathaoZoneName = String(body.district || '').trim();
     let areaName = String(body.area || '').trim();
@@ -110,7 +170,6 @@ router.post('/pathao/quote', optionalAuth, async (req: Request, res: Response) =
       pathaoZoneName = String((address as any).pathaoZoneName || address.district || '').trim();
       areaName = String((address as any).pathaoAreaName || '').trim();
 
-      // Auto-verify legacy saved addresses that don't yet store Pathao IDs
       if ((!pathaoCityId || !pathaoZoneId) && (pathaoCityName || pathaoZoneName)) {
         const resolved = await resolvePathaoGeoByText(pathaoCityName, pathaoZoneName, areaName).catch(() => null);
         if (resolved) {
@@ -118,23 +177,16 @@ router.post('/pathao/quote', optionalAuth, async (req: Request, res: Response) =
           pathaoZoneId = resolved.pathaoZoneId;
           pathaoCityName = resolved.pathaoCityName;
           pathaoZoneName = resolved.pathaoZoneName;
-          // Persist verified IDs on the saved address asynchronously (non-fatal)
           prisma.savedAddress
             .update({
               where: { id: address.id },
-              data: {
-                pathaoCityId,
-                pathaoZoneId,
-                pathaoCityName,
-                pathaoZoneName,
-              },
+              data: { pathaoCityId, pathaoZoneId, pathaoCityName, pathaoZoneName },
             })
             .catch(() => {});
         }
       }
     }
 
-    // Auto-verify guest / newly typed city + district when explicit IDs aren't passed
     if ((!pathaoCityId || !pathaoZoneId) && (pathaoCityName || pathaoZoneName)) {
       const resolved = await resolvePathaoGeoByText(pathaoCityName, pathaoZoneName, areaName).catch(() => null);
       if (resolved) {
@@ -147,7 +199,7 @@ router.post('/pathao/quote', optionalAuth, async (req: Request, res: Response) =
 
     if (!pathaoCityId || !pathaoZoneId) {
       res.status(400).json({
-        error: 'Please select a verified City and Zone to calculate live courier delivery charge.',
+        error: 'Please select a verified District and Police Station / Thana to calculate your live delivery charge.',
       });
       return;
     }
@@ -155,6 +207,8 @@ router.post('/pathao/quote', optionalAuth, async (req: Request, res: Response) =
     const quote = await quotePathaoDelivery({
       pathaoCityId,
       pathaoZoneId,
+      cityName: pathaoCityName,
+      zoneName: pathaoZoneName,
       itemWeightKg: weightKg,
     });
 
@@ -164,20 +218,27 @@ router.post('/pathao/quote', optionalAuth, async (req: Request, res: Response) =
         provider: quote.provider,
         providerLabel: quote.providerLabel,
         tariffSource: quote.tariffSource,
+        zoneType: quote.zoneType,
+        estimatedDays: quote.estimatedDays || '1–3 days',
         discount: quote.discount || 0,
         weightKg: quote.weightKg,
         verified: true,
         pathaoCityId,
         pathaoZoneId,
+        districtId: pathaoCityId,
+        policeStationId: pathaoZoneId,
         pathaoCityName,
         pathaoZoneName,
       },
     });
   } catch (err: any) {
-    console.error('[delivery/pathao/quote]', err?.message || err);
+    console.error('[delivery/quote]', err?.message || err);
     res.status(502).json({ error: err?.message || 'Could not load live courier delivery charge' });
   }
-});
+};
+
+router.post('/steadfast/quote', optionalAuth, handleDeliveryQuote);
+router.post('/pathao/quote', optionalAuth, handleDeliveryQuote);
 
 // ─── RedX Area Lookup (public) ────────────────────────────────────────────────
 

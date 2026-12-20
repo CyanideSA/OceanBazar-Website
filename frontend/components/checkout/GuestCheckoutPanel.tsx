@@ -67,6 +67,8 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [courierShippingFee, setCourierShippingFee] = useState<number | null>(null);
+  const [courierLabel, setCourierLabel] = useState<string>('');
+  const [courierEta, setCourierEta] = useState<string>('');
   const [courierQuoteLoading, setCourierQuoteLoading] = useState(false);
   const [sslGatewayUrl, setSslGatewayUrl] = useState<string | null>(null);
   const [sslOrderId, setSslOrderId] = useState<string | null>(null);
@@ -150,11 +152,18 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
         })
         .then((r) => {
           if (cancelled) return;
-          const price = Number(r.data?.quote?.price);
+          const q = r.data?.quote;
+          const price = Number(q?.price);
           setCourierShippingFee(Number.isFinite(price) && price > 0 ? price : null);
+          setCourierLabel(q?.providerLabel ? String(q.providerLabel) : '');
+          setCourierEta(q?.estimatedDays ? String(q.estimatedDays) : '');
         })
         .catch(() => {
-          if (!cancelled) setCourierShippingFee(null);
+          if (!cancelled) {
+            setCourierShippingFee(null);
+            setCourierLabel('');
+            setCourierEta('');
+          }
         })
         .finally(() => {
           if (!cancelled) setCourierQuoteLoading(false);
@@ -567,6 +576,12 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                   )}
                 </span>
               </div>
+              {courierLabel ? (
+                <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                  <span>✓ {courierLabel}</span>
+                  {courierEta ? <span>Est. {courierEta}</span> : null}
+                </div>
+              ) : null}
               {(() => {
                 const subtotal = Number(cart.subtotal ?? 0);
                 const threshold = checkoutMeta.freeFeesThreshold;

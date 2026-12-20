@@ -64,7 +64,8 @@ export default function CheckoutScreen() {
 
   // Live Courier Quote state
   const [courierFee, setCourierFee] = useState<number | null>(null);
-  const [courierLabel, setCourierLabel] = useState('Pathao Courier');
+  const [courierLabel, setCourierLabel] = useState('Steadfast Courier');
+  const [courierEta, setCourierEta] = useState('1–3 days');
   const [courierVerified, setCourierVerified] = useState(false);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
@@ -149,7 +150,8 @@ export default function CheckoutScreen() {
           const q = res?.quote;
           if (q && Number.isFinite(q.price) && q.price > 0) {
             setCourierFee(Math.round(q.price));
-            setCourierLabel(q.providerLabel || 'Pathao Courier');
+            setCourierLabel(q.providerLabel || 'Steadfast Courier');
+            if (q.estimatedDays) setCourierEta(String(q.estimatedDays));
             setCourierVerified(true);
           } else {
             setCourierFee(null);
@@ -478,11 +480,11 @@ export default function CheckoutScreen() {
                   ? isBn ? 'লাইভ কুরিয়ার চার্জ যাচাই হচ্ছে…' : 'Calculating live courier fee…'
                   : courierVerified && courierFee != null
                   ? isBn
-                    ? `${courierLabel} (ভেরিফায়েড): ${formatBdt(effectiveShipping, locale)}`
-                    : `${courierLabel} (Verified): ${formatBdt(effectiveShipping, locale)}`
+                    ? `${courierLabel}: ${formatBdt(effectiveShipping, locale)} (${courierEta})`
+                    : `${courierLabel}: ${formatBdt(effectiveShipping, locale)} · Est. ${courierEta}`
                   : isBn
-                  ? 'ঠিকানা (শহর ও জোন) বাছলে লাইভ কুরিয়ার চার্জ দেখাবে'
-                  : 'Select City & Zone to load live courier delivery fee'}
+                  ? 'জেলা ও থানা নির্বাচন করলে Steadfast ডেলিভারি চার্জ অটো দেখাবে'
+                  : 'Select District & Police Station to auto-calculate Steadfast delivery fee'}
               </Text>
               {quoteError ? <Text style={styles.quoteErr}>{quoteError}</Text> : null}
             </View>

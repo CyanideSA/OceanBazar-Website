@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { profileApi } from '@/lib/api';
+import PathaoVerifiedAddressForm, { type PathaoAddressValue } from '@/components/address/PathaoVerifiedAddressForm';
 import type { SavedAddress } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -14,29 +15,54 @@ interface Props {
   onSelect: (id: number) => void;
 }
 
-const emptyForm = {
-  label: '',
+const emptyForm: PathaoAddressValue = {
+  label: 'Home',
   line1: '',
   line2: '',
   city: '',
   district: '',
+  area: '',
   postalCode: '',
   isDefault: false,
+  pathaoCityId: null,
+  pathaoZoneId: null,
+  pathaoAreaId: null,
 };
 
+/**
+ * Logged-in Web Checkout Address Section — guided through Steadfast Courier's
+ * live 65-District & Police Station/Thana coverage so delivery fees calculate
+ * accurately and parcels dispatch cleanly with Steadfast.
+ */
 export default function AddressCheckoutSection({ addresses, selectedId, onSelect }: Props) {
   const t = useTranslations('checkout');
   const tc = useTranslations('common');
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<'list' | 'add' | 'edit'>('list');
   const [editId, setEditId] = useState<number | null>(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState<PathaoAddressValue>(emptyForm);
   const [saveError, setSaveError] = useState('');
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['addresses'] });
 
+  const buildPayload = () => ({
+    label: form.label.trim() || 'Home',
+    line1: form.line1.trim(),
+    line2: form.line2.trim() || undefined,
+    city: (form.city || '').trim(),
+    district: (form.district || '').trim(),
+    postalCode: form.postalCode.trim() || undefined,
+    isDefault: form.isDefault,
+    pathaoCityId: form.pathaoCityId || undefined,
+    pathaoZoneId: form.pathaoZoneId || undefined,
+    pathaoAreaId: form.pathaoAreaId || undefined,
+    pathaoCityName: (form.city || '').trim() || undefined,
+    pathaoZoneName: (form.district || '').trim() || undefined,
+    pathaoAreaName: (form.area || '').trim() || undefined,
+  });
+
   const createMut = useMutation({
-    mutationFn: async () => (await profileApi.addAddress(form)).data as { address?: SavedAddress },
+    mutationFn: async () => (await profileApi.addAddress(buildPayload())).data as { address?: SavedAddress },
     onSuccess: (data) => {
       setSaveError('');
       invalidate();
@@ -45,15 +71,16 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
       setForm(emptyForm);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error
-        || (err as { message?: string })?.message
-        || 'Could not save address. Please check all fields.';
+      const msg =
+        (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error ||
+        (err as { message?: string })?.message ||
+        'Could not save address. Please check all fields.';
       setSaveError(msg);
     },
   });
 
   const updateMut = useMutation({
-    mutationFn: async () => (await profileApi.updateAddress(editId!, form)).data as { address?: SavedAddress },
+    mutationFn: async () => (await profileApi.updateAddress(editId!, buildPayload())).data as { address?: SavedAddress },
     onSuccess: (data) => {
       setSaveError('');
       invalidate();
@@ -63,9 +90,10 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
       setForm(emptyForm);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error
-        || (err as { message?: string })?.message
-        || 'Could not update address. Please try again.';
+      const msg =
+        (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error ||
+        (err as { message?: string })?.message ||
+        'Could not update address. Please try again.';
       setSaveError(msg);
     },
   });
@@ -79,8 +107,9 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
       if (data?.address?.isDefault && data?.address?.id) onSelect(data.address.id);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error
-        || 'Could not update default address.';
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Could not update default address.';
       setSaveError(msg);
     },
   });
@@ -100,87 +129,57 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
   function startEdit(addr: SavedAddress) {
     setSaveError('');
     setEditId(addr.id);
+    const anyAddr = addr as SavedAddress & {
+      pathaoCityId?: number | null;
+      pathaoZoneId?: number | null;
+      pathaoAreaId?: number | null;
+      pathaoAreaName?: string | null;
+    };
     setForm({
-      label: addr.label,
+      label: addr.label || 'Home',
       line1: addr.line1,
       line2: addr.line2 ?? '',
       city: addr.city,
       district: addr.district,
+      area: anyAddr.pathaoAreaName ?? '',
       postalCode: addr.postalCode ?? '',
       isDefault: addr.isDefault,
+      pathaoCityId: anyAddr.pathaoCityId ?? null,
+      pathaoZoneId: anyAddr.pathaoZoneId ?? null,
+      pathaoAreaId: anyAddr.pathaoAreaId ?? null,
     });
     setMode('edit');
   }
 
   if (mode === 'add' || mode === 'edit') {
     const isPending = createMut.isPending || updateMut.isPending;
+    const canSubmit = Boolean(form.line1.trim() && (form.city || '').trim() && (form.district || '').trim());
     return (
       <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-        <h3 className="mb-4 text-lg font-semibold text-foreground">{mode === 'add' ? t('addAddress') : t('editAddress')}</h3>
+        <h3 className="mb-1 text-lg font-semibold text-foreground">
+          {mode === 'add' ? t('addAddress') : t('editAddress')}
+        </h3>
+        <p className="mb-4 text-xs text-muted-foreground">
+          Select your District &amp; Police Station (Thana) from Steadfast Courier coverage for automatic delivery fee calculation.
+        </p>
         {saveError ? (
           <p className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
             {saveError}
           </p>
         ) : null}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="sm:col-span-2">
-            <span className="text-xs font-medium text-muted-foreground">{t('addrLabel')}</span>
-            <input
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              value={form.label}
-              onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
-            />
-          </label>
-          <label className="sm:col-span-2">
-            <span className="text-xs font-medium text-muted-foreground">{t('addrLine1')}</span>
-            <input
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              value={form.line1}
-              onChange={(e) => setForm((f) => ({ ...f, line1: e.target.value }))}
-            />
-          </label>
-          <label className="sm:col-span-2">
-            <span className="text-xs font-medium text-muted-foreground">{t('addrLine2')}</span>
-            <input
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              value={form.line2}
-              onChange={(e) => setForm((f) => ({ ...f, line2: e.target.value }))}
-            />
-          </label>
-          <label>
-            <span className="text-xs font-medium text-muted-foreground">{t('addrCity')}</span>
-            <input
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              value={form.city}
-              onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
-            />
-          </label>
-          <label>
-            <span className="text-xs font-medium text-muted-foreground">{t('addrDistrict')}</span>
-            <input
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              value={form.district}
-              onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))}
-            />
-          </label>
-          <label>
-            <span className="text-xs font-medium text-muted-foreground">{t('addrPostal')}</span>
-            <input
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              value={form.postalCode}
-              onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))}
-            />
-          </label>
-          <label className="flex cursor-pointer items-center gap-2.5 sm:col-span-2">
-            <input
-              type="checkbox"
-              checked={form.isDefault}
-              onChange={(e) => setForm((f) => ({ ...f, isDefault: e.target.checked }))}
-              className="h-4 w-4 rounded border-border accent-primary"
-            />
-            <span className="text-sm font-medium text-foreground">{t('addrDefault')}</span>
-          </label>
-        </div>
+        <PathaoVerifiedAddressForm
+          value={form}
+          onChange={setForm}
+          labels={{
+            addrLabel: t('addrLabel'),
+            addrLine1: t('addrLine1'),
+            addrLine2: t('addrLine2'),
+            city: t('addrCity'),
+            zone: t('addrDistrict'),
+            addrPostal: t('addrPostal'),
+            addrDefault: t('addrDefault'),
+          }}
+        />
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
@@ -195,7 +194,7 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
           </button>
           <button
             type="button"
-            disabled={!form.label.trim() || !form.line1.trim() || !form.city.trim() || !form.district.trim() || isPending}
+            disabled={!canSubmit || isPending}
             onClick={() => {
               setSaveError('');
               if (mode === 'add') createMut.mutate();
@@ -229,9 +228,17 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
       </div>
 
       {addresses.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
-          {t('addressRequiredHint')}
-        </p>
+        <div className="rounded-xl border border-dashed border-border bg-muted/30 p-6 text-center">
+          <p className="text-sm text-muted-foreground">{t('addressRequiredHint')}</p>
+          <button
+            type="button"
+            onClick={startAdd}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#4B004B] px-4 py-2 text-xs font-bold text-white"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t('addAddress')}
+          </button>
+        </div>
       ) : (
         <ul className="space-y-2">
           {addresses.map((addr) => (
@@ -239,7 +246,7 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
               <div
                 className={cn(
                   'flex gap-3 rounded-xl border-2 p-4 transition-colors',
-                  selectedId === addr.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/30'
+                  selectedId === addr.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/30',
                 )}
               >
                 <input
@@ -269,7 +276,7 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {addr.line1}
-                    {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.district}
+                    {addr.line2 ? `, ${addr.line2}` : ''}, {addr.district}, {addr.city}
                     {addr.postalCode ? ` — ${addr.postalCode}` : ''}
                   </p>
                 </div>
