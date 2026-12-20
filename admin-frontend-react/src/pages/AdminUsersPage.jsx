@@ -77,7 +77,7 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
       if (res?.emailSent === false) {
         toast.error(`${form.name} was added, but the invitation email could not be sent — check Brevo SMTP`);
       } else {
-        toast.success(`${form.name} invited — official invitation sent from no-reply@bloomingbuy.shop`);
+        toast.success(`${form.name} invited — official invitation sent from admin@bloomingbuy.shop`);
       }
       onCreated();
       onClose();
@@ -100,7 +100,7 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
           <div className="p-3 rounded-xl bg-crm-primary-dim text-crm-primary"><FiUserPlus size={20} /></div>
           <div>
             <h3 className="text-lg font-bold text-crm-text-bright">Invite Team Member</h3>
-            <p className="text-xs text-crm-text-dim">Official invitation email sent from no-reply@bloomingbuy.shop</p>
+            <p className="text-xs text-crm-text-dim">Official invitation email sent from admin@bloomingbuy.shop</p>
           </div>
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -41,7 +41,11 @@ export default function BusinessInquiriesClient({
   const [sent, setSent] = useState(false);
 
   const { settings } = useStorefrontSettings(initialSettings);
-  const businessEmail = String(settings?.businessInquiryEmail || '').trim();
+  const rawBizEmail = String(settings?.businessInquiryEmail || '').trim();
+  const businessEmail =
+    rawBizEmail && !rawBizEmail.toLowerCase().includes('oceanbazar')
+      ? rawBizEmail
+      : 'admin@bloomingbuy.shop';
 
   useEffect(() => {
   }, [businessEmail]);

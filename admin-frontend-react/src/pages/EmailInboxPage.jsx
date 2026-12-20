@@ -36,6 +36,7 @@ const SYSTEM_CATEGORIES = [
   { value: "marketing", label: "Marketing" },
 ];
 
+const ADMIN_SENDER = "Blooming Buy Admin <admin@bloomingbuy.shop>";
 const CONTACT_SENDER = "Blooming Buy <contact@bloomingbuy.shop>";
 const SYSTEM_SENDER = "Blooming Buy <no-reply@bloomingbuy.shop>";
 
@@ -289,6 +290,7 @@ export default function EmailInboxPage() {
     );
   }, [logs, logSearch]);
 
+  const isAdminSender = compose.from.toLowerCase().includes("admin@");
   const isContactSender = compose.from.toLowerCase().includes("contact@");
 
   return (
@@ -314,7 +316,7 @@ export default function EmailInboxPage() {
       </div>
 
       {/* Sender Identity & Brevo Status Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="crm-card p-4 flex items-start gap-3">
           <span className={`mt-0.5 ${status?.smtpConfigured ? "text-emerald-600" : "text-amber-600"}`}>
             {status?.smtpConfigured ? <FiCheckCircle size={18} /> : <FiAlertCircle size={18} />}
@@ -329,11 +331,19 @@ export default function EmailInboxPage() {
         </div>
         <div className="crm-card p-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-crm-text-dim">Two-Way Address</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-crm-text-dim">Admin Address</p>
+            <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">Incoming + Outgoing</span>
+          </div>
+          <p className="text-sm font-bold text-crm-text-bright mt-1">admin@bloomingbuy.shop</p>
+          <p className="text-[11px] text-crm-text-muted mt-0.5">Team invites, wholesale alerts &amp; executive ops</p>
+        </div>
+        <div className="crm-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-crm-text-dim">Contact Address</p>
             <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Incoming + Outgoing</span>
           </div>
           <p className="text-sm font-bold text-crm-text-bright mt-1">contact@bloomingbuy.shop</p>
-          <p className="text-[11px] text-crm-text-muted mt-0.5">Customer replies, partnerships &amp; manual outreach</p>
+          <p className="text-[11px] text-crm-text-muted mt-0.5">Customer replies, care &amp; invoice support</p>
         </div>
         <div className="crm-card p-4">
           <div className="flex items-center justify-between gap-2">
@@ -341,7 +351,7 @@ export default function EmailInboxPage() {
             <span className="rounded-full bg-purple-50 border border-purple-200 px-2 py-0.5 text-[10px] font-bold text-crm-primary">Outgoing Only</span>
           </div>
           <p className="text-sm font-bold text-crm-text-bright mt-1">no-reply@bloomingbuy.shop</p>
-          <p className="text-[11px] text-crm-text-muted mt-0.5">OTP, orders, invoices &amp; team invitations</p>
+          <p className="text-[11px] text-crm-text-muted mt-0.5">OTP, orders, shipping &amp; automated invoices</p>
         </div>
       </div>
 
@@ -397,10 +407,11 @@ export default function EmailInboxPage() {
             {/* Sender Identity Picker */}
             <div className="space-y-1.5">
               <label className="text-xs text-crm-text-dim uppercase font-bold">Send From</label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {[
-                  { value: CONTACT_SENDER, email: "contact@bloomingbuy.shop", tag: "Two-way · Replies enabled" },
-                  { value: SYSTEM_SENDER, email: "no-reply@bloomingbuy.shop", tag: "Outgoing only · No replies" },
+                  { value: ADMIN_SENDER, email: "admin@bloomingbuy.shop", tag: "Executive · Two-way" },
+                  { value: CONTACT_SENDER, email: "contact@bloomingbuy.shop", tag: "Customer Care · Two-way" },
+                  { value: SYSTEM_SENDER, email: "no-reply@bloomingbuy.shop", tag: "System · Outgoing only" },
                 ].map((opt) => {
                   const active = compose.from === opt.value;
                   return (
@@ -537,9 +548,11 @@ export default function EmailInboxPage() {
                 </div>
                 <div className="bg-[#FBF7F0] border-t border-[#F1E9DC] px-6 py-4 text-center text-[11px] text-[#6E5A7A] space-y-1.5">
                   <p>
-                    {isContactSender
-                      ? "Have a question? Reply directly to this email or write to contact@bloomingbuy.shop."
-                      : "This is an automated email from no-reply@bloomingbuy.shop (outgoing only). Need assistance? Reach us at contact@bloomingbuy.shop."}
+                    {isAdminSender
+                      ? "Sent by Blooming Buy Administration (admin@bloomingbuy.shop). Reply directly for administrative, team, or partnership inquiries."
+                      : isContactSender
+                        ? "Have a question? Reply directly to this email or write to contact@bloomingbuy.shop."
+                        : "This is an automated email from no-reply@bloomingbuy.shop (outgoing only). Need assistance? Reach us at contact@bloomingbuy.shop."}
                   </p>
                   <p className="font-bold text-[#4B004B]">bloomingbuy.shop · © {new Date().getFullYear()} Blooming Buy</p>
                 </div>
@@ -634,7 +647,23 @@ export default function EmailInboxPage() {
                 ) : (
                   <p className="text-xs text-crm-text-dim">Template: {selectedLog.refId || "system"} · Status: {selectedLog.status}</p>
                 )}
-                <div className="flex justify-end gap-2">
+                <div className="flex justify-end gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    className="crm-btn crm-btn-secondary text-xs"
+                    onClick={() => {
+                      setCompose((c) => ({
+                        ...c,
+                        from: ADMIN_SENDER,
+                        to: selectedLog.toAddress || "",
+                        subject: selectedLog.subject?.startsWith("Re:") ? selectedLog.subject : `Re: ${selectedLog.subject || ""}`,
+                      }));
+                      setSelectedLog(null);
+                      setTab("compose");
+                    }}
+                  >
+                    <FiSend size={13} /> Follow up via admin@bloomingbuy.shop
+                  </button>
                   <button
                     type="button"
                     className="crm-btn crm-btn-primary text-xs"
@@ -664,9 +693,9 @@ export default function EmailInboxPage() {
           <div className="crm-card space-y-3 border-crm-primary/25">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <h3 className="text-base font-bold text-crm-text-bright">Reading Incoming Mail for contact@bloomingbuy.shop</h3>
+                <h3 className="text-base font-bold text-crm-text-bright">Reading Incoming Mail for admin@ &amp; contact@bloomingbuy.shop</h3>
                 <p className="text-xs text-crm-text-dim mt-0.5">
-                  Brevo SMTP handles fast outgoing delivery. Incoming messages to <strong className="text-crm-text-bright">contact@bloomingbuy.shop</strong> are routed via your Cloudflare DNS.
+                  Brevo SMTP handles fast outgoing delivery. Incoming messages to <strong className="text-crm-text-bright">admin@bloomingbuy.shop</strong> and <strong className="text-crm-text-bright">contact@bloomingbuy.shop</strong> are routed via your Cloudflare DNS.
                 </p>
               </div>
               <a
@@ -679,9 +708,10 @@ export default function EmailInboxPage() {
               </a>
             </div>
             <ol className="list-decimal list-inside text-xs text-crm-text space-y-1.5 bg-crm-bg rounded-xl p-4 border border-crm-border">
-              <li>In <strong>Cloudflare Dashboard → bloomingbuy.shop → Email → Email Routing</strong>, click <strong>Enable Email Routing</strong> (Cloudflare adds the MX records automatically in 1 click).</li>
-              <li>Create a route: <strong>contact@bloomingbuy.shop → your personal Gmail / inbox</strong> (keep <strong>no-reply@bloomingbuy.shop</strong> set to Drop / not routed so it stays strictly outgoing-only).</li>
-              <li>To reply directly as <strong>contact@bloomingbuy.shop</strong>, either use the <strong>Compose</strong> tab right here in Blooming Buy Admin CRM, or add <strong>contact@bloomingbuy.shop</strong> under Gmail <em>Settings → Send mail as</em> using your Brevo SMTP login.</li>
+              <li>In <strong>Cloudflare Dashboard → bloomingbuy.shop → Email → Email Routing</strong>, confirm Email Routing is active.</li>
+              <li>Create routes for both <strong>admin@bloomingbuy.shop → your inbox</strong> and <strong>contact@bloomingbuy.shop → your inbox</strong> (keep <strong>no-reply@bloomingbuy.shop</strong> set to Drop / not routed so it stays strictly outgoing-only).</li>
+              <li>In <strong>Brevo → Senders, Domains &amp; Dedicated IPs → Senders</strong>, add <strong>admin@bloomingbuy.shop</strong> (instant verification since bloomingbuy.shop domain is already authenticated).</li>
+              <li>Reply directly from <strong>admin@bloomingbuy.shop</strong> or <strong>contact@bloomingbuy.shop</strong> right here in the <strong>Compose</strong> tab (Web &amp; Mobile Admin CRM), or add both under Gmail <em>Settings → Send mail as</em> using Brevo SMTP.</li>
             </ol>
           </div>
 

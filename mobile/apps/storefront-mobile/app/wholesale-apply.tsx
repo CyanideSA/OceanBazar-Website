@@ -13,6 +13,8 @@ export default function WholesaleApplyScreen() {
   const isBn = locale === 'bn';
 
   const [businessName, setBusinessName] = useState('');
+  const [tradeLicense, setTradeLicense] = useState('');
+  const [address, setAddress] = useState('');
   const [phone, setPhone] = useState(user?.phone || '');
   const [businessType, setBusinessType] = useState('Retail Boutique / Salon');
   const [monthlyVolume, setMonthlyVolume] = useState('50,000+ BDT');
@@ -22,10 +24,12 @@ export default function WholesaleApplyScreen() {
     mutationFn: () =>
       storefrontApi.applyWholesale({
         businessName: businessName.trim(),
+        tradeLicense: tradeLicense.trim() || 'PENDING-VERIFICATION',
+        address: address.trim() || notes.trim() || 'Bangladesh',
         phone: phone.trim(),
         businessType: businessType.trim(),
         monthlyVolume: monthlyVolume.trim(),
-        notes: notes.trim(),
+        notes: [businessType, monthlyVolume, phone, notes].filter(Boolean).join(' · '),
       }),
     onSuccess: () => {
       Alert.alert(
@@ -84,6 +88,20 @@ export default function WholesaleApplyScreen() {
             style={styles.input}
           />
           <TextInput
+            value={tradeLicense}
+            onChangeText={setTradeLicense}
+            placeholder={isBn ? 'ট্রেড লাইসেন্স / এনআইডি নম্বর *' : 'Trade License / Tax ID *'}
+            placeholderTextColor={STOREFRONT_COLORS.textMuted}
+            style={styles.input}
+          />
+          <TextInput
+            value={address}
+            onChangeText={setAddress}
+            placeholder={isBn ? 'দোকান বা অফিসের ঠিকানা *' : 'Business / Shop Address *'}
+            placeholderTextColor={STOREFRONT_COLORS.textMuted}
+            style={styles.input}
+          />
+          <TextInput
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"
@@ -120,6 +138,11 @@ export default function WholesaleApplyScreen() {
             onPress={() => applyMut.mutate()}
             locale={locale}
           />
+          <Text style={[styles.sub, { textAlign: 'center', marginTop: 4 }]}>
+            {isBn
+              ? 'সরাসরি বিজনেস বা হোলসেল যোগাযোগ: admin@bloomingbuy.shop'
+              : 'Direct executive & wholesale inquiries: admin@bloomingbuy.shop'}
+          </Text>
         </View>
       </ScrollView>
     </SafeAreaView>

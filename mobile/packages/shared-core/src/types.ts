@@ -34,6 +34,8 @@ export interface MobileBootstrapConfig {
     symbol: string;
     webUrl: string;
     supportEmail: string;
+    adminEmail?: string;
+    systemEmail?: string;
     theme: {
       storefrontTheme: 'light-only';
       canvas: string;

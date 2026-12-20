@@ -181,7 +181,7 @@ export function createAdminSdk(api: AxiosInstance) {
 
     brevoStatus: () => api.get('/admin/email/status').then((r) => r.data),
     brevoEmails: () => api.get('/admin/email/logs').then((r) => r.data),
-    brevoSend: (payload: { to: string; subject: string; html?: string; text?: string }) =>
+    brevoSend: (payload: { to: string; subject: string; body?: string; html?: string; text?: string; from?: string }) =>
       api.post('/admin/email/send', payload).then((r) => r.data),
 
     auditLogs: (params?: Record<string, string | number>) => api.get('/admin/audit-logs', { params }).then((r) => r.data),

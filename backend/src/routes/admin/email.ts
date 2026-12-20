@@ -3,6 +3,8 @@ import { prisma } from '../../lib/prisma';
 
 import { requireRole } from '../../middleware/auth';
 import {
+  ADMIN_EMAIL,
+  ADMIN_FROM,
   brevoSmtpConfig,
   CONTACT_EMAIL,
   CONTACT_FROM,
@@ -16,8 +18,11 @@ import { logCommunication, resolveCustomerIdByEmail } from '../../services/commu
 
 const router = Router();
 
-function resolveSender(requested?: string): { from: string; variant: 'system' | 'contact'; replyTo?: string } {
+function resolveSender(requested?: string): { from: string; variant: 'system' | 'contact' | 'admin'; replyTo?: string } {
   const raw = String(requested || '').trim().toLowerCase();
+  if (raw.includes('admin@')) {
+    return { from: ADMIN_FROM, variant: 'admin', replyTo: ADMIN_EMAIL };
+  }
   if (raw.includes('no-reply@') || raw.includes('noreply@')) {
     return { from: SYSTEM_FROM, variant: 'system' };
   }
@@ -34,8 +39,10 @@ router.get('/status', (_req: Request, res: Response) => {
     host: cfg.host,
     port: cfg.port,
     user: cfg.user ? cfg.user.replace(/(.{2}).+(@.*)/, '$1***$2') : '',
-    mailboxes: [CONTACT_FROM, SYSTEM_FROM],
+    mailboxes: [ADMIN_FROM, CONTACT_FROM, SYSTEM_FROM],
     defaultSender: CONTACT_FROM,
+    adminEmail: ADMIN_EMAIL,
+    adminSender: ADMIN_FROM,
     contactEmail: CONTACT_EMAIL,
     contactSender: CONTACT_FROM,
     systemEmail: SYSTEM_EMAIL,
@@ -51,18 +58,20 @@ router.post('/test', requireRole('super_admin', 'admin'), async (req: Request, r
       res.status(400).json({ error: 'to is required' });
       return;
     }
+    const sender = req.body?.from ? resolveSender(String(req.body.from)) : { from: SYSTEM_FROM, variant: 'system' as const, replyTo: undefined };
+    const senderAddr = sender.variant === 'admin' ? ADMIN_EMAIL : sender.variant === 'contact' ? CONTACT_EMAIL : SYSTEM_EMAIL;
     const ok = await sendMail(
       to,
       'Blooming Buy Mail Verification',
       emailWrapper(
         `<h2 style="margin:0 0 10px;color:#4B004B;font-size:22px;font-weight:800;">Brevo SMTP Connected</h2>
-         <p style="margin:0;color:#2D1F36;font-size:15px;">Your Blooming Buy email pipeline is live and sending cleanly via Brevo SMTP from <strong>${SYSTEM_EMAIL}</strong>.</p>`,
-        { variant: 'system', preheader: 'Brevo SMTP test from Blooming Buy Admin CRM.' },
+         <p style="margin:0;color:#2D1F36;font-size:15px;">Your Blooming Buy email pipeline is live and sending cleanly via Brevo SMTP from <strong>${senderAddr}</strong>.</p>`,
+        { variant: sender.variant, preheader: 'Brevo SMTP test from Blooming Buy Admin CRM.' },
       ),
       'smtp_test',
-      { from: SYSTEM_FROM },
+      { from: sender.from, replyTo: sender.replyTo },
     );
-    res.status(ok ? 200 : 502).json({ ok, provider: 'brevo_smtp', from: SYSTEM_FROM });
+    res.status(ok ? 200 : 502).json({ ok, provider: 'brevo_smtp', from: sender.from });
   } catch (err: any) {
     console.error('[admin/email] test failed:', err?.message || err);
     res.status(500).json({ error: 'smtp_test_failed' });
@@ -105,6 +114,7 @@ router.get('/inbox', async (_req: Request, res: Response) => {
     res.json({
       configured: true,
       provider: 'brevo_smtp',
+      adminEmail: ADMIN_EMAIL,
       contactEmail: CONTACT_EMAIL,
       systemEmail: SYSTEM_EMAIL,
       messages: inbound.map((row) => ({
@@ -152,14 +162,15 @@ router.post(
   requireRole('super_admin', 'admin', 'support', 'staff'),
   async (req: Request, res: Response) => {
     try {
-      const { to, subject, body, from, cc, bcc } = req.body || {};
-      if (!to || !subject || !body) {
+      const { to, subject, body, html: htmlBody, text, from, cc, bcc } = req.body || {};
+      const resolvedBody = String(body ?? htmlBody ?? (text ? String(text).replace(/\n/g, '<br/>') : '')).trim();
+      if (!to || !subject || !resolvedBody) {
         res.status(400).json({ error: 'to, subject and body are required' });
         return;
       }
       const sender = resolveSender(from);
       const html = emailWrapper(
-        `<div style="font-size:15px;color:#2D1F36;line-height:1.7;">${body}</div>`,
+        `<div style="font-size:15px;color:#2D1F36;line-height:1.7;">${resolvedBody}</div>`,
         { variant: sender.variant, preheader: String(subject) },
       );
       const ok = await sendMail(String(to).trim(), String(subject).trim(), html, 'admin_compose', {
@@ -176,7 +187,7 @@ router.post(
         channel: 'email',
         direction: 'outbound',
         subject: String(subject).trim(),
-        body: String(body),
+        body: resolvedBody,
         toAddress: String(to).trim(),
         fromAddress: sender.from,
         status: ok ? 'sent' : 'failed',
@@ -197,26 +208,27 @@ router.post(
   },
 );
 
-/** POST /api/admin/email/reply/:id — send a reply from contact@bloomingbuy.shop */
+/** POST /api/admin/email/reply/:id — send a reply from contact@ or admin@bloomingbuy.shop */
 router.post(
   '/reply/:id',
   requireRole('super_admin', 'admin', 'support', 'staff'),
   async (req: Request, res: Response) => {
     try {
-      const { body, to, subject } = req.body || {};
+      const { body, to, subject, from } = req.body || {};
       if (!body || !to) {
         res.status(400).json({ error: 'to and body are required' });
         return;
       }
+      const sender = resolveSender(from || CONTACT_FROM);
       const html = emailWrapper(
         `<div style="font-size:15px;color:#2D1F36;line-height:1.7;">${body}</div>`,
-        { variant: 'contact' },
+        { variant: sender.variant },
       );
       const ok = await sendMail(String(to).trim(), String(subject || 'Re: Blooming Buy'), html, 'admin_reply', {
-        from: CONTACT_FROM,
-        replyTo: CONTACT_EMAIL,
+        from: sender.from,
+        replyTo: sender.replyTo,
       });
-      res.status(ok ? 200 : 502).json({ ok, provider: 'brevo_smtp', from: CONTACT_FROM });
+      res.status(ok ? 200 : 502).json({ ok, provider: 'brevo_smtp', from: sender.from });
     } catch (err: any) {
       console.error('[admin/email] reply failed:', err?.message || err);
       res.status(500).json({ error: 'reply_failed' });

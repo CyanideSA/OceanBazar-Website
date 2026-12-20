@@ -36,9 +36,13 @@ export const ADMIN_PORTAL_URL = RAW_ADMIN.includes('oceanbazar') || RAW_ADMIN.in
 export const SYSTEM_EMAIL = 'no-reply@bloomingbuy.shop';
 export const SYSTEM_FROM = `Blooming Buy <${SYSTEM_EMAIL}>`;
 
-/** Two-way customer & business contact address (incoming + outgoing). */
+/** Two-way customer & support contact address (incoming + outgoing). */
 export const CONTACT_EMAIL = 'contact@bloomingbuy.shop';
 export const CONTACT_FROM = `Blooming Buy <${CONTACT_EMAIL}>`;
+
+/** Two-way executive administration, team onboarding & B2B operations address (incoming + outgoing). */
+export const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@bloomingbuy.shop').trim() || 'admin@bloomingbuy.shop';
+export const ADMIN_FROM = `Blooming Buy Admin <${ADMIN_EMAIL}>`;
 
 /** Backward-compatible exports used by other backend modules (phone is never rendered in emails). */
 export const SUPPORT_EMAIL = CONTACT_EMAIL;
@@ -150,14 +154,16 @@ export async function sendMail(
 
 export function emailWrapper(
   body: string,
-  opts?: { variant?: 'system' | 'contact'; preheader?: string },
+  opts?: { variant?: 'system' | 'contact' | 'admin'; preheader?: string },
 ): string {
-  const variant = opts?.variant === 'contact' ? 'contact' : 'system';
+  const variant = opts?.variant === 'contact' ? 'contact' : opts?.variant === 'admin' ? 'admin' : 'system';
   const preheader = opts?.preheader ? escapeHtml(opts.preheader) : '';
   const footerNote =
-    variant === 'contact'
-      ? `Have a question? Reply directly to this email or write to <a href="mailto:${CONTACT_EMAIL}" style="color:${ACTION_MAGENTA};text-decoration:none;font-weight:600;">${CONTACT_EMAIL}</a>.`
-      : `This is an automated email from <strong>${SYSTEM_EMAIL}</strong> (outgoing only — please do not reply directly). Need assistance? Reach us at <a href="mailto:${CONTACT_EMAIL}" style="color:${ACTION_MAGENTA};text-decoration:none;font-weight:600;">${CONTACT_EMAIL}</a>.`;
+    variant === 'admin'
+      ? `Sent by Blooming Buy Administration (<a href="mailto:${ADMIN_EMAIL}" style="color:${ACTION_MAGENTA};text-decoration:none;font-weight:600;">${ADMIN_EMAIL}</a>). Reply directly for administrative, team, or partnership inquiries.`
+      : variant === 'contact'
+        ? `Have a question? Reply directly to this email or write to <a href="mailto:${CONTACT_EMAIL}" style="color:${ACTION_MAGENTA};text-decoration:none;font-weight:600;">${CONTACT_EMAIL}</a>.`
+        : `This is an automated email from <strong>${SYSTEM_EMAIL}</strong> (outgoing only — please do not reply directly). Need assistance? Reach us at <a href="mailto:${CONTACT_EMAIL}" style="color:${ACTION_MAGENTA};text-decoration:none;font-weight:600;">${CONTACT_EMAIL}</a>.`;
 
   return `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
@@ -320,7 +326,7 @@ export async function sendTeamInviteEmail(params: {
     </div>
 
     <div style="margin-top:22px;padding:14px 16px;background:#FAF5FF;border-left:3px solid ${ACTION_MAGENTA};border-radius:8px;font-size:12.5px;color:${INK_MUTED};line-height:1.6;">
-      <strong style="color:${INK_PLUM};">Confidentiality Notice:</strong> This invitation and your temporary credentials are intended exclusively for ${safeName}. Please do not forward this message. For onboarding questions, write to <a href="mailto:${CONTACT_EMAIL}" style="color:${ACTION_MAGENTA};text-decoration:none;font-weight:600;">${CONTACT_EMAIL}</a>.
+      <strong style="color:${INK_PLUM};">Confidentiality Notice:</strong> This invitation and your temporary credentials are intended exclusively for ${safeName}. Please do not forward this message. For onboarding questions, reply directly or write to <a href="mailto:${ADMIN_EMAIL}" style="color:${ACTION_MAGENTA};text-decoration:none;font-weight:600;">${ADMIN_EMAIL}</a>.
     </div>
   `;
 
@@ -328,10 +334,28 @@ export async function sendTeamInviteEmail(params: {
     params.to,
     `Official Team Invitation — Welcome to Blooming Buy (${roleLabel})`,
     emailWrapper(body, {
-      variant: 'system',
+      variant: 'admin',
       preheader: `Official invitation to join Blooming Buy as ${roleLabel}. Your Admin Portal credentials are enclosed.`,
     }),
     'team_invite',
+    { from: ADMIN_FROM, replyTo: ADMIN_EMAIL },
+  );
+}
+
+/** Sends an internal operations / executive alert to admin@bloomingbuy.shop. */
+export async function sendAdminAlertEmail(
+  subject: string,
+  bodyHtml: string,
+  template = 'admin_alert',
+): Promise<boolean> {
+  return sendMail(
+    ADMIN_EMAIL,
+    subject,
+    emailWrapper(bodyHtml, {
+      variant: 'admin',
+      preheader: subject,
+    }),
+    template,
     { from: SYSTEM_FROM, replyTo: CONTACT_EMAIL },
   );
 }

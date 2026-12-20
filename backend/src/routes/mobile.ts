@@ -98,6 +98,8 @@ router.get('/bootstrap', async (_req: Request, res: Response) => {
         symbol: '৳',
         webUrl: 'https://bloomingbuy.shop',
         supportEmail: 'contact@bloomingbuy.shop',
+        adminEmail: 'admin@bloomingbuy.shop',
+        systemEmail: 'no-reply@bloomingbuy.shop',
         theme: {
           storefrontTheme: 'light-only',
           canvas: '#FAF8F4',

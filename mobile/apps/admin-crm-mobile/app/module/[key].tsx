@@ -89,6 +89,7 @@ export default function AdminModuleScreen() {
   const [invitePassword, setInvitePassword] = useState('');
   const [inviteRole, setInviteRole] = useState<'admin' | 'staff'>('staff');
 
+  const [mailFrom, setMailFrom] = useState<'admin@bloomingbuy.shop' | 'contact@bloomingbuy.shop' | 'no-reply@bloomingbuy.shop'>('admin@bloomingbuy.shop');
   const [mailTo, setMailTo] = useState('');
   const [mailSubject, setMailSubject] = useState('');
   const [mailBody, setMailBody] = useState('');
@@ -301,15 +302,28 @@ export default function AdminModuleScreen() {
       setInviteUsername('');
       setInviteEmail('');
       setInvitePassword('');
-      Alert.alert('Invite Sent', 'Official invite emailed via Brevo (no-reply@bloomingbuy.shop).');
+      Alert.alert('Invite Sent', 'Official invite emailed via Brevo (admin@bloomingbuy.shop).');
       invalidate();
     },
     onError: (e: any) => Alert.alert('Invite Failed', e?.response?.data?.error || e?.message),
   });
 
   const sendBrevoMut = useMutation({
-    mutationFn: () => adminSdk.brevoSend({ to: mailTo.trim(), subject: mailSubject.trim(), text: mailBody.trim() }),
-    onSuccess: () => { setMailTo(''); setMailSubject(''); setMailBody(''); Alert.alert('Sent', 'Email dispatched via Brevo SMTP.'); invalidate(); },
+    mutationFn: () =>
+      adminSdk.brevoSend({
+        from: mailFrom,
+        to: mailTo.trim(),
+        subject: mailSubject.trim(),
+        body: mailBody.trim().replace(/\n/g, '<br/>'),
+        text: mailBody.trim(),
+      }),
+    onSuccess: () => {
+      setMailTo('');
+      setMailSubject('');
+      setMailBody('');
+      Alert.alert('Sent', `Email dispatched from ${mailFrom} via Brevo SMTP.`);
+      invalidate();
+    },
     onError: (e: any) => Alert.alert('Send Failed', e?.response?.data?.error || e?.message),
   });
 
@@ -519,10 +533,30 @@ export default function AdminModuleScreen() {
         {moduleKey === 'brevo-email' && (
           <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>Compose Email (Brevo SMTP)</Text>
+            <Text style={[styles.label, { color: palette.textSecondary }]}>Send From Mailbox</Text>
+            <View style={styles.rowGap}>
+              {(['admin@bloomingbuy.shop', 'contact@bloomingbuy.shop', 'no-reply@bloomingbuy.shop'] as const).map((addr) => (
+                <Pressable
+                  key={addr}
+                  onPress={() => setMailFrom(addr)}
+                  style={[
+                    styles.pillBtn,
+                    {
+                      backgroundColor: mailFrom === addr ? palette.plumButton : palette.surfaceMuted,
+                      borderColor: palette.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: mailFrom === addr ? '#FFFFFF' : palette.textPrimary, fontWeight: '700', fontSize: 11.5 }}>
+                    {addr}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
             <TextInput value={mailTo} onChangeText={setMailTo} autoCapitalize="none" keyboardType="email-address" placeholder="Recipient email" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
             <TextInput value={mailSubject} onChangeText={setMailSubject} placeholder="Subject" placeholderTextColor={palette.textMuted} style={[styles.input, { color: palette.textPrimary, borderColor: palette.border }]} />
             <TextInput value={mailBody} onChangeText={setMailBody} multiline placeholder="Message body…" placeholderTextColor={palette.textMuted} style={[styles.input, { minHeight: 80, textAlignVertical: 'top', paddingTop: 10, color: palette.textPrimary, borderColor: palette.border }]} />
-            <LuxuryButton label="Send via Brevo" loading={sendBrevoMut.isPending} disabled={!mailTo.trim() || !mailSubject.trim()} onPress={() => sendBrevoMut.mutate()} />
+            <LuxuryButton label={`Send from ${mailFrom.split('@')[0]}@`} loading={sendBrevoMut.isPending} disabled={!mailTo.trim() || !mailSubject.trim() || !mailBody.trim()} onPress={() => sendBrevoMut.mutate()} />
           </View>
         )}
 
