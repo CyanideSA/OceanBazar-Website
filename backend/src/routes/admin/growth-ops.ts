@@ -505,12 +505,7 @@ router.post('/catalog-broadcast', requireRole('super_admin', 'admin'), async (re
     const html = emailWrapper(edition.html);
     for (const row of subRows) {
       try {
-        await sendMail({
-          to: row.email,
-          subject: customSubject,
-          html,
-          template: 'catalog_broadcast',
-        });
+        await sendMail(row.email, customSubject, html, 'catalog_broadcast');
         sent += 1;
       } catch {
         failed += 1;
