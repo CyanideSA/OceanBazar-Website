@@ -57,8 +57,9 @@ export default function AuthScreen() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const apiBase =
-    ((Constants.expoConfig?.extra?.apiUrl as string | undefined) || 'https://api.bloomingbuy.shop/api').replace(/\/$/, '');
+  const storeOrigin = (
+    (Constants.expoConfig?.extra?.storeUrl as string | undefined) || 'https://bloomingbuy.shop'
+  ).replace(/\/$/, '');
 
   const normalizeIdentifier = (raw: string) => {
     const trimmed = raw.trim();
@@ -98,7 +99,7 @@ export default function AuthScreen() {
     setNotice('');
     try {
       const redirectUri = 'bloomingbuy://auth-callback';
-      const handoffUrl = `${apiBase}/auth/google-handoff?from=mobile&locale=${locale}&next=${encodeURIComponent(redirectUri)}`;
+      const handoffUrl = `${storeOrigin}/api/auth/google-handoff?from=mobile&locale=${locale}&next=${encodeURIComponent(redirectUri)}`;
       const res = await WebBrowser.openAuthSessionAsync(handoffUrl, redirectUri);
       if (res.type === 'success' && res.url) {
         const access = extractQueryParam(res.url, 'access');

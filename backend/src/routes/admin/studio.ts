@@ -5,6 +5,8 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import multer from 'multer';
 import { requireAdmin, requireRole } from '../../middleware/auth';
+import { canViewProfitAndFinance } from '../../middleware/rbac';
+import { runBanglishSmartSearch } from '../../services/banglishSearchService';
 import { routeParam } from '../../utils/params';
 import { uploadImage, uploadMedia } from '../../services/cloudinaryService';
 import { generateEntityId, generateSlug } from '../../utils/hexId';
@@ -295,12 +297,18 @@ router.get('/products/:id', async (req: Request, res: Response) => {
     res.status(404).json({ error: 'Product not found' });
     return;
   }
-  res.json({ product });
+  const safeProduct: any = { ...product };
+  if (!canViewProfitAndFinance(req.admin?.role)) {
+    delete safeProduct.costPrice;
+  } else if (safeProduct.costPrice != null) {
+    safeProduct.costPrice = Number(safeProduct.costPrice);
+  }
+  res.json({ product: safeProduct });
 });
 
 // ─── Product update (full: pricing + images + flags) ─────────────────────────
 
-router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+router.put('/products/:id', requireRole('super_admin', 'admin', 'moderator'), async (req: Request, res: Response) => {
   try {
   const id = routeParam(req.params.id);
   const b = req.body as {
@@ -316,6 +324,8 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
     pricingMode?: 'non_tiered' | 'tiered';
     moq?: number;
     stock?: number;
+    costPrice?: number | null;
+    lowStockThreshold?: number | null;
     tags?: string[];
     status?: 'active' | 'published' | 'draft' | 'archived' | 'suspended';
     isFeatured?: boolean;
@@ -402,6 +412,12 @@ router.put('/products/:id', requireRole('super_admin', 'admin'), async (req: Req
         ...(b.pricingMode !== undefined && { pricingMode: b.pricingMode }),
         ...(b.moq !== undefined && { moq: b.moq }),
         ...(b.stock !== undefined && { stock: b.stock }),
+        ...(canViewProfitAndFinance(req.admin?.role) && b.costPrice !== undefined && {
+          costPrice: b.costPrice === null || b.costPrice === ('' as any) ? null : Number(b.costPrice),
+        }),
+        ...(b.lowStockThreshold !== undefined && b.lowStockThreshold !== null && {
+          lowStockThreshold: Math.max(0, Math.floor(Number(b.lowStockThreshold))),
+        }),
         ...(b.status !== undefined && { status: b.status }),
         ...(b.isFeatured !== undefined && { isFeatured: b.isFeatured }),
         ...(b.isBestSeller !== undefined && { isBestSeller: b.isBestSeller }),
@@ -1251,41 +1267,28 @@ router.get('/search', async (req: Request, res: Response) => {
   try {
     const q = String(req.query.q || '').trim();
     if (!q) { res.json({ products: [], categories: [] }); return; }
-    const [products, categories] = await Promise.all([
-      prismaAny.product.findMany({
-        where: {
-          status: { not: 'deleted' },
-          OR: [
-            { titleEn: { contains: q, mode: 'insensitive' } },
-            { titleBn: { contains: q, mode: 'insensitive' } },
-            { sku: { contains: q, mode: 'insensitive' } },
-            { brand: { contains: q, mode: 'insensitive' } },
-            { brandRelation: { nameEn: { contains: q, mode: 'insensitive' } } },
-            {
-              productTags: {
-                some: {
-                  tags: {
-                    OR: [
-                      { name_en: { contains: q, mode: 'insensitive' } },
-                      { name_bn: { contains: q, mode: 'insensitive' } },
-                      { slug: { contains: q, mode: 'insensitive' } },
-                    ],
-                  },
-                },
-              },
-            },
-          ],
-        },
-        select: { id: true, titleEn: true, sku: true, status: true },
-        take: 20,
-      }),
+    const [smart, categories] = await Promise.all([
+      runBanglishSmartSearch({ query: q, limit: 20, includeAllStatuses: true }),
       prisma.category.findMany({
         where: { OR: [{ nameEn: { contains: q, mode: 'insensitive' } }, { nameBn: { contains: q, mode: 'insensitive' } }] },
         select: { id: true, nameEn: true, nameBn: true },
         take: 10,
       }),
     ]);
-    res.json({ products, categories });
+    res.json({
+      products: smart.items.map((p) => ({
+        id: p.id,
+        titleEn: p.titleEn,
+        titleBn: p.titleBn,
+        sku: p.sku,
+        status: p.status,
+        price: p.price,
+        image: p.image,
+        stock: p.stock,
+      })),
+      categories,
+      expandedTerms: smart.expandedTerms,
+    });
   } catch (err: any) {
     console.error('[admin/search]', err);
     res.status(500).json({ error: err?.message || 'Search failed' });

@@ -575,6 +575,8 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         sku: data?.sku || "",
         moq: data?.moq ?? 1,
         stock: data?.stock ?? 0,
+        costPrice: data?.costPrice != null ? Number(data.costPrice) : "",
+        lowStockThreshold: data?.lowStockThreshold ?? 10,
         categoryId: primaryCat,
         categoryName,
         seoTitle: data?.seoTitle || "",
@@ -672,6 +674,8 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         sku: form.sku || null,
         moq: Number(form.moq) || 1,
         stock: Number(form.stock) || 0,
+        ...(form.costPrice !== "" && form.costPrice != null ? { costPrice: Number(form.costPrice) } : {}),
+        ...(form.lowStockThreshold !== "" && form.lowStockThreshold != null ? { lowStockThreshold: Number(form.lowStockThreshold) } : {}),
         categoryId: form.categoryId || undefined,
         seoTitle: form.seoTitle || null,
         seoDescription: form.seoDescription || null,
@@ -1028,6 +1032,21 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Previous / Compare-at (৳)</label>
                       <input type="number" min="0" className="crm-input" value={form.compareAt ?? ""} onChange={e => set("compareAt", e.target.value)} placeholder="Original price" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 p-3 rounded-xl bg-crm-bg-hover border border-crm-border">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-crm-text-dim uppercase">Cost Price (৳) — Internal P&L</label>
+                      <input type="number" min="0" step="0.01" className="crm-input" value={form.costPrice ?? ""} onChange={e => set("costPrice", e.target.value)} placeholder="Purchase cost" />
+                      {form.costPrice !== "" && form.retailPrice && Number(form.retailPrice) > 0 && (
+                        <p className={`text-[11px] font-bold ${Number(form.retailPrice) - Number(form.costPrice) >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                          Profit: ৳{(Number(form.retailPrice) - Number(form.costPrice)).toLocaleString("en-BD")} ({Math.round(((Number(form.retailPrice) - Number(form.costPrice)) / Number(form.retailPrice)) * 1000) / 10}%)
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-crm-text-dim uppercase">Low Stock Threshold</label>
+                      <input type="number" min="0" className="crm-input" value={form.lowStockThreshold ?? 10} onChange={e => set("lowStockThreshold", e.target.value)} placeholder="10" />
                     </div>
                   </div>
                   {form.compareAt && form.retailPrice && Number(form.compareAt) > Number(form.retailPrice) && (

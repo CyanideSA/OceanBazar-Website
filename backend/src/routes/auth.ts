@@ -416,6 +416,8 @@ router.get('/google-handoff', (req: Request, res: Response) => {
   }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Content-Security-Policy', googleHandoffContentSecurityPolicy());
   res.send(html);
 });

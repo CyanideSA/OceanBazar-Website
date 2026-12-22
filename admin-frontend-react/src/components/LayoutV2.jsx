@@ -32,10 +32,14 @@ const NAV_GROUPS = [
   ]},
   { title: "Commerce", items: [
     { key: "orders", label: "Orders", icon: FiFileText, badgeKey: "orders" },
+    { key: "orderOps", label: "Order Pipeline & Fraud", icon: FiZap },
+    { key: "incompleteOrders", label: "Incomplete Orders", icon: FiClock },
     { key: "delivery", label: "Delivery", icon: FiTruck },
     { key: "returns", label: "Returns", icon: FiCornerUpLeft },
     { key: "payments", label: "Payments", icon: FiCreditCard },
     { key: "financeVat", label: "Finance & VAT", icon: FiBarChart2 },
+    { key: "netPnl", label: "Net P&L & Expenses", icon: FiTrendingUp },
+    { key: "stockForecast", label: "Predictive Stock", icon: FiBox },
     { key: "coupons", label: "Coupons", icon: FiTag },
     { key: "obPoints", label: "Bloom Points", icon: FiStar },
     { key: "flashSales", label: "Flash Sales", icon: FiActivity },
@@ -58,6 +62,8 @@ const NAV_GROUPS = [
     { key: "engagement", label: "Engagement", icon: FiImage },
   ]},
   { title: "Intelligence", items: [
+    { key: "landingPages", label: "Landing Pages (/lp)", icon: FiFilePlus },
+    { key: "adsPages", label: "Ads Pages (/ads)", icon: FiTarget },
     { key: "crmIntelligence", label: "CRM Intelligence", icon: FiCpu },
     { key: "analyticsAi", label: "AI Analytics", icon: FiTrendingUp },
     { key: "aiMarketing", label: "AI Marketing", icon: FiZap },
@@ -68,12 +74,14 @@ const NAV_GROUPS = [
     { key: "applications", label: "Applications", icon: FiBriefcase },
   ]},
   { title: "Admin", items: [
+    { key: "growthOps", label: "Telegram, SMS & Fraud", icon: FiBell },
     { key: "adminUsers", label: "Team", icon: FiShield },
     { key: "pendingApprovals", label: "Verification", icon: FiCheck },
     { key: "rolePermissions", label: "Permissions", icon: FiShield },
     { key: "audit", label: "Audit Logs", icon: FiActivity },
     { key: "security", label: "Security Center", icon: FiLock },
     { key: "settings", label: "Settings", icon: FiSettings },
+    { key: "helpGuide", label: "Help Guide", icon: FiHelpCircle },
   ]},
 ];
 

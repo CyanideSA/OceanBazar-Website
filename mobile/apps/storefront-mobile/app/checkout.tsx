@@ -30,7 +30,7 @@ import {
   normalizeBdPhone,
 } from '@bloomingbuy/shared-core';
 import { BadgePill, LuxuryButton, RADIUS, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
-import { storefrontApi } from '../src/lib/api';
+import { storefrontApi, storeHttpClient } from '../src/lib/api';
 import { useStoreApp } from '../src/stores/useStoreApp';
 import {
   PathaoAddressPicker,
@@ -111,6 +111,36 @@ export default function CheckoutScreen() {
   }, [savedAddresses, selectedAddressId, useNewAddress, user]);
 
   const itemCount = cart.reduce((s, l) => s + l.qty, 0);
+
+  // Automatic Incomplete Order Capture as soon as customer types a valid 11-digit BD phone
+  useEffect(() => {
+    const norm = normalizeBdPhone(phone).replace(/\D/g, '');
+    const bd11 = norm.startsWith('8801') ? norm.slice(2) : norm;
+    if (!/^01\d{9}$/.test(bd11) || cart.length === 0) return;
+    const t = setTimeout(() => {
+      const subtotal = cart.reduce((sum, l) => sum + Number(l.unitPrice || 0) * l.qty, 0);
+      storeHttpClient
+        .post('/checkout/incomplete', {
+          phone: bd11,
+          customerName: name.trim(),
+          email: email.trim(),
+          address: addr.line1.trim(),
+          district: addr.district,
+          thana: addr.city,
+          source: 'mobile_app',
+          subtotal,
+          items: cart.map((c) => ({
+            productId: c.productId,
+            variantId: c.variantId || undefined,
+            title: c.titleEn || c.titleBn,
+            quantity: c.qty,
+            unitPrice: c.unitPrice,
+          })),
+        })
+        .catch(() => {});
+    }, 700);
+    return () => clearTimeout(t);
+  }, [phone, name, email, addr.line1, addr.district, addr.city, cart]);
 
   // Live Courier API Delivery Fee Quote (works for BOTH Logged-In and Guest Checkout!)
   useEffect(() => {

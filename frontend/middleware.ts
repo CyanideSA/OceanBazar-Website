@@ -55,8 +55,45 @@ function setBypassCookie(response: NextResponse, token: string, host: string | n
   });
 }
 
-export default function middleware(request: NextRequest) {
+async function lookupUrlRedirect(pathname: string): Promise<{ toPath: string; statusCode: number } | null> {
+  if (!pathname || pathname === '/' || pathname.startsWith('/_next') || pathname.startsWith('/api')) return null;
+  const apiBase = (
+    process.env.BFF_INTERNAL_URL ||
+    process.env.INTERNAL_API_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    ''
+  ).replace(/\/$/, '');
+  if (!apiBase) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 350);
+  try {
+    const res = await fetch(`${apiBase}/api/redirects/lookup?path=${encodeURIComponent(pathname)}`, {
+      signal: ctrl.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { match?: { toPath: string; statusCode: number } | null };
+    return data?.match || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export default async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Enforce Admin-configured URL Redirects (301/302) before i18n routing
+  if (!isStaticAsset(pathname)) {
+    const redir = await lookupUrlRedirect(pathname);
+    if (redir?.toPath) {
+      const target = redir.toPath.startsWith('http')
+        ? redir.toPath
+        : new URL(redir.toPath, request.url);
+      return NextResponse.redirect(target, redir.statusCode === 302 ? 302 : 301);
+    }
+  }
   const maintenanceOn = isMaintenanceModeEnabled();
   const bypassToken = getMaintenanceBypassToken();
   const bypassQuery = bypassToken && request.nextUrl.searchParams.get('bypass') === bypassToken;

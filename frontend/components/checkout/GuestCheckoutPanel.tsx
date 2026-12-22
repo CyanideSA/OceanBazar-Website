@@ -110,6 +110,38 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const codOk = isCodAllowed(orderTotal);
   const needsPolicyAgreement = Boolean(paymentMethod);
 
+  // Automatic Incomplete Order Capture as soon as visitor enters a valid 11-digit BD phone
+  useEffect(() => {
+    const digits = phone.replace(/\D/g, '');
+    const norm = digits.startsWith('8801') ? digits.slice(2) : digits;
+    if (!/^01\d{9}$/.test(norm) || !cart.items?.length) return;
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+    const timer = setTimeout(() => {
+      fetch(`${apiBase}/api/checkout/incomplete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: norm,
+          customerName: name.trim(),
+          email: email.trim(),
+          address: [address.line1, address.line2].filter(Boolean).join(', '),
+          district: address.district || pathaoNames.zone,
+          thana: address.city || pathaoNames.city,
+          source: 'storefront_guest',
+          subtotal: cart.subtotal,
+          items: cart.items.map((i) => ({
+            productId: i.productId,
+            variantId: i.variantId || undefined,
+            title: i.productTitle,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+          })),
+        }),
+      }).catch(() => {});
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [phone, name, email, address.line1, address.line2, address.district, address.city, pathaoNames.zone, pathaoNames.city, cart.items, cart.subtotal]);
+
   useEffect(() => {
     const value = orderTotal;
     const items = cart.items || [];

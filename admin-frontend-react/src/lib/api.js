@@ -762,6 +762,63 @@ export const adminApi = {
         : [];
       return { ...data, products };
     }),
+
+  // ─── Blooming Buy 22-Feature Growth, Ops, Profit & Protection API ────────
+  growthOpsGetConfig: () => api.get("/api/admin/growth-ops/config").then((r) => r.data),
+  growthOpsSaveConfig: (payload) => api.put("/api/admin/growth-ops/config", payload).then((r) => r.data),
+  growthOpsTestTelegram: (payload) => api.post("/api/admin/growth-ops/telegram/test", payload || {}).then((r) => r.data),
+  growthOpsTestSms: (payload) => api.post("/api/admin/growth-ops/sms/test", payload).then((r) => r.data),
+
+  growthOpsFraudCheck: (phone, refresh = false) =>
+    api.get(`/api/admin/growth-ops/fraud-check/${encodeURIComponent(phone)}`, { params: refresh ? { refresh: 1 } : {} }).then((r) => r.data),
+  growthOpsBlockedPhones: () => api.get("/api/admin/growth-ops/blocked-phones").then((r) => r.data),
+  growthOpsBlockPhone: (payload) => api.post("/api/admin/growth-ops/blocked-phones", payload).then((r) => r.data),
+  growthOpsUnblockPhone: (id) => api.delete(`/api/admin/growth-ops/blocked-phones/${id}`).then((r) => r.data),
+
+  growthOpsIncompleteOrders: (params) => api.get("/api/admin/growth-ops/incomplete-orders", { params: params || {} }).then((r) => r.data),
+  growthOpsUpdateIncomplete: (id, payload) => api.patch(`/api/admin/growth-ops/incomplete-orders/${id}`, payload).then((r) => r.data),
+  growthOpsConvertIncomplete: (id, payload) => api.post(`/api/admin/growth-ops/incomplete-orders/${id}/convert`, payload || {}).then((r) => r.data),
+  growthOpsDeleteIncomplete: (id) => api.delete(`/api/admin/growth-ops/incomplete-orders/${id}`).then((r) => r.data),
+
+  growthOpsCreateManualOrder: (payload) => api.post("/api/admin/growth-ops/orders/manual", payload).then((r) => r.data),
+  growthOpsEditOrder: (id, payload) => api.patch(`/api/admin/growth-ops/orders/${id}/edit`, payload).then((r) => r.data),
+  growthOpsOrderProfit: (id) => api.get(`/api/admin/growth-ops/orders/${id}/profit`).then((r) => r.data),
+  growthOpsBookSteadfast: (id, payload) => api.post(`/api/admin/growth-ops/orders/${id}/book-steadfast`, payload || {}).then((r) => r.data),
+  growthOpsTrashOrder: (id) => api.post(`/api/admin/growth-ops/orders/${id}/trash`).then((r) => r.data),
+  growthOpsTrashedOrders: () => api.get("/api/admin/growth-ops/orders/trash").then((r) => r.data),
+  growthOpsRestoreOrder: (id) => api.post(`/api/admin/growth-ops/orders/${id}/restore`).then((r) => r.data),
+  growthOpsCatalogBroadcast: (payload) => api.post("/api/admin/growth-ops/catalog-broadcast", payload).then((r) => r.data),
+
+  growthOpsPnl: (params) => api.get("/api/admin/growth-ops/pnl", { params: params || {} }).then((r) => r.data),
+  growthOpsExpenses: (params) => api.get("/api/admin/growth-ops/expenses", { params: params || {} }).then((r) => r.data),
+  growthOpsCreateExpense: (payload) => api.post("/api/admin/growth-ops/expenses", payload).then((r) => r.data),
+  growthOpsDeleteExpense: (id) => api.delete(`/api/admin/growth-ops/expenses/${id}`).then((r) => r.data),
+
+  growthOpsStockForecast: () => api.get("/api/admin/growth-ops/stock-forecast").then((r) => r.data),
+  growthOpsCustomers360: (params) => api.get("/api/admin/growth-ops/customers-360", { params: params || {} }).then((r) => r.data),
+
+  growthOpsSynonyms: (params) => api.get("/api/admin/growth-ops/synonyms", { params: params || {} }).then((r) => r.data),
+  growthOpsSaveSynonym: (payload) => api.post("/api/admin/growth-ops/synonyms", payload).then((r) => r.data),
+  growthOpsDeleteSynonym: (id) => api.delete(`/api/admin/growth-ops/synonyms/${id}`).then((r) => r.data),
+  growthOpsSeedSynonyms: () => api.post("/api/admin/growth-ops/synonyms/seed-defaults").then((r) => r.data),
+
+  growthOpsLandingPages: () => api.get("/api/admin/growth-ops/landing-pages").then((r) => r.data),
+  growthOpsCreateLandingPage: (payload) => api.post("/api/admin/growth-ops/landing-pages", payload).then((r) => r.data),
+  growthOpsUpdateLandingPage: (id, payload) => api.put(`/api/admin/growth-ops/landing-pages/${id}`, payload).then((r) => r.data),
+  growthOpsDeleteLandingPage: (id) => api.delete(`/api/admin/growth-ops/landing-pages/${id}`).then((r) => r.data),
+
+  growthOpsAdsPages: () => api.get("/api/admin/growth-ops/ads-pages").then((r) => r.data),
+  growthOpsCreateAdsPage: (payload) => api.post("/api/admin/growth-ops/ads-pages", payload).then((r) => r.data),
+  growthOpsUpdateAdsPage: (id, payload) => api.put(`/api/admin/growth-ops/ads-pages/${id}`, payload).then((r) => r.data),
+  growthOpsDeleteAdsPage: (id) => api.delete(`/api/admin/growth-ops/ads-pages/${id}`).then((r) => r.data),
+
+  growthOpsRedirects: () => api.get("/api/admin/growth-ops/redirects").then((r) => r.data),
+  growthOpsSaveRedirect: (payload) => api.post("/api/admin/growth-ops/redirects", payload).then((r) => r.data),
+  growthOpsDeleteRedirect: (id) => api.delete(`/api/admin/growth-ops/redirects/${id}`).then((r) => r.data),
+
+  growthOpsModerateReview: (id, payload) => api.post(`/api/admin/growth-ops/reviews/${id}/moderate`, payload).then((r) => r.data),
+  growthOpsRevokeAdminSessions: (adminId) => api.post(`/api/admin/growth-ops/team/${adminId}/revoke-sessions`).then((r) => r.data),
+  growthOpsBackups: () => api.get("/api/admin/growth-ops/backups").then((r) => r.data),
 };
 
 export async function safeApiCall(promise) {

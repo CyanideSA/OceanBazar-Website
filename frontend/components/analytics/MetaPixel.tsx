@@ -2,7 +2,7 @@
 
 import Script from 'next/script';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 declare global {
   interface Window {
@@ -19,9 +19,29 @@ declare global {
 }
 
 export default function MetaPixel() {
-  const pixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
+  const envPixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim() || '';
+  const [pixelId, setPixelId] = useState<string>(envPixelId);
   const pathname = usePathname();
   const lastTrackedPath = useRef<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+    const url = apiBase ? `${apiBase}/api/pixels/public` : '/api/pixels/public';
+    fetch(url, { credentials: 'omit' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active) return;
+        const dynamicId = String(data?.metaPixelId || '').trim();
+        if (dynamicId && dynamicId !== pixelId) {
+          setPixelId(dynamicId);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!pixelId || !window.fbq || lastTrackedPath.current === null || lastTrackedPath.current === pathname) return;

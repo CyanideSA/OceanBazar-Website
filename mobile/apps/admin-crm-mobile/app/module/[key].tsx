@@ -56,6 +56,18 @@ import {
   SettingsModule,
   TeamModule,
 } from '../../src/modules/AdminGovModules';
+import {
+  AdsPagesModule,
+  BanglishSynonymsModule,
+  HelpGuideModule,
+  IncompleteOrdersModule,
+  LandingPagesModule,
+  NetPnlModule,
+  OrderOpsModule,
+  RedirectsBackupsModule,
+  StockForecastModule,
+  TelegramSmsFraudModule,
+} from '../../src/modules/GrowthOpsModules';
 
 const MODULE_TITLES: Record<string, string> = {
   analytics: 'Analytics',
@@ -99,6 +111,16 @@ const MODULE_TITLES: Record<string, string> = {
   security: 'Security Center',
   settings: 'Global Settings',
   'mobile-releases': 'Mobile App Releases',
+  'order-ops': 'Order Pipeline & Fraud',
+  'incomplete-orders': 'Incomplete Orders',
+  'net-pnl': 'Net P&L & Expenses',
+  'stock-forecast': 'Predictive Stock',
+  'landing-pages': 'Landing Pages (/lp)',
+  'ads-pages': 'Ads Pages (/ads)',
+  'banglish-synonyms': 'Banglish Search',
+  'growth-ops': 'Telegram, SMS & Fraud',
+  'redirects-backups': 'Redirects & Backups',
+  'help-guide': 'Operations Help Guide',
 };
 
 export default function AdminModuleScreen() {
@@ -191,6 +213,26 @@ export default function AdminModuleScreen() {
         return <SettingsModule palette={palette} />;
       case 'mobile-releases':
         return <MobileReleasesModule palette={palette} />;
+      case 'order-ops':
+        return <OrderOpsModule palette={palette} />;
+      case 'incomplete-orders':
+        return <IncompleteOrdersModule palette={palette} />;
+      case 'net-pnl':
+        return <NetPnlModule palette={palette} />;
+      case 'stock-forecast':
+        return <StockForecastModule palette={palette} />;
+      case 'landing-pages':
+        return <LandingPagesModule palette={palette} />;
+      case 'ads-pages':
+        return <AdsPagesModule palette={palette} />;
+      case 'banglish-synonyms':
+        return <BanglishSynonymsModule palette={palette} />;
+      case 'growth-ops':
+        return <TelegramSmsFraudModule palette={palette} />;
+      case 'redirects-backups':
+        return <RedirectsBackupsModule palette={palette} />;
+      case 'help-guide':
+        return <HelpGuideModule palette={palette} />;
       default:
         return <AnalyticsModule palette={palette} />;
     }

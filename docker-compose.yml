@@ -251,6 +251,9 @@ services:
       STEADFAST_API_KEY: ${STEADFAST_API_KEY:-}
       STEADFAST_SECRET_KEY: ${STEADFAST_SECRET_KEY:-}
       STEADFAST_WEBHOOK_TOKEN: ${STEADFAST_WEBHOOK_TOKEN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ADMIN_CHAT_IDS: ${TELEGRAM_ADMIN_CHAT_IDS:-}
+      BACKUP_DIR: /var/backups/bloomingbuy
       PAPERFLY_USERNAME: ${PAPERFLY_USERNAME:-}
       PAPERFLY_PASSWORD: ${PAPERFLY_PASSWORD:-}
       PAPERFLY_KEY: ${PAPERFLY_KEY:-}
@@ -275,6 +278,7 @@ services:
     volumes:
       - uploads_data:/app/uploads
       - ./.debug-logs:/debug-logs
+      - /var/backups/bloomingbuy:/var/backups/bloomingbuy:ro
     restart: unless-stopped
     healthcheck:
       test: ['CMD-SHELL', 'curl -sf http://127.0.0.1:4000/api/health || exit 1']

@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth';
 import { validateCoupon, applyCoupon, type CouponType } from '../utils/couponRules';
 import { calculateOrderTotals } from '../utils/pricing';
 import { getActiveTaxPolicy, getActiveGatewayFeePolicy } from '../services/taxVatSystem';
+import { getPublicPixelsConfig } from '../services/growthOpsConfigService';
 import { generateEntityId } from '../utils/hexId';
 import { ADMIN_PORTAL_URL, sendAdminAlertEmail, sendMail, emailWrapper } from '../services/emailService';
 
@@ -65,9 +66,10 @@ router.get('/settings', async (_req: Request, res: Response) => {
       .filter((p: { enabled?: boolean }) => p && p.enabled !== false)
       .sort((a: { sortOrder?: number }, b: { sortOrder?: number }) => (Number(a?.sortOrder) || 0) - (Number(b?.sortOrder) || 0));
 
-    const [taxPolicy, gatewayFeePolicy] = await Promise.all([
+    const [taxPolicy, gatewayFeePolicy, pixels] = await Promise.all([
       getActiveTaxPolicy().catch(() => null),
       getActiveGatewayFeePolicy().catch(() => null),
+      getPublicPixelsConfig().catch(() => ({ metaPixelId: '', ga4MeasurementId: 'G-K5R5FBQYKP' })),
     ]);
 
     const publicSettings = {
@@ -100,6 +102,7 @@ router.get('/settings', async (_req: Request, res: Response) => {
       registeredAddress: m('registeredAddress'),
       onlinePaymentsEnabled: false,
       paymentNotice: 'Cash on Delivery only — online payment methods are currently disabled',
+      pixels,
       taxPolicy: taxPolicy
         ? {
             vatRatePercent: taxPolicy.vatRatePercent,

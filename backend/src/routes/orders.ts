@@ -32,6 +32,10 @@ import {
   guestOrderPageUrl,
 } from '../services/guestOrderAccess';
 import * as ssl from '../services/sslcommerzService';
+import { checkOrderSpamGuard, checkPhoneFraud, normalizeBdPhone11 } from '../services/fraudCheckService';
+import { notifyTelegramOrderEvent } from '../services/telegramService';
+import { notifyCustomerOrderSms } from '../services/bdSmsService';
+import { getGrowthOpsConfig } from '../services/growthOpsConfigService';
 
 /** Orders may be cancelled for free within this window; after that (if paid) a return request is required. */
 const FREE_CANCEL_WINDOW_HOURS = 12;
@@ -163,6 +167,14 @@ router.post('/place-guest', async (req: Request, res: Response) => {
   }
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     res.status(400).json({ error: 'Cart is empty' });
+    return;
+  }
+
+  // Fake Order Protection: check blocked phones + hourly phone/IP rate caps
+  const reqIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  const spamGuard = await checkOrderSpamGuard({ phone: phone.trim(), ip: reqIp, incrementOnPass: true });
+  if (!spamGuard.allowed) {
+    res.status(429).json({ error: spamGuard.reason, code: spamGuard.code });
     return;
   }
 
@@ -358,15 +370,24 @@ router.post('/place-guest', async (req: Request, res: Response) => {
     if (!imageByProductId.has(asset.productId)) imageByProductId.set(asset.productId, asset.url);
   }
 
-  const orderItems = validation.lines.map((line) => ({
-    productId: line.productId,
-    variantId: line.variantId ?? undefined,
-    productTitle: line.productTitle,
-    unitPrice: line.unitPrice,
-    quantity: line.quantity,
-    lineTotal: line.lineTotal,
-    discountPct: line.discountPct,
-  }));
+  const orderItems = validation.lines.map((line) => {
+    const prod = productById.get(line.productId);
+    const vr = line.variantId ? variantById.get(line.variantId) : null;
+    const uCost = vr?.costPrice != null ? Number(vr.costPrice) : prod?.costPrice != null ? Number(prod.costPrice) : null;
+    return {
+      productId: line.productId,
+      variantId: line.variantId ?? undefined,
+      productTitle: line.productTitle,
+      unitPrice: line.unitPrice,
+      unitCost: uCost,
+      quantity: line.quantity,
+      lineTotal: line.lineTotal,
+      discountPct: line.discountPct,
+    };
+  });
+
+  const growthCfg = await getGrowthOpsConfig().catch(() => null);
+  const orderSource = String(req.headers['x-client-platform'] || '').toLowerCase() === 'mobile' ? 'mobile_app' : 'storefront';
 
   const orderId = generateEntityId();
   const needsOnlinePayment = onlineMethods.includes(method);
@@ -400,6 +421,9 @@ router.post('/place-guest', async (req: Request, res: Response) => {
           shippingAddressId: savedAddress.id,
           notes,
           codFee: codFeeAmount,
+          packagingCost: growthCfg?.defaultCosts.packagingCost ?? 0,
+          courierCost: shippingFee,
+          source: orderSource,
           deliveryPaymentStatus: 'none',
           deliveryFeePaid: 0,
           items: { create: orderItems },
@@ -481,6 +505,40 @@ router.post('/place-guest', async (req: Request, res: Response) => {
 
   const guestAccessToken = signGuestOrderToken(order.id, guestUser.id);
   const guestOrderUrl = guestOrderPageUrl(order.id, guestAccessToken);
+
+  // Auto-clear matching incomplete orders + fire Free Telegram Admin Alert & BD SMS
+  const guestNormPhone = normalizeBdPhone11(guestUser.phone || phone);
+  if (guestNormPhone) {
+    prisma.incompleteOrder
+      .updateMany({
+        where: { phone: guestNormPhone, status: { in: ['new', 'contacted'] } },
+        data: { status: 'cleared', convertedOrderId: order.id },
+      })
+      .catch(() => {});
+  }
+  checkPhoneFraud(guestNormPhone || phone)
+    .then((fraud) =>
+      notifyTelegramOrderEvent('new_order', {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        customerName: guestUser.name,
+        customerPhone: guestUser.phone || phone,
+        customerAddress: [savedAddress.line1, savedAddress.city, savedAddress.district].filter(Boolean).join(', '),
+        total: Number(order.total),
+        paymentMethod: method.toUpperCase(),
+        source: orderSource === 'mobile_app' ? 'Mobile App (Guest)' : 'Storefront Web (Guest)',
+        items: order.items.map((i) => ({ title: i.productTitle, quantity: i.quantity, unitPrice: Number(i.unitPrice) })),
+        fraudVerdict: fraud.combined.verdict,
+        fraudSuccessRate: fraud.combined.successRate,
+      }),
+    )
+    .catch(() => {});
+  notifyCustomerOrderSms('received', {
+    phone: guestUser.phone || phone,
+    customerName: guestUser.name,
+    orderNumber: order.orderNumber,
+    total: Number(order.total),
+  }).catch(() => {});
 
   // No Bloom Points earn/redeem for guests. Send full order summary email immediately for COD.
   if (method === 'cod') {
@@ -857,6 +915,28 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
   }
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.userId } });
+
+  // Fake Order Protection: check blocked phones + hourly phone/IP caps
+  const reqIpLogged = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  const spamGuardLogged = await checkOrderSpamGuard({ phone: user.phone, ip: reqIpLogged, incrementOnPass: true });
+  if (!spamGuardLogged.allowed) {
+    res.status(429).json({ error: spamGuardLogged.reason, code: spamGuardLogged.code });
+    return;
+  }
+
+  // Enforce per-user coupon limit if configured
+  if (resolvedCouponId) {
+    const couponRow = await prisma.coupon.findUnique({ where: { id: resolvedCouponId }, select: { maxUsesPerUser: true } });
+    if (couponRow?.maxUsesPerUser && couponRow.maxUsesPerUser > 0) {
+      const userUses = await prisma.order.count({
+        where: { userId: req.user!.userId, couponId: resolvedCouponId, status: { notIn: ['cancelled'] } },
+      });
+      if (userUses >= couponRow.maxUsesPerUser) {
+        res.status(400).json({ error: 'You have already reached the usage limit for this coupon.' });
+        return;
+      }
+    }
+  }
   const [obBalance, obRules, pendingCodCount] = await Promise.all([
     getBalance(req.user!.userId),
     getActiveObPointsRules(),
@@ -998,15 +1078,26 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
 
   // Omit productImage from Prisma create — Docker @prisma/client may lag schema.
   // Snapshot images via raw SQL after create (column exists on order_items).
+  const cartCostByProduct = new Map<string, number | null>();
+  const cartCostByVariant = new Map<string, number | null>();
+  for (const ci of cart.items) {
+    cartCostByProduct.set(ci.productId, ci.product.costPrice != null ? Number(ci.product.costPrice) : null);
+    if (ci.variantId && ci.variant) {
+      cartCostByVariant.set(ci.variantId, ci.variant.costPrice != null ? Number(ci.variant.costPrice) : null);
+    }
+  }
   const orderItems = coreValidation.lines.map((line) => ({
     productId: line.productId,
     variantId: line.variantId ?? undefined,
     productTitle: line.productTitle,
     unitPrice: toNumber(line.unitPrice),
+    unitCost: (line.variantId ? cartCostByVariant.get(line.variantId) : undefined) ?? cartCostByProduct.get(line.productId) ?? null,
     quantity: line.quantity,
     lineTotal: toNumber(line.lineTotal),
     discountPct: toNumber(line.discountPct ?? 0),
   }));
+  const growthCfgLogged = await getGrowthOpsConfig().catch(() => null);
+  const orderSourceLogged = String(req.headers['x-client-platform'] || '').toLowerCase() === 'mobile' ? 'mobile_app' : 'storefront';
 
   const orderId = generateEntityId();
   // ── Persist order/coupon/stock/cart atomically ──────────────────────────
@@ -1040,6 +1131,9 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
           shippingAddressId,
           notes,
           codFee: codFeeAmount,
+          packagingCost: growthCfgLogged?.defaultCosts.packagingCost ?? 0,
+          courierCost: shippingFee,
+          source: orderSourceLogged,
           deliveryPaymentStatus: requiresDeliveryFeePayment ? 'pending' : 'none',
           deliveryFeePaid: 0,
           items: { create: orderItems },
@@ -1200,9 +1294,43 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
       }
       if (user.phone) {
         sendOrderConfirmationSms(user.phone, order.orderNumber).catch(() => {});
+        notifyCustomerOrderSms('received', {
+          phone: user.phone,
+          customerName: user.name,
+          orderNumber: order.orderNumber,
+          total: Number(order.total),
+        }).catch(() => {});
       }
     } catch { /* non-fatal */ }
   }
+
+  // Auto-clear matching incomplete orders + fire Free Telegram Admin Alert
+  const userNormPhone = normalizeBdPhone11(user.phone || '');
+  if (userNormPhone) {
+    prisma.incompleteOrder
+      .updateMany({
+        where: { phone: userNormPhone, status: { in: ['new', 'contacted'] } },
+        data: { status: 'cleared', convertedOrderId: order.id },
+      })
+      .catch(() => {});
+  }
+  checkPhoneFraud(userNormPhone || user.phone || '')
+    .then((fraud) =>
+      notifyTelegramOrderEvent('new_order', {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        customerName: user.name,
+        customerPhone: user.phone,
+        customerAddress: [address.line1, address.city, address.district].filter(Boolean).join(', '),
+        total: Number(order.total),
+        paymentMethod: paymentMethod.toUpperCase(),
+        source: orderSourceLogged === 'mobile_app' ? 'Mobile App' : 'Storefront Web',
+        items: order.items.map((i) => ({ title: i.productTitle, quantity: i.quantity, unitPrice: Number(i.unitPrice) })),
+        fraudVerdict: fraud.combined.verdict,
+        fraudSuccessRate: fraud.combined.successRate,
+      }),
+    )
+    .catch(() => {});
 
   let pointsEarned = 0;
   let tierUpgrade: string | null = null;

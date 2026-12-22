@@ -33,7 +33,7 @@ const INITIAL_FORM = {
   videoAssets: [],
   bannerAssets: [],
   pricingMode: "non_tiered",
-  retailPrice: "", compareAt: "",
+  retailPrice: "", compareAt: "", costPrice: "", lowStockThreshold: "10",
   retailBands: [{ ...INITIAL_BAND }],
   wholesalePrice: "", wholesaleCompareAt: "",
   wholesaleBands: [{ ...INITIAL_BAND }],
@@ -1052,6 +1052,8 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
         pricingMode: form.pricingMode,
         retailPrice: Number(form.retailPrice),
         compareAt: form.compareAt ? Number(form.compareAt) : undefined,
+        ...(form.costPrice !== "" && form.costPrice != null ? { costPrice: Number(form.costPrice) } : {}),
+        ...(form.lowStockThreshold !== "" && form.lowStockThreshold != null ? { lowStockThreshold: Number(form.lowStockThreshold) } : {}),
         ...(form.wholesalePrice && Number(form.wholesalePrice) > 0 ? { wholesalePrice: Number(form.wholesalePrice) } : {}),
         stock: Number(form.stock) || 0,
         sku: form.sku || undefined,
@@ -1447,6 +1449,37 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
                   {Math.round((1 - Number(form.retailPrice) / Number(form.compareAt)) * 100)}% discount badge will show
                 </p>
               )}
+            </div>
+          </div>
+
+          {/* Product Cost Price & Live Margin % Calculator */}
+          <div className="grid grid-cols-2 gap-5 p-4 rounded-xl bg-crm-bg-alt/60 border border-crm-border">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Purchase / Cost Price (৳) — Internal P&L</label>
+              <input
+                type="number" min="0" step="0.01"
+                value={form.costPrice ?? ""}
+                onChange={(e) => set("costPrice", e.target.value)}
+                placeholder="e.g. 420"
+                className="crm-input"
+              />
+              {form.costPrice !== "" && form.retailPrice && Number(form.retailPrice) > 0 && (
+                <p className={`text-xs font-bold ${Number(form.retailPrice) - Number(form.costPrice) >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                  Per-Unit Profit: ৳{(Number(form.retailPrice) - Number(form.costPrice)).toLocaleString("en-BD")} (
+                  {Math.round(((Number(form.retailPrice) - Number(form.costPrice)) / Number(form.retailPrice)) * 1000) / 10}% margin)
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-crm-text-dim uppercase tracking-wider">Low Stock Alert Threshold</label>
+              <input
+                type="number" min="0" step="1"
+                value={form.lowStockThreshold ?? "10"}
+                onChange={(e) => set("lowStockThreshold", e.target.value)}
+                placeholder="10"
+                className="crm-input"
+              />
+              <p className="text-[11px] text-crm-text-muted">Flags SKU in Predictive Stock Management when stock drops to or below this level.</p>
             </div>
           </div>
 

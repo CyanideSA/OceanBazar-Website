@@ -50,6 +50,7 @@ import trustBadgesPublicRouter from './routes/trustBadgesPublic';
 import blogPublicRouter from './routes/blogPublic';
 import mobileRouter from './routes/mobile';
 import trackingRouter from './routes/tracking';
+import growthOpsPublicRouter from './routes/growthOpsPublic';
 
 import { startCartAbandonmentCron } from './services/cartAbandonmentService';
 import { ensureAdminGovernanceSchema } from './lib/adminGovernance';
@@ -302,6 +303,7 @@ app.use('/api/trust-badges', trustBadgesPublicRouter);
 app.use('/api/blog', blogPublicRouter);
 app.use('/api/mobile', mobileRouter);
 app.use('/api/tracking', trackingRouter);
+app.use('/api', growthOpsPublicRouter);
 
 
 // ─── BFF-native admin routes (must come BEFORE coreApiProxy) ────────────────

@@ -7,6 +7,7 @@ import multer from 'multer';
 import { v4 as uuidv4 } from 'uuid';
 import { v2 as cloudinary } from 'cloudinary';
 import { requireAdmin, requireRole } from '../../middleware/auth';
+import { canViewProfitAndFinance } from '../../middleware/rbac';
 import { adminOrderListingLimiter, adminMutationLimiter } from '../../middleware/rateLimiter';
 import { generateEntityId, generateTrackingNumber, generateSlug } from '../../utils/hexId';
 import { invalidateStorefrontCatalogCache } from '../../cache/cacheMiddleware';
@@ -48,6 +49,7 @@ import communicationsRouter from './communications';
 import integrationsRouter from './integrations';
 import clientErrorsAdminRouter from './client-errors';
 import warehousesRouter from './warehouses';
+import growthOpsAdminRouter from './growth-ops';
 import { isCustomerOrderStatus, isRecommendedTransition } from '../../services/orderStatusRules';
 import { refreshProductReviewStats } from '../../services/reviewService';
 import { routeParam } from '../../utils/params';
@@ -1048,6 +1050,7 @@ router.use('/intelligence', requireAdmin, intelligenceRouter);
 router.use('/marketing', requireAdmin, marketingRouter);
 router.use('/meta', requireAdmin, metaAdminRouter);
 router.use('/ads', requireAdmin, adsAdminRouter);
+router.use('/growth-ops', requireAdmin, growthOpsAdminRouter);
 router.use('/communications', requireAdmin, communicationsRouter);
 router.use('/integrations', requireAdmin, integrationsRouter);
 router.use('/client-errors', requireAdmin, clientErrorsAdminRouter);
@@ -1367,7 +1370,7 @@ router.get('/products', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+router.post('/products', requireAdmin, requireRole('super_admin', 'admin', 'moderator'), async (req: Request, res: Response) => {
   const data = req.body as Record<string, unknown>;
   const newId = generateEntityId();
   const categoryId = typeof data.categoryId === 'string' && data.categoryId.trim() ? data.categoryId.trim() : null;
@@ -1409,6 +1412,12 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         pricingMode: (data.pricingMode as string) || 'non_tiered',
         moq: (data.moq as number) || 1,
         stock: (data.stock as number) || 0,
+        ...(canViewProfitAndFinance(req.admin?.role) && data.costPrice != null && Number.isFinite(Number(data.costPrice))
+          ? { costPrice: Number(data.costPrice) }
+          : {}),
+        ...(data.lowStockThreshold != null && Number.isFinite(Number(data.lowStockThreshold))
+          ? { lowStockThreshold: Math.max(0, Math.floor(Number(data.lowStockThreshold))) }
+          : {}),
         ...(data.weight != null && Number.isFinite(Number(data.weight)) ? { weight: Number(data.weight) } : {}),
         ...(typeof data.weightUnit === 'string' && data.weightUnit.trim() ? { weightUnit: data.weightUnit.trim() } : {}),
         ...(typeof data.seoTitle === 'string' ? { seoTitle: data.seoTitle } : {}),
@@ -1985,15 +1994,36 @@ router.get('/categories/:id/contents', requireAdmin, async (req: Request, res: R
 // ─── Orders ───────────────────────────────────────────────────────────────────
 
 router.get('/orders', requireAdmin, adminOrderListingLimiter, async (req: Request, res: Response) => {
-  const page = parseInt(String(req.query.page || '1'));
-  const limit = 20;
-  const { status } = req.query as Record<string, string>;
-  const where: any = {};
-  if (status) where.status = status;
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+  const { status, search } = req.query as Record<string, string>;
+  const where: any = { deletedAt: null };
+  if (status === 'hold') {
+    where.onHold = true;
+  } else if (status === 'ready_to_ship') {
+    where.status = { in: ['confirmed', 'processing'] };
+    where.onHold = false;
+  } else if (status && status !== 'all') {
+    where.status = status;
+  }
+  if (search?.trim()) {
+    const q = search.trim();
+    where.OR = [
+      { orderNumber: { contains: q, mode: 'insensitive' } },
+      { id: { contains: q, mode: 'insensitive' } },
+      { user: { name: { contains: q, mode: 'insensitive' } } },
+      { user: { phone: { contains: q, mode: 'insensitive' } } },
+      { user: { email: { contains: q, mode: 'insensitive' } } },
+    ];
+  }
   const [orders, total] = await Promise.all([
     prisma.order.findMany({
       where,
-      include: { user: { select: { name: true, email: true } }, items: true },
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true } },
+        items: true,
+        shippingAddress: true,
+      },
       orderBy: { createdAt: 'desc' },
       skip: (page - 1) * limit,
       take: limit,

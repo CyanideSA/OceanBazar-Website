@@ -57,6 +57,7 @@ const TagsPage = lazy(() => import("./pages/TagsPage"));
 const BrandsPage = lazy(() => import("./pages/BrandsPage"));
 const FinanceVatPage = lazy(() => import("./pages/FinanceVatPage"));
 const BlogPage = lazy(() => import("./pages/BlogPage"));
+const GrowthOpsSuitePage = lazy(() => import("./pages/GrowthOpsSuitePage"));
 
 function canAccess(role, moduleKey) {
   return hasPermission(role, moduleKey, "view");
@@ -442,6 +443,14 @@ export default function App() {
     brands: <BrandsPage />,
     financeVat: <FinanceVatPage />,
     blog: <BlogPage />,
+    orderOps: <GrowthOpsSuitePage initialTab="orderOps" role={role} />,
+    incompleteOrders: <GrowthOpsSuitePage initialTab="incompleteOrders" role={role} />,
+    netPnl: <GrowthOpsSuitePage initialTab="netPnl" role={role} />,
+    stockForecast: <GrowthOpsSuitePage initialTab="stockForecast" role={role} />,
+    landingPages: <GrowthOpsSuitePage initialTab="landingPages" role={role} />,
+    adsPages: <GrowthOpsSuitePage initialTab="adsPages" role={role} />,
+    growthOps: <GrowthOpsSuitePage initialTab="growthOps" role={role} />,
+    helpGuide: <GrowthOpsSuitePage initialTab="helpGuide" role={role} />,
   };
 
   const renderContent = () => {

@@ -13,6 +13,7 @@ function presentCoupon(c: {
   value: unknown;
   minOrder: unknown;
   maxUses: number | null;
+  maxUsesPerUser?: number | null;
   usedCount: number;
   startsAt: Date;
   expiresAt: Date | null;
@@ -25,6 +26,7 @@ function presentCoupon(c: {
     value: Number(c.value ?? 0),
     minOrder: Number(c.minOrder ?? 0),
     maxUses: c.maxUses,
+    maxUsesPerUser: c.maxUsesPerUser ?? null,
     usedCount: c.usedCount,
     startsAt: c.startsAt,
     expiresAt: c.expiresAt,
@@ -143,12 +145,13 @@ router.get('/:id', async (req: Request, res: Response) => {
 // POST /api/admin/coupons
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { code, type, value, minOrder, maxUses, startsAt, expiresAt, active } = req.body as {
+    const { code, type, value, minOrder, maxUses, maxUsesPerUser, startsAt, expiresAt, active } = req.body as {
       code?: string;
       type?: string;
       value?: number | string;
       minOrder?: number | string | null;
       maxUses?: number | string | null;
+      maxUsesPerUser?: number | string | null;
       startsAt?: string;
       expiresAt?: string | null;
       active?: boolean;
@@ -198,6 +201,7 @@ router.post('/', async (req: Request, res: Response) => {
         value: numericValue,
         minOrder: minOrder !== undefined && minOrder !== null && minOrder !== '' ? Number(minOrder) : 0,
         maxUses: maxUses !== undefined && maxUses !== null && maxUses !== '' ? Math.max(1, Number(maxUses)) : null,
+        maxUsesPerUser: maxUsesPerUser !== undefined && maxUsesPerUser !== null && maxUsesPerUser !== '' ? Math.max(1, Number(maxUsesPerUser)) : null,
         startsAt: parsedStart,
         expiresAt: parsedEnd,
         active: active !== false,
@@ -237,12 +241,13 @@ router.put('/:id', async (req: Request, res: Response) => {
       return;
     }
 
-    const { code, type, value, minOrder, maxUses, startsAt, expiresAt, active } = req.body as {
+    const { code, type, value, minOrder, maxUses, maxUsesPerUser, startsAt, expiresAt, active } = req.body as {
       code?: string;
       type?: string;
       value?: number | string;
       minOrder?: number | string | null;
       maxUses?: number | string | null;
+      maxUsesPerUser?: number | string | null;
       startsAt?: string;
       expiresAt?: string | null;
       active?: boolean;

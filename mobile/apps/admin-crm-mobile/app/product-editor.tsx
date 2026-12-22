@@ -133,6 +133,8 @@ export default function AdminProductWizardScreen() {
   const [pricingMode, setPricingMode] = useState<'non_tiered' | 'tiered'>('non_tiered');
   const [retailPrice, setRetailPrice] = useState('');
   const [compareAt, setCompareAt] = useState('');
+  const [costPrice, setCostPrice] = useState('');
+  const [lowStockThreshold, setLowStockThreshold] = useState('10');
   const [retailBands, setRetailBands] = useState<TierBandRow[]>([{ minQty: '1', maxQty: '5', discountPct: '0' }]);
   const [wholesalePrice, setWholesalePrice] = useState('');
   const [wholesaleCompareAt, setWholesaleCompareAt] = useState('');
@@ -234,6 +236,8 @@ export default function AdminProductWizardScreen() {
 
     setRetailPrice(String(ret?.price ?? p.retailPrice ?? ''));
     setCompareAt(ret?.compareAt != null ? String(ret.compareAt) : '');
+    setCostPrice(p.costPrice != null ? String(p.costPrice) : '');
+    setLowStockThreshold(String(p.lowStockThreshold ?? 10));
     if (Array.isArray(ret?.tierBands) && ret.tierBands.length) {
       setRetailBands(
         ret.tierBands.map((b: any) => ({
@@ -512,6 +516,8 @@ export default function AdminProductWizardScreen() {
         pricingMode,
         retailPrice: retailPriceNum,
         compareAt: compareAtNum,
+        ...(costPrice.trim() ? { costPrice: Number(costPrice) } : {}),
+        ...(lowStockThreshold.trim() ? { lowStockThreshold: Number(lowStockThreshold) } : {}),
         wholesalePrice: wholesalePriceNum ?? undefined,
         wholesaleCompareAt: wholesaleCompareNum ?? undefined,
         moq: Math.max(1, Number(moq) || 1),
@@ -860,6 +866,15 @@ export default function AdminProductWizardScreen() {
                 <TextInput value={retailPrice} onChangeText={setRetailPrice} keyboardType="decimal-pad" placeholder="Retail Price (৳) *" placeholderTextColor={palette.textMuted} style={[styles.input, { flex: 1, color: palette.textPrimary, borderColor: palette.border }]} />
                 <TextInput value={compareAt} onChangeText={setCompareAt} keyboardType="decimal-pad" placeholder="Compare-At (৳)" placeholderTextColor={palette.textMuted} style={[styles.input, { flex: 1, color: palette.textPrimary, borderColor: palette.border }]} />
               </View>
+              <View style={styles.twoCol}>
+                <TextInput value={costPrice} onChangeText={setCostPrice} keyboardType="decimal-pad" placeholder="Cost Price (৳) · P&L" placeholderTextColor={palette.textMuted} style={[styles.input, { flex: 1, color: palette.textPrimary, borderColor: palette.border }]} />
+                <TextInput value={lowStockThreshold} onChangeText={setLowStockThreshold} keyboardType="number-pad" placeholder="Low Stock Alert" placeholderTextColor={palette.textMuted} style={[styles.input, { flex: 1, color: palette.textPrimary, borderColor: palette.border }]} />
+              </View>
+              {costPrice.trim() !== '' && Number(retailPrice) > 0 && (
+                <Text style={{ fontSize: 12, fontWeight: '800', color: Number(retailPrice) - Number(costPrice) >= 0 ? '#047857' : '#B91C1C' }}>
+                  Per-Unit Profit: ৳{(Number(retailPrice) - Number(costPrice)).toLocaleString('en-BD')} ({Math.round(((Number(retailPrice) - Number(costPrice)) / Number(retailPrice)) * 1000) / 10}% margin)
+                </Text>
+              )}
 
               {pricingMode === 'tiered' && (
                 <View style={{ gap: 8 }}>
