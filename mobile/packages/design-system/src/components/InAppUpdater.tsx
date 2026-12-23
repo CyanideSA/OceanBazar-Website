@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { compareSemver, type Locale, type MobileReleaseInfo } from '@bloomingbuy/shared-core';
 import { getFontFamily, getLineHeight, RADIUS, STOREFRONT_COLORS } from '../tokens';
 import { LuxuryButton } from './LuxuryButton';
@@ -22,13 +22,161 @@ export interface InAppUpdaterCardProps {
   autoCheckOnMount?: boolean;
 }
 
+export interface MandatoryUpdateGateProps {
+  appName: string;
+  currentVersion: string;
+  locale?: Locale;
+  fetchRelease: () => Promise<MobileReleaseInfo | null>;
+  otaDriver?: OtaDriver;
+}
+
 type UpdateState = 'idle' | 'checking' | 'up_to_date' | 'ota_available' | 'store_available' | 'downloading' | 'ready_restart' | 'error';
+
+/**
+ * Global Mandatory Update Gate mounted at the root layout of BOTH Storefront and Admin CRM apps.
+ * - Automatically checks on app launch AND every time the app resumes from background.
+ * - Blocks usage with a non-dismissible full-screen modal whenever an OTA or Store update is required.
+ * - Downloads OTA bundles right inside the app and automatically restarts into the latest version.
+ */
+export function MandatoryUpdateGate({
+  appName,
+  currentVersion,
+  locale = 'en',
+  fetchRelease,
+  otaDriver,
+}: MandatoryUpdateGateProps) {
+  const isBn = locale === 'bn';
+  const [release, setRelease] = useState<MobileReleaseInfo | null>(null);
+  const [mode, setMode] = useState<'none' | 'ota' | 'store'>('none');
+  const [downloading, setDownloading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const checkingRef = useRef(false);
+
+  const runCheck = useCallback(async () => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    try {
+      const info = await fetchRelease().catch(() => null);
+      if (info) setRelease(info);
+
+      // 1. Check Store binary requirement (minVersion or latestVersion with forceUpdate)
+      if (info && (compareSemver(currentVersion, info.minVersion) < 0 || (info.forceUpdate !== false && compareSemver(currentVersion, info.latestVersion) < 0))) {
+        setMode('store');
+        return;
+      }
+
+      // 2. Check live self-hosted Expo OTA manifest via native expo-updates driver
+      if (otaDriver) {
+        try {
+          const otaRes = await otaDriver.checkForUpdate();
+          if (otaRes?.isAvailable) {
+            if (!info || info.forceUpdate !== false) {
+              setMode('ota');
+              return;
+            }
+          }
+        } catch {
+          // Dev builds without expo-updates manifest do not block
+        }
+      }
+
+      setMode('none');
+    } finally {
+      checkingRef.current = false;
+    }
+  }, [currentVersion, fetchRelease, otaDriver]);
+
+  useEffect(() => {
+    void runCheck();
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void runCheck();
+      }
+    });
+    return () => sub.remove();
+  }, [runCheck]);
+
+  const handleMandatoryAction = async () => {
+    setErrorMsg('');
+    if (mode === 'ota' && otaDriver) {
+      setDownloading(true);
+      try {
+        await otaDriver.fetchUpdate();
+        await otaDriver.reloadApp();
+      } catch {
+        setDownloading(false);
+        setErrorMsg(
+          isBn
+            ? 'আপডেট ডাউনলোড করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'
+            : 'Could not download update. Please check your connection and tap Try Again.',
+        );
+      }
+      return;
+    }
+
+    const url =
+      Platform.OS === 'ios'
+        ? release?.appStoreUrl || 'https://bloomingbuy.shop'
+        : release?.playStoreUrl || 'https://play.google.com/store/apps/details?id=com.bloomingbuy.store';
+    void Linking.openURL(url);
+  };
+
+  if (mode === 'none') return null;
+
+  const notes = isBn
+    ? release?.releaseNotesBn || release?.releaseNotesEn || ''
+    : release?.releaseNotesEn || release?.releaseNotesBn || '';
+
+  return (
+    <Modal visible transparent={false} animationType="fade" onRequestClose={() => {}}>
+      <View style={styles.fullGate}>
+        <View style={styles.modalCard}>
+          <BadgePill label={isBn ? 'আবশ্যিক আপডেট' : 'Mandatory Update'} tone="gold" />
+          <Text style={[styles.modalTitle, { fontFamily: getFontFamily(locale, 'heading') }]}>
+            {isBn ? `${appName} আপডেট প্রয়োজন` : `Update Required for ${appName}`}
+          </Text>
+          <Text style={[styles.notes, { lineHeight: getLineHeight(locale, 14) }]}>
+            {notes ||
+              (isBn
+                ? 'নতুন ফিচার, উন্নত পারফরম্যান্স ও নিরাপত্তার জন্য এখনই সর্বশেষ সংস্করণে আপডেট করুন।'
+                : 'Please install the latest update to continue using Blooming Buy with the newest features and security fixes.')}
+          </Text>
+          {release?.otaVersion ? (
+            <Text style={styles.sub}>
+              {isBn ? 'নতুন সংস্করণ:' : 'Latest version:'} v{release.latestVersion || currentVersion} ({release.otaVersion})
+            </Text>
+          ) : null}
+          {errorMsg ? <Text style={styles.errText}>{errorMsg}</Text> : null}
+          <LuxuryButton
+            label={
+              downloading
+                ? isBn
+                  ? 'আপডেট ডাউনলোড ও ইনস্টল হচ্ছে…'
+                  : 'Downloading & Installing Update…'
+                : errorMsg
+                  ? isBn
+                    ? 'আবার চেষ্টা করুন'
+                    : 'Try Again'
+                  : isBn
+                    ? 'এখনই আপডেট করুন'
+                    : 'Update Now'
+            }
+            loading={downloading}
+            onPress={() => void handleMandatoryAction()}
+            locale={locale}
+            style={{ marginTop: 14 }}
+          />
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 /**
  * Dual In-App Update Engine (Settings -> App Updates + Force Update Modal).
  * Supports BOTH:
  *  1) Instant $0/mo Contabo Self-Hosted OTA updates inside Settings (with 1-tap restart)
- *  2) Official Google Play Store / Apple App Store updates (user's choice!)
+ *  2) Official Google Play Store / Apple App Store updates
  */
 export function InAppUpdaterCard({
   appName,
@@ -98,6 +246,7 @@ export function InAppUpdaterCard({
     try {
       await otaDriver.fetchUpdate();
       setState('ready_restart');
+      await otaDriver.reloadApp();
     } catch {
       setState('error');
       setMessage(isBn ? 'ডাউনলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।' : 'Download failed. Please try again.');
@@ -113,7 +262,9 @@ export function InAppUpdaterCard({
   };
 
   const isForceBlocked = Boolean(
-    release && (release.forceUpdate || compareSemver(currentVersion, release.minVersion) < 0) && state === 'store_available'
+    release &&
+      (release.forceUpdate || compareSemver(currentVersion, release.minVersion) < 0) &&
+      (state === 'store_available' || state === 'ota_available' || state === 'downloading' || state === 'ready_restart'),
   );
 
   const notes = isBn
@@ -136,7 +287,7 @@ export function InAppUpdaterCard({
             <BadgePill label={isBn ? 'আপ-টু-ডেট ✓' : 'Up to date ✓'} tone="success" />
           )}
           {(state === 'ota_available' || state === 'store_available') && (
-            <BadgePill label={isBn ? 'নতুন আপডেট' : 'Update Ready'} tone="gold" />
+            <BadgePill label={isBn ? 'আবশ্যিক আপডেট' : 'Update Required'} tone="gold" />
           )}
         </View>
 
@@ -149,7 +300,7 @@ export function InAppUpdaterCard({
         <View style={styles.actions}>
           {state === 'ota_available' ? (
             <LuxuryButton
-              label={isBn ? 'ইন-অ্যাপ আপডেট ডাউনলোড করুন' : 'Download Instant Update'}
+              label={isBn ? 'ইন-অ্যাপ আপডেট ডাউনলোড করুন' : 'Download & Install Update'}
               onPress={applyOta}
               locale={locale}
             />
@@ -194,16 +345,16 @@ export function InAppUpdaterCard({
 
         <Text style={styles.footnote}>
           {isBn
-            ? 'আপনি সরাসরি অ্যাপের ভেতর থেকে অথবা প্লে স্টোর / অ্যাপ স্টোর থেকে যেকোনো সময় আপডেট করতে পারবেন।'
-            : 'Update anytime directly inside App Settings or through Google Play / App Store.'}
+            ? 'নতুন আপডেট এলে অ্যাপ চালু হওয়ার সাথে সাথেই স্বয়ংক্রিয়ভাবে ইনস্টল করতে বলা হবে।'
+            : 'All future updates are mandatory and applied automatically inside the app or via store.'}
         </Text>
       </View>
 
-      {/* Mandatory Update Gate Modal (only when Admin turns on Force Update or minVersion > installed) */}
-      <Modal visible={isForceBlocked} transparent animationType="fade">
+      {/* Mandatory Update Gate Modal (blocks both OTA and Store updates when Force Update is active) */}
+      <Modal visible={isForceBlocked} transparent animationType="fade" onRequestClose={() => {}}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <BadgePill label={isBn ? 'গুরুত্বপূর্ণ আপডেট' : 'Required Update'} tone="gold" />
+            <BadgePill label={isBn ? 'আবশ্যিক আপডেট' : 'Required Update'} tone="gold" />
             <Text style={[styles.modalTitle, { fontFamily: getFontFamily(locale, 'heading') }]}>
               {isBn ? 'নতুন সংস্করণ উপলব্ধ' : 'A Newer Version Is Required'}
             </Text>
@@ -214,8 +365,21 @@ export function InAppUpdaterCard({
                   : 'Please update to the latest version for the best checkout and security experience.')}
             </Text>
             <LuxuryButton
-              label={isBn ? 'এখনই আপডেট করুন' : 'Update Now'}
-              onPress={openStore}
+              label={
+                state === 'downloading'
+                  ? isBn ? 'ডাউনলোড হচ্ছে…' : 'Downloading…'
+                  : state === 'ready_restart'
+                    ? isBn ? 'রিস্টার্ট করুন' : 'Restart Now'
+                    : isBn ? 'এখনই আপডেট করুন' : 'Update Now'
+              }
+              loading={state === 'downloading'}
+              onPress={
+                state === 'store_available'
+                  ? openStore
+                  : state === 'ready_restart'
+                    ? () => void otaDriver?.reloadApp()
+                    : applyOta
+              }
               locale={locale}
               style={{ marginTop: 12 }}
             />
@@ -265,28 +429,39 @@ const styles = StyleSheet.create({
   footnote: {
     fontSize: 11,
     color: STOREFRONT_COLORS.textMuted,
-    lineHeight: 17,
+    lineHeight: 16,
+  },
+  fullGate: {
+    flex: 1,
+    backgroundColor: '#FAF8F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(31, 22, 33, 0.72)',
+    backgroundColor: 'rgba(26, 8, 28, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
+    padding: 24,
   },
   modalCard: {
     width: '100%',
     maxWidth: 380,
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.gold,
-    backgroundColor: STOREFRONT_COLORS.canvas,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: '#FFFFFF',
     padding: 22,
     gap: 10,
+    shadowColor: '#4B004B',
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    elevation: 8,
   },
   modalTitle: {
-    fontSize: 22,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '800',
     color: STOREFRONT_COLORS.plum,
   },
 });

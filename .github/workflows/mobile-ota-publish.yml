@@ -89,6 +89,7 @@ jobs:
             -F "platform=android" \
             -F "runtimeVersion=1.0.0" \
             -F "otaVersion=$OTA_VERSION" \
+            -F "forceUpdate=true" \
             -F "releaseNotesEn=$RELEASE_NOTES_EN" \
             -F "releaseNotesBn=$RELEASE_NOTES_BN" \
             -F "file=@ota.tar.gz")
@@ -116,6 +117,7 @@ jobs:
             -F "platform=android" \
             -F "runtimeVersion=1.0.0" \
             -F "otaVersion=$OTA_VERSION" \
+            -F "forceUpdate=true" \
             -F "releaseNotesEn=$RELEASE_NOTES_EN" \
             -F "releaseNotesBn=$RELEASE_NOTES_BN" \
             -F "file=@ota.tar.gz")

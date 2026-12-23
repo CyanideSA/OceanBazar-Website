@@ -8,8 +8,10 @@ import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Fingerprint, ShieldCheck } from 'lucide-react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { MandatoryUpdateGate } from '@bloomingbuy/design-system';
 import { useAdminApp } from '../src/stores/useAdminApp';
 import { adminSdk, setAdminUnauthorizedHandler } from '../src/lib/api';
+import { adminOtaDriver } from '../src/lib/storage';
 import { useAdminPalette } from '../src/lib/theme';
 
 const BRAND_LOGO = require('../assets/bloomingbuy-logo.png');
@@ -146,6 +148,15 @@ function AdminGate() {
         <Stack.Screen name="product-editor" options={{ presentation: 'card' }} />
         <Stack.Screen name="module/[key]" options={{ presentation: 'card' }} />
       </Stack>
+      <MandatoryUpdateGate
+        appName="Blooming Buy Admin CRM"
+        currentVersion={Constants.expoConfig?.version || '1.0.0'}
+        otaDriver={adminOtaDriver}
+        fetchRelease={async () => {
+          const b = await adminSdk.bootstrap();
+          return b?.admin || b?.releases?.admin || null;
+        }}
+      />
     </>
   );
 }

@@ -11,7 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import { STOREFRONT_COLORS } from '@bloomingbuy/design-system';
+import { MandatoryUpdateGate, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -23,7 +23,7 @@ Notifications.setNotificationHandler({
   }),
 });
 import { registerStoreUnauthorizedHandler, storefrontApi } from '../src/lib/api';
-import { readSavedLocale, storeTokenStorage } from '../src/lib/storage';
+import { readSavedLocale, storeOtaDriver, storeTokenStorage } from '../src/lib/storage';
 import { useStoreApp } from '../src/stores/useStoreApp';
 import { LanguageWelcomeModal } from '../src/components/LanguageWelcomeModal';
 
@@ -45,7 +45,7 @@ export default function RootLayout() {
   });
   const fontsReady = fontsLoaded || Boolean(fontError);
 
-  const { setLocale, setBootstrap, setSession, clearSession, hydrateLocalPrefs } = useStoreApp();
+  const { locale, setLocale, setBootstrap, setSession, clearSession, hydrateLocalPrefs } = useStoreApp();
 
   useEffect(() => {
     registerStoreUnauthorizedHandler(() => {
@@ -139,8 +139,20 @@ export default function RootLayout() {
           <Stack.Screen name="contact" options={{ title: 'Contact Us' }} />
           <Stack.Screen name="business-inquiries" options={{ title: 'Business Inquiries' }} />
           <Stack.Screen name="policies" options={{ title: 'Policies & Terms' }} />
+          <Stack.Screen name="lp/[slug]" options={{ headerShown: false }} />
+          <Stack.Screen name="ads/[slug]" options={{ headerShown: false }} />
         </Stack>
         <LanguageWelcomeModal />
+        <MandatoryUpdateGate
+          appName="Blooming Buy"
+          currentVersion={Constants.expoConfig?.version || '1.0.0'}
+          locale={locale}
+          otaDriver={storeOtaDriver}
+          fetchRelease={async () => {
+            const b = await storefrontApi.bootstrap();
+            return b?.store || b?.releases?.store || null;
+          }}
+        />
       </QueryClientProvider>
     </SafeAreaProvider>
   );

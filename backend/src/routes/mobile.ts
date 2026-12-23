@@ -166,7 +166,7 @@ const DEFAULT_RELEASES = {
     otaVersion: '1.0.0-ota.1',
     minVersion: '1.0.0',
     latestVersion: '1.0.0',
-    forceUpdate: false,
+    forceUpdate: true,
     releaseNotesEn: 'Blooming Buy mobile app — fast Cash on Delivery shopping, Bloom Points, and Blooming Blog.',
     releaseNotesBn: 'ব্লুমিং বাই মোবাইল অ্যাপ — দ্রুত ক্যাশ অন ডেলিভারি শপিং, ব্লুম পয়েন্ট এবং ব্লুমিং ব্লগ।',
     bundleUrl: null as string | null,
@@ -180,7 +180,7 @@ const DEFAULT_RELEASES = {
     otaVersion: '1.0.0-ota.1',
     minVersion: '1.0.0',
     latestVersion: '1.0.0',
-    forceUpdate: false,
+    forceUpdate: true,
     releaseNotesEn: 'Blooming Buy Admin CRM — orders, courier booking, live chat, and catalog.',
     releaseNotesBn: 'ব্লুমিং বাই অ্যাডমিন সিআরএম — অর্ডার, কুরিয়ার বুকিং, লাইভ চ্যাট এবং ক্যাটালগ।',
     bundleUrl: null as string | null,
@@ -491,6 +491,8 @@ router.post(
       stagingDir = '';
 
       const existing = await db.mobileAppRelease.findUnique({ where: { app } }).catch(() => null);
+      const rawForce = req.body?.forceUpdate;
+      const forceUpdate = rawForce === false || String(rawForce || '').toLowerCase() === 'false' ? false : true;
       const updated = await db.mobileAppRelease.upsert({
         where: { app },
         create: {
@@ -500,7 +502,7 @@ router.post(
           otaVersion,
           minVersion: existing?.minVersion || runtimeVersion,
           latestVersion: existing?.latestVersion || runtimeVersion,
-          forceUpdate: false,
+          forceUpdate,
           releaseNotesEn,
           releaseNotesBn,
           bundleUrl: launchAsset.url,
@@ -511,6 +513,7 @@ router.post(
         update: {
           runtimeVersion,
           otaVersion,
+          forceUpdate,
           releaseNotesEn,
           releaseNotesBn,
           bundleUrl: launchAsset.url,
