@@ -132,7 +132,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
           items: cart.items.map((i) => ({
             productId: i.productId,
             variantId: i.variantId || undefined,
-            title: i.product?.titleEn || i.product?.titleBn || i.productId,
+            title: i.title,
             quantity: i.quantity,
             unitPrice: i.unitPrice,
           })),
