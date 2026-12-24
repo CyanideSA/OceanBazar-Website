@@ -170,16 +170,16 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
             >
               {posts.map((slide) => (
                 <div key={slide.id} className="w-full shrink-0 grid grid-cols-12">
-                  {/* Left 7 cols: Cover Media */}
+                  {/* Left 7 cols: Cover Media — Auto-fits portrait & landscape without cropping */}
                   <Link
                     href={`/${locale}/blog/${slide.slug}`}
-                    className="group relative col-span-7 block aspect-[16/10] w-full overflow-hidden bg-[#F5F0E6]"
+                    className="group relative col-span-7 flex min-h-[300px] max-h-[480px] w-full items-center justify-center overflow-hidden bg-[#FAF8F4] p-3"
                   >
                     {slide.coverImageUrl ? (
                       <img
                         src={slide.coverImageUrl}
                         alt={slide.title}
-                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                        className="max-h-[456px] w-auto max-w-full rounded-2xl object-contain transition-transform duration-700 group-hover:scale-[1.02]"
                       />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FAF8F4] to-[#F2E4C6]/70 text-[#4B004B]/45">
@@ -320,9 +320,9 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                         : 'border-[#E8DEC8] bg-white/75 hover:border-[#C9A86A] hover:bg-white'
                     }`}
                   >
-                    <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl bg-[#FAF8F4]">
+                    <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl bg-[#FAF8F4] flex items-center justify-center">
                       {p.coverImageUrl ? (
-                        <img src={p.coverImageUrl} alt={p.title} className="h-full w-full object-cover" />
+                        <img src={p.coverImageUrl} alt={p.title} className="h-full w-full object-contain" />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-[#9A742A]">
                           <BookOpen className="h-4 w-4" />
@@ -372,9 +372,9 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
             >
               {posts.map((p) => (
                 <div key={p.id} className="w-full shrink-0">
-                  <Link href={`/${locale}/blog/${p.slug}`} className="relative block aspect-[16/10] w-full bg-[#FAF8F4]">
+                  <Link href={`/${locale}/blog/${p.slug}`} className="relative flex min-h-[210px] w-full items-center justify-center bg-[#FAF8F4] p-2">
                     {p.coverImageUrl ? (
-                      <img src={p.coverImageUrl} alt={p.title} className="h-full w-full object-cover" />
+                      <img src={p.coverImageUrl} alt={p.title} className="mx-auto block h-auto max-h-[420px] w-auto max-w-full rounded-xl object-contain" />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FAF8F4] to-[#F2E4C6]/70 text-[#4B004B]/45">
                         <BookOpen className="h-8 w-8" />

@@ -93,8 +93,8 @@ export function requireAdminPolicy() {
       return;
     }
     const reqPath = req.path || req.originalUrl || '';
-    // Any authenticated admin may update or remove their own profile avatar.
-    if (reqPath.includes('/governance/profile-image')) {
+    // Any authenticated admin member may manage their own profile photo, username, account details & password.
+    if (reqPath.includes('/governance/profile-image') || reqPath.includes('/governance/me')) {
       next();
       return;
     }

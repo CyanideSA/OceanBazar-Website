@@ -26,14 +26,14 @@ export default function BlogCard({ post, locale, compact = false }: BlogCardProp
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E8DEC8] bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#C9A86A] hover:shadow-md">
       <Link
         href={`/${locale}/blog/${post.slug}`}
-        className="relative block aspect-[16/10] w-full overflow-hidden bg-[#FAF8F4]"
+        className="relative flex h-60 w-full items-center justify-center overflow-hidden bg-[#FAF8F4] p-2"
       >
         {post.coverImageUrl ? (
           <img
             src={post.coverImageUrl}
             alt={post.title}
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            className="max-h-full w-auto max-w-full rounded-xl object-contain transition-transform duration-500 group-hover:scale-[1.02]"
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FAF8F4] to-[#F2E4C6]/60 text-[#4B004B]/45">

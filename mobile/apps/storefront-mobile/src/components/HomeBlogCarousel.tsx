@@ -60,7 +60,7 @@ export function HomeBlogCarousel({ posts }: { posts: BlogPostSummary[] }) {
                 <Image
                   source={{ uri: optimizeCloudinaryUrl(item.coverImageUrl, 800) }}
                   style={styles.coverImg}
-                  contentFit="cover"
+                  contentFit="contain"
                 />
               ) : (
                 <View style={styles.coverFallback}>
@@ -134,10 +134,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   coverBox: {
-    aspectRatio: 16 / 9,
+    height: 240,
     width: '100%',
-    backgroundColor: STOREFRONT_COLORS.surfaceSubtle,
+    backgroundColor: '#FAF8F4',
     position: 'relative',
+    padding: 8,
   },
   coverImg: {
     width: '100%',

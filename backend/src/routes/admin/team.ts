@@ -111,35 +111,63 @@ router.post('/members', requireRole('super_admin', 'admin'), async (req: Request
   }
 });
 
-// PUT /api/admin/team/members/:id — edit role/details
+// PUT /api/admin/team/members/:id — edit role/details/username
 router.put('/members/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { name, email, role, active } = req.body;
-  const targetId = parseInt(routeParam(req.params.id));
+  try {
+    const { name, username, email, role, active } = req.body;
+    const targetId = parseInt(routeParam(req.params.id));
 
-  // Prevent non-super_admin from editing super_admins
-  if (req.admin!.role !== 'super_admin') {
-    const target = await prisma.adminUser.findUnique({ where: { id: targetId } });
-    if (target?.role === 'super_admin') {
-      res.status(403).json({ error: 'Cannot edit super_admin accounts' });
-      return;
+    // Prevent non-super_admin from editing super_admins
+    if (req.admin!.role !== 'super_admin') {
+      const target = await prisma.adminUser.findUnique({ where: { id: targetId } });
+      if (target?.role === 'super_admin') {
+        res.status(403).json({ error: 'Cannot edit super_admin accounts' });
+        return;
+      }
     }
+
+    let cleanUsername: string | undefined;
+    if (username !== undefined && String(username).trim()) {
+      cleanUsername = String(username).trim();
+      if (!/^[a-zA-Z0-9._-]{3,40}$/.test(cleanUsername)) {
+        res.status(400).json({ error: 'Username must be 3–40 characters (letters, numbers, ., _, -)' });
+        return;
+      }
+      const clash = await prisma.adminUser.findFirst({
+        where: { id: { not: targetId }, username: { equals: cleanUsername, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (clash) {
+        res.status(409).json({ error: `Username "${cleanUsername}" is already taken.` });
+        return;
+      }
+    }
+
+    const member = await prisma.adminUser.update({
+      where: { id: targetId },
+      data: {
+        ...(name && { name: String(name).trim() }),
+        ...(cleanUsername && { username: cleanUsername }),
+        ...(email && { email: String(email).trim().toLowerCase() }),
+        ...(role && { role: role as any }),
+        ...(active !== undefined && { active: Boolean(active) }),
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        adminId: req.admin!.adminId,
+        action: 'UPDATE_TEAM_MEMBER',
+        targetType: 'admin_user',
+        targetId: String(member.id),
+        details: { name, username: cleanUsername, email, role, active },
+      },
+    });
+
+    res.json({ member: { id: member.id, name: member.name, username: member.username, email: member.email, role: member.role, active: member.active } });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to update team member' });
   }
-
-  const member = await prisma.adminUser.update({
-    where: { id: targetId },
-    data: {
-      ...(name && { name }),
-      ...(email && { email }),
-      ...(role && { role: role as 'super_admin' | 'admin' | 'staff' }),
-      ...(active !== undefined && { active: Boolean(active) }),
-    },
-  });
-
-  await prisma.auditLog.create({
-    data: { adminId: req.admin!.adminId, action: 'UPDATE_TEAM_MEMBER', targetType: 'admin_user', targetId: String(member.id), details: { name, email, role, active } },
-  });
-
-  res.json({ member: { id: member.id, name: member.name, username: member.username, email: member.email, role: member.role, active: member.active } });
 });
 
 // PUT /api/admin/team/members/:id/password — reset password

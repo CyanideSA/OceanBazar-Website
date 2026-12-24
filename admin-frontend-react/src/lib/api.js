@@ -819,6 +819,11 @@ export const adminApi = {
   growthOpsModerateReview: (id, payload) => api.post(`/api/admin/growth-ops/reviews/${id}/moderate`, payload).then((r) => r.data),
   growthOpsRevokeAdminSessions: (adminId) => api.post(`/api/admin/growth-ops/team/${adminId}/revoke-sessions`).then((r) => r.data),
   growthOpsBackups: () => api.get("/api/admin/growth-ops/backups").then((r) => r.data),
+
+  // ─── Self-Service Own Account & Username Editing (ALL Admin CRM members) ─
+  getMyProfile: () => api.get("/api/admin/governance/me").then((r) => r.data),
+  updateMyProfile: (payload) => api.put("/api/admin/governance/me", payload).then((r) => r.data),
+  changeMyPassword: (payload) => api.put("/api/admin/governance/me/password", payload).then((r) => r.data),
 };
 
 export async function safeApiCall(promise) {

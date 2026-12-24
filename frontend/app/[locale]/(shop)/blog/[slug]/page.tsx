@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Clock, Package, Pin, ShoppingBag, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock, Package, Pin, ShoppingBag } from 'lucide-react';
 import { fetchBlogPostDetail } from '@/lib/blog';
 import BlogPostBody from '@/components/blog/BlogPostBody';
 import BlogCommentsSection from '@/components/blog/BlogCommentsSection';
@@ -149,13 +149,10 @@ export default async function BlogPostPage(props: Props) {
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-[#6C5775]">
-                    <span className="inline-flex items-center gap-1.5 text-[#4B004B] font-semibold">
-                      <User className="h-3.5 w-3.5 text-[#9A742A]" />
-                      {post.authorName || 'Blooming Buy Editorial'}
-                    </span>
-                    {publishedDate && <span>· {publishedDate}</span>}
+                    {publishedDate && <span>{publishedDate}</span>}
                     <span className="inline-flex items-center gap-1">
-                      · <Clock className="h-3.5 w-3.5 text-[#9A742A]" />
+                      {publishedDate ? '· ' : ''}
+                      <Clock className="h-3.5 w-3.5 text-[#9A742A]" />
                       {isBn ? `${post.readingTimeMin} মিনিট পড়া` : `${post.readingTimeMin} min read`}
                     </span>
                   </div>
@@ -164,13 +161,13 @@ export default async function BlogPostPage(props: Props) {
                 </div>
               </header>
 
-              {/* Cover Hero */}
+              {/* Cover Hero — Auto-fits portrait, square, and landscape photos without cropping */}
               {post.coverImageUrl && post.showCoverInPost !== false && (
-                <div className="my-7 overflow-hidden rounded-2xl border border-[#E8DEC8] bg-[#FAF8F4]">
+                <div className="my-7 flex justify-center overflow-hidden rounded-2xl border border-[#E8DEC8] bg-[#FAF8F4] p-2 sm:p-3">
                   <img
                     src={post.coverImageUrl}
                     alt={post.title}
-                    className="max-h-[480px] w-full object-cover"
+                    className="mx-auto block h-auto max-h-[82vh] w-auto max-w-full rounded-xl object-contain"
                   />
                 </div>
               )}

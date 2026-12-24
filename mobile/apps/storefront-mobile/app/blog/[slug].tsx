@@ -77,6 +77,7 @@ export default function BlogPostScreen() {
   const isBn = locale === 'bn';
 
   const [webHeight, setWebHeight] = useState(420);
+  const [coverRatio, setCoverRatio] = useState<number>(4 / 3);
   const [commentText, setCommentText] = useState('');
   const [posting, setPosting] = useState(false);
 
@@ -147,7 +148,7 @@ export default function BlogPostScreen() {
 
         <View style={styles.metaRow}>
           <Text style={styles.meta}>
-            {post.authorName || 'Blooming Buy Editorial'} · {post.readingTimeMin} {isBn ? 'মি.' : 'min read'}
+            {post.readingTimeMin} {isBn ? 'মিনিট পড়া' : 'min read'}
           </Text>
           <Pressable onPress={handleShare} style={styles.shareBtn}>
             <Share2 size={15} color={STOREFRONT_COLORS.plum} />
@@ -156,11 +157,20 @@ export default function BlogPostScreen() {
         </View>
 
         {post.coverImageUrl ? (
-          <Image
-            source={{ uri: optimizeCloudinaryUrl(post.coverImageUrl, 960) }}
-            style={styles.cover}
-            contentFit="cover"
-          />
+          <View style={styles.coverWrap}>
+            <Image
+              source={{ uri: optimizeCloudinaryUrl(post.coverImageUrl, 960) }}
+              style={[styles.coverAuto, { aspectRatio: coverRatio }]}
+              contentFit="contain"
+              onLoad={(e) => {
+                const w = e?.source?.width;
+                const h = e?.source?.height;
+                if (w && h && w > 0 && h > 0) {
+                  setCoverRatio(Math.min(2.2, Math.max(0.55, w / h)));
+                }
+              }}
+            />
+          </View>
         ) : null}
 
         {/* Editorial Body with 50%-Volume Video Autoplay */}
@@ -295,7 +305,16 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   shareText: { fontSize: 12, fontWeight: '700', color: STOREFRONT_COLORS.plum },
-  cover: { width: '100%', aspectRatio: 16 / 9, borderRadius: RADIUS.xl, backgroundColor: STOREFRONT_COLORS.surfaceSubtle },
+  coverWrap: {
+    width: '100%',
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+    padding: 8,
+    overflow: 'hidden',
+  },
+  coverAuto: { width: '100%', borderRadius: RADIUS.lg },
   readerBox: { width: '100%', overflow: 'hidden' },
   shopCard: {
     borderRadius: RADIUS.xl,

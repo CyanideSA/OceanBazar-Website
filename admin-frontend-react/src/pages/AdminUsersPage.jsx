@@ -141,21 +141,21 @@ function InviteMemberModal({ onClose, onCreated, myRole }) {
 
 function EditMemberModal({ member, onClose, onSaved, myRole, myId }) {
   const toast = useToast();
-  const [form, setForm] = useState({ name: member.name || "", email: member.email || "", role: member.role?.toLowerCase() || "staff", active: member.active ?? true });
+  const [form, setForm] = useState({ name: member.name || "", username: member.username || "", email: member.email || "", role: member.role?.toLowerCase() || "staff", active: member.active ?? true });
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const isSuper = myRole === "SUPER_ADMIN";
   const isSelf = String(member.id) === String(myId);
 
   const availableRoles = isSuper
-    ? [["staff","Staff"],["admin","Admin"],["super_admin","Super Admin"]]
-    : [["staff","Staff"],["admin","Admin"]];
+    ? [["staff","Staff"],["moderator","Moderator"],["admin","Admin"],["super_admin","Super Admin"]]
+    : [["staff","Staff"],["moderator","Moderator"],["admin","Admin"]];
 
   async function handleSubmit(e) {
     e.preventDefault();
     setSaving(true);
     try {
-      await adminApi.updateMember(member.id, { name: form.name, email: form.email, role: form.role, active: form.active });
+      await adminApi.updateMember(member.id, { name: form.name, username: form.username, email: form.email, role: form.role, active: form.active });
       toast.success("Member updated successfully");
       onSaved();
       onClose();
@@ -178,6 +178,8 @@ function EditMemberModal({ member, onClose, onSaved, myRole, myId }) {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Full Name</label>
             <input className="crm-input" value={form.name} onChange={e => set("name", e.target.value)} /></div>
+          <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Username</label>
+            <input className="crm-input font-mono" value={form.username} onChange={e => set("username", e.target.value)} placeholder="e.g. blooming_member" /></div>
           <div className="space-y-1"><label className="text-xs font-bold text-crm-text-dim uppercase">Email</label>
             <input className="crm-input" type="email" value={form.email} onChange={e => set("email", e.target.value)} />
             <p className="text-[11px] text-crm-text-muted">Work email for this teammate. Sign-in stays username, password, and Google Authenticator.</p>

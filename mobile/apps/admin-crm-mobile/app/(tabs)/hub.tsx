@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -64,7 +66,7 @@ import {
 } from 'lucide-react-native';
 import { InAppUpdaterCard, LuxuryButton, RADIUS } from '@bloomingbuy/design-system';
 import { hasAdminPermission } from '@bloomingbuy/shared-core';
-import { adminSdk } from '../../src/lib/api';
+import { adminHttp, adminSdk } from '../../src/lib/api';
 import { adminOtaDriver } from '../../src/lib/storage';
 import { useAdminApp } from '../../src/stores/useAdminApp';
 import { useAdminPalette } from '../../src/lib/theme';
@@ -184,6 +186,7 @@ const HUB_GROUPS: Array<{ title: string; items: HubModuleItem[] }> = [
 export default function AdminHubScreen() {
   const router = useRouter();
   const admin = useAdminApp((s) => s.admin);
+  const setAdmin = useAdminApp((s) => s.setAdmin);
   const theme = useAdminApp((s) => s.theme);
   const setTheme = useAdminApp((s) => s.setTheme);
   const biometricEnabled = useAdminApp((s) => s.biometricEnabled);
@@ -192,7 +195,67 @@ export default function AdminHubScreen() {
   const palette = useAdminPalette(theme);
 
   const [query, setQuery] = useState('');
+  const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editGreeting, setEditGreeting] = useState('');
+  const [curPass, setCurPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [savingAccount, setSavingAccount] = useState(false);
   const appVersion = Constants.expoConfig?.version || '1.0.0';
+
+  const openEditAccount = async () => {
+    setEditName(admin?.name || '');
+    setEditUsername(admin?.username || '');
+    setEditEmail(admin?.email || '');
+    setEditGreeting((admin as any)?.chatGreeting || '');
+    setCurPass('');
+    setNewPass('');
+    setEditOpen(true);
+    try {
+      const r = await adminHttp.get('/admin/governance/me');
+      const p = r.data?.admin;
+      if (p) {
+        setEditName(p.name || '');
+        setEditUsername(p.username || '');
+        setEditEmail(p.email || '');
+        setEditGreeting(p.chatGreeting || '');
+      }
+    } catch { /* use cached */ }
+  };
+
+  const saveMyAccount = async () => {
+    const cleanUser = editUsername.trim();
+    if (!/^[a-zA-Z0-9._-]{3,40}$/.test(cleanUser)) {
+      Alert.alert('Invalid Username', 'Username must be 3–40 characters (letters, numbers, ., _, -).');
+      return;
+    }
+    setSavingAccount(true);
+    try {
+      const r = await adminHttp.put('/admin/governance/me', {
+        name: editName.trim(),
+        username: cleanUser,
+        email: editEmail.trim(),
+        chatGreeting: editGreeting.trim(),
+      });
+      if (r.data?.admin) {
+        setAdmin({ ...(admin || {}), ...r.data.admin });
+      }
+      if (curPass.trim() && newPass.trim()) {
+        await adminHttp.put('/admin/governance/me/password', {
+          currentPassword: curPass,
+          newPassword: newPass,
+        });
+      }
+      Alert.alert('Saved', 'Your account details & username have been updated.');
+      setEditOpen(false);
+    } catch (e: any) {
+      Alert.alert('Update Failed', e?.response?.data?.error || 'Could not update account details.');
+    } finally {
+      setSavingAccount(false);
+    }
+  };
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -222,9 +285,24 @@ export default function AdminHubScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
               <Shield size={12} color={palette.plum} />
               <Text style={{ color: palette.plum, fontSize: 11, fontWeight: '800' }}>
-                {String(admin?.role || 'ADMIN').toUpperCase()} · Tap avatar to change / ✕ to remove
+                @{admin?.username} · {String(admin?.role || 'ADMIN').toUpperCase()}
               </Text>
             </View>
+            <Pressable
+              onPress={() => void openEditAccount()}
+              style={{
+                alignSelf: 'flex-start',
+                marginTop: 6,
+                backgroundColor: palette.goldTint,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 999,
+              }}
+            >
+              <Text style={{ color: palette.plum, fontSize: 11, fontWeight: '800' }}>
+                Edit Username & Account Details
+              </Text>
+            </Pressable>
           </View>
         </View>
 
@@ -316,6 +394,83 @@ export default function AdminHubScreen() {
           icon={<LogOut size={16} color="#4B004B" />}
         />
       </ScrollView>
+
+      {/* Self-Service My Account & Username Modal (ALL Admin CRM members) */}
+      <Modal visible={editOpen} transparent animationType="slide" onRequestClose={() => setEditOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: palette.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '88%', padding: 18 }}>
+            <ScrollView contentContainerStyle={{ gap: 10 }} keyboardShouldPersistTaps="handled">
+              <Text style={{ fontSize: 18, fontWeight: '800', color: palette.textPrimary }}>Edit My Account</Text>
+              <Text style={{ fontSize: 12, color: palette.textSecondary }}>Change your username, name, email, or password anytime.</Text>
+              <TextInput
+                value={editName}
+                onChangeText={setEditName}
+                placeholder="Full Name *"
+                placeholderTextColor={palette.textMuted}
+                style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 10, padding: 10, color: palette.textPrimary }}
+              />
+              <TextInput
+                value={editUsername}
+                onChangeText={setEditUsername}
+                autoCapitalize="none"
+                placeholder="Username (3–40 chars) *"
+                placeholderTextColor={palette.textMuted}
+                style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 10, padding: 10, color: palette.textPrimary }}
+              />
+              <TextInput
+                value={editEmail}
+                onChangeText={setEditEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder="Email Address *"
+                placeholderTextColor={palette.textMuted}
+                style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 10, padding: 10, color: palette.textPrimary }}
+              />
+              <TextInput
+                value={editGreeting}
+                onChangeText={setEditGreeting}
+                placeholder="Live Chat Greeting (optional)"
+                placeholderTextColor={palette.textMuted}
+                style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 10, padding: 10, color: palette.textPrimary }}
+              />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: palette.textSecondary, marginTop: 4 }}>
+                Optional: Change Password
+              </Text>
+              <TextInput
+                value={curPass}
+                onChangeText={setCurPass}
+                secureTextEntry
+                placeholder="Current Password"
+                placeholderTextColor={palette.textMuted}
+                style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 10, padding: 10, color: palette.textPrimary }}
+              />
+              <TextInput
+                value={newPass}
+                onChangeText={setNewPass}
+                secureTextEntry
+                placeholder="New Password (min 6 chars)"
+                placeholderTextColor={palette.textMuted}
+                style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 10, padding: 10, color: palette.textPrimary }}
+              />
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                <Pressable
+                  onPress={() => setEditOpen(false)}
+                  style={{ flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: palette.border, alignItems: 'center' }}
+                >
+                  <Text style={{ color: palette.textPrimary, fontWeight: '700' }}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  disabled={savingAccount}
+                  onPress={() => void saveMyAccount()}
+                  style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: '#4B004B', alignItems: 'center', opacity: savingAccount ? 0.6 : 1 }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{savingAccount ? 'Saving…' : 'Save Changes'}</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

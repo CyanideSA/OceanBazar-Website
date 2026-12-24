@@ -304,7 +304,7 @@ export function ArticleJsonLd({
     dateModified: post.updatedAt || post.publishedAt || new Date().toISOString(),
     author: {
       '@type': 'Organization',
-      name: post.authorName || 'Blooming Buy',
+      name: 'Blooming Buy',
     },
     publisher: {
       '@type': 'Organization',

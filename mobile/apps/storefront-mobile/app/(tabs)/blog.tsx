@@ -132,7 +132,7 @@ export default function BlogHubScreen() {
                   <Image
                     source={{ uri: optimizeCloudinaryUrl(item.coverImageUrl, 760) }}
                     style={styles.coverImg}
-                    contentFit="cover"
+                    contentFit="contain"
                   />
                 ) : (
                   <View style={styles.coverFallback}>
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     backgroundColor: STOREFRONT_COLORS.surface,
     overflow: 'hidden',
   },
-  coverBox: { aspectRatio: 16 / 9, backgroundColor: STOREFRONT_COLORS.surfaceSubtle, position: 'relative' },
+  coverBox: { height: 240, backgroundColor: '#FAF8F4', padding: 8, position: 'relative' },
   coverImg: { width: '100%', height: '100%' },
   coverFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   badges: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', gap: 6 },
