@@ -32,6 +32,7 @@ export default function FinanceVatPage() {
   const [form, setForm] = useState({
     vatRatePercent: 7.5,
     priceInclusive: true,
+    showVatOnCheckout: false,
     gatewayProvider: "Online Gateway",
     gatewayFeeRatePercent: 2.5,
     passThroughToCustomer: false,
@@ -52,6 +53,7 @@ export default function FinanceVatPage() {
         ...f,
         vatRatePercent: Number(p?.tax?.vatRatePercent ?? 7.5),
         priceInclusive: Boolean(p?.tax?.priceInclusive ?? true),
+        showVatOnCheckout: Boolean(p?.tax?.showVatOnCheckout ?? false),
         gatewayProvider:
           p?.gateway?.provider && String(p.gateway.provider).toLowerCase() !== "sslcommerz"
             ? p.gateway.provider
@@ -80,6 +82,7 @@ export default function FinanceVatPage() {
         .put("/api/admin/finance/tax-policy", {
           vatRatePercent: Number(form.vatRatePercent),
           priceInclusive: Boolean(form.priceInclusive),
+          showVatOnCheckout: Boolean(form.showVatOnCheckout),
           gatewayProvider: String(form.gatewayProvider || "Online Gateway").trim(),
           gatewayFeeRatePercent: Number(form.gatewayFeeRatePercent),
           passThroughToCustomer: Boolean(form.passThroughToCustomer),
@@ -367,6 +370,37 @@ export default function FinanceVatPage() {
             </label>
           </div>
 
+          {/* Storefront Checkout VAT Visibility Toggle */}
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-crm-border bg-crm-bg/60 p-4">
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-crm-text-bright">
+                Show &ldquo;Includes VAT&rdquo; on Storefront Checkout
+              </p>
+              <p className="text-xs text-crm-text-dim leading-relaxed">
+                When OFF, the &ldquo;Includes VAT&rdquo; line is hidden from the storefront checkout price
+                breakdown (web &amp; mobile app), while VAT still calculates automatically in the backend and
+                appears on customer invoices &amp; accounting reports.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(form.showVatOnCheckout)}
+              disabled={!canEdit}
+              onClick={() => setForm((f) => ({ ...f, showVatOnCheckout: !f.showVatOnCheckout }))}
+              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none disabled:opacity-50 ${
+                form.showVatOnCheckout ? "bg-crm-primary" : "bg-crm-border"
+              }`}
+              title={form.showVatOnCheckout ? "Visible on storefront checkout" : "Hidden on storefront checkout"}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  form.showVatOnCheckout ? "translate-x-5" : "translate-x-0.5"
+                }`}
+              />
+            </button>
+          </div>
+
           {/* Future Payment Gateway Section */}
           <div className="rounded-xl border border-crm-border bg-crm-bg/60 p-4 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -505,10 +539,17 @@ export default function FinanceVatPage() {
               </div>
 
               {preview.inclusive ? (
-                <div className="flex justify-between text-xs text-crm-text-muted pl-2 border-l-2 border-crm-primary/40">
-                  <span>Includes VAT ({form.vatRatePercent || 0}%)</span>
-                  <span>{formatBdt(preview.vatAmount)}</span>
-                </div>
+                form.showVatOnCheckout ? (
+                  <div className="flex justify-between text-xs text-crm-text-muted pl-2 border-l-2 border-crm-primary/40">
+                    <span>Includes VAT ({form.vatRatePercent || 0}%)</span>
+                    <span>{formatBdt(preview.vatAmount)}</span>
+                  </div>
+                ) : (
+                  <div className="flex justify-between text-[11px] text-crm-text-muted italic pl-2 border-l-2 border-dashed border-crm-border">
+                    <span>Includes VAT ({form.vatRatePercent || 0}%) — hidden on checkout, shown on invoice</span>
+                    <span>{formatBdt(preview.vatAmount)}</span>
+                  </div>
+                )
               ) : (
                 <div className="flex justify-between text-crm-text-dim">
                   <span>VAT ({form.vatRatePercent || 0}%)</span>
@@ -558,6 +599,8 @@ export default function FinanceVatPage() {
                 </dd>
                 <dd className="text-[11px] text-crm-text-dim">
                   {policy?.tax?.priceInclusive ? "Inclusive in price" : "Added at checkout"}
+                  {" · "}
+                  {policy?.tax?.showVatOnCheckout ? "Shown on checkout" : "Hidden on checkout (invoice only)"}
                 </dd>
               </div>
               <div className="rounded-xl border border-crm-border bg-crm-bg p-3">

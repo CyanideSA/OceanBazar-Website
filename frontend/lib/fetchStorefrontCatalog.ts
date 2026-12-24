@@ -156,6 +156,7 @@ export type StorefrontPublicSettings = {
     vatRatePercent: number;
     vatRate: number;
     priceInclusive: boolean;
+    showVatOnCheckout?: boolean;
     taxType?: string;
   };
   gatewayFeePolicy?: {

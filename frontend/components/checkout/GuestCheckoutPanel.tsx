@@ -54,6 +54,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const { settings } = useStorefrontSettings();
   const liveVatRate = settings.taxPolicy?.vatRate ?? checkoutMeta.gstRate;
   const livePriceInclusive = settings.taxPolicy?.priceInclusive ?? true;
+  const showVatOnCheckout = Boolean(settings.taxPolicy?.showVatOnCheckout);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -77,8 +78,8 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const couponMutation = useMutation({
     mutationFn: (code: string) =>
       storefrontApi
-        .validateCoupon(code, cart.subtotal)
-        .then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number } }),
+        .validateCoupon(code, cart.subtotal, { email: email.trim() || undefined, phone: phone.trim() || undefined })
+        .then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number; minOrder?: number } }),
     onSuccess: (data) => {
       setAppliedCoupon(data.coupon);
       setCouponInput('');
@@ -515,6 +516,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
           </section>
 
           <CheckoutCouponSlider
+            appliedCode={appliedCoupon?.code}
             onPickCode={(code) => {
               setCouponInput(code);
               setCouponError('');
@@ -564,7 +566,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                   </span>
                 </div>
               )}
-              {(totalsPreview.gst ?? 0) > 0 && totalsPreview.vatInclusive && (
+              {showVatOnCheckout && (totalsPreview.gst ?? 0) > 0 && totalsPreview.vatInclusive && (
                 <div className="flex justify-between text-[11px] text-muted-foreground">
                   <span>
                     {locale === 'bn'
@@ -588,7 +590,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                   </span>
                 </div>
               )}
-              {(totalsPreview.gst ?? 0) === 0 && (
+              {showVatOnCheckout && (totalsPreview.gst ?? 0) === 0 && (
                 <div className="flex justify-between text-muted-foreground">
                   <span>{t('lineVat')}</span>
                   <span className="font-medium text-emerald-600">{t('vatWaived')}</span>
@@ -654,6 +656,12 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                     setCouponInput(e.target.value.toUpperCase());
                     setCouponError('');
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && couponInput.trim() && !couponMutation.isPending) {
+                      e.preventDefault();
+                      couponMutation.mutate(couponInput.trim());
+                    }
+                  }}
                   placeholder={t('couponPlaceholder')}
                   className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm uppercase"
                 />
@@ -670,15 +678,23 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                 <p className="mt-1.5 text-xs font-medium text-destructive">{couponError}</p>
               ) : null}
               {appliedCoupon && (
-                <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-emerald-700">
-                    {appliedCoupon.code} applied
-                    {totalsPreview.discount > 0 ? ` (−${tc('taka')}${totalsPreview.discount.toLocaleString()})` : ''}
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs">
+                  <span className="font-semibold text-emerald-800">
+                    {appliedCoupon.type === 'free_shipping'
+                      ? `✓ ${appliedCoupon.code} applied (Free Shipping)`
+                      : appliedCoupon.type === 'free_fees'
+                        ? `✓ ${appliedCoupon.code} applied (All Fees Waived)`
+                        : appliedCoupon.type === 'free_vat'
+                          ? `✓ ${appliedCoupon.code} applied (VAT Waived)`
+                          : `✓ ${appliedCoupon.code} applied${totalsPreview.discount > 0 ? ` (−${tc('taka')}${totalsPreview.discount.toLocaleString()})` : ''}`}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setAppliedCoupon(null)}
-                    className="font-medium text-destructive hover:underline"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponError('');
+                    }}
+                    className="shrink-0 font-medium text-destructive hover:underline"
                   >
                     {t('removeCoupon')}
                   </button>

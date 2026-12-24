@@ -453,6 +453,7 @@ export function FinanceVatModule({ palette }: { palette: AdminPalette }) {
   const [days, setDays] = useState<7 | 30 | 90 | 180 | 365>(30);
   const [vatRate, setVatRate] = useState('7.5');
   const [inclusive, setInclusive] = useState(true);
+  const [showVatOnCheckout, setShowVatOnCheckout] = useState(false);
   const [gwProvider, setGwProvider] = useState('Future Gateway (COD Active Now)');
   const [gwFee, setGwFee] = useState('2.5');
   const [passThrough, setPassThrough] = useState(false);
@@ -470,6 +471,7 @@ export function FinanceVatModule({ palette }: { palette: AdminPalette }) {
       if (!loadedPol && pol) {
         if (pol.tax?.vatRatePercent != null) setVatRate(String(pol.tax.vatRatePercent));
         if (typeof pol.tax?.priceInclusive === 'boolean') setInclusive(pol.tax.priceInclusive);
+        if (typeof pol.tax?.showVatOnCheckout === 'boolean') setShowVatOnCheckout(pol.tax.showVatOnCheckout);
         if (pol.gateway?.provider) setGwProvider(String(pol.gateway.provider));
         if (pol.gateway?.feeRatePercent != null) setGwFee(String(pol.gateway.feeRatePercent));
         if (typeof pol.gateway?.passThroughToCustomer === 'boolean') setPassThrough(pol.gateway.passThroughToCustomer);
@@ -484,6 +486,7 @@ export function FinanceVatModule({ palette }: { palette: AdminPalette }) {
       adminSdk.updateTaxPolicy({
         vatRatePercent: Number(vatRate) || 0,
         priceInclusive: inclusive,
+        showVatOnCheckout,
         gatewayProvider: gwProvider.trim(),
         gatewayFeeRatePercent: Number(gwFee) || 0,
         passThroughToCustomer: passThrough,
@@ -549,6 +552,15 @@ export function FinanceVatModule({ palette }: { palette: AdminPalette }) {
 
         <FieldLabel palette={palette} text="Standard VAT Rate (%)" />
         <FieldInput palette={palette} value={vatRate} onChangeText={setVatRate} keyboardType="decimal-pad" />
+        <View style={adminUiStyles.rowBetween}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: palette.textPrimary, fontWeight: '700' }}>Show &quot;Includes VAT&quot; on Checkout</Text>
+            <Text style={{ color: palette.textSecondary, fontSize: 11, marginTop: 2 }}>
+              OFF hides it on checkout while keeping VAT active on invoices.
+            </Text>
+          </View>
+          <Switch value={showVatOnCheckout} onValueChange={setShowVatOnCheckout} trackColor={{ false: '#D6C6DC', true: '#4B004B' }} />
+        </View>
         <FieldLabel palette={palette} text="Future Online Payment Gateway Label" />
         <FieldInput palette={palette} value={gwProvider} onChangeText={setGwProvider} />
         <FieldLabel palette={palette} text="Future Gateway Fee (%)" />
@@ -597,7 +609,8 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
   const [type, setType] = useState<'percent' | 'fixed' | 'free_shipping'>('percent');
   const [value, setValue] = useState('10');
   const [minOrder, setMinOrder] = useState('0');
-  const [maxUses, setMaxUses] = useState('100');
+  const [maxUses, setMaxUses] = useState('');
+  const [maxUsesPerUser, setMaxUsesPerUser] = useState('');
 
   const q = useQuery({ queryKey: ['admin-coupons'], queryFn: () => adminSdk.coupons() });
   const invalidate = () => void qc.invalidateQueries({ queryKey: ['admin-coupons'] });
@@ -609,7 +622,8 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
         type,
         value: type === 'free_shipping' ? 0 : Number(value) || 0,
         minOrder: Number(minOrder) || 0,
-        maxUses: Number(maxUses) || undefined,
+        maxUses: maxUses.trim() ? Math.max(1, Number(maxUses)) : null,
+        maxUsesPerUser: maxUsesPerUser.trim() ? Math.max(1, Number(maxUsesPerUser)) : null,
         active: true,
       };
       return editing ? adminSdk.updateCoupon(editing.id, payload) : adminSdk.createCoupon(payload);
@@ -632,7 +646,8 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
     setType(c?.type || 'percent');
     setValue(String(c?.value ?? 10));
     setMinOrder(String(c?.minOrder ?? 0));
-    setMaxUses(String(c?.maxUses ?? 100));
+    setMaxUses(c?.maxUses != null ? String(c.maxUses) : '');
+    setMaxUsesPerUser(c?.maxUsesPerUser != null ? String(c.maxUsesPerUser) : '');
     setModalOpen(true);
   };
 
@@ -670,7 +685,7 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
             <View style={{ flex: 1 }}>
               <Text style={[adminUiStyles.cardTitle, { color: palette.plum }]}>{c.code}</Text>
               <Text style={[adminUiStyles.subText, { color: palette.textSecondary }]}>
-                {c.type === 'free_shipping' ? 'FREE SHIPPING' : c.type === 'percent' ? `${c.value}% OFF` : `${formatBdt(Number(c.value || 0), 'en')} OFF`} · Min: {formatBdt(Number(c.minOrder || 0), 'en')} · Used: {c.usedCount ?? 0}
+                {c.type === 'free_shipping' ? 'FREE SHIPPING' : c.type === 'percent' ? `${c.value}% OFF` : `${formatBdt(Number(c.value || 0), 'en')} OFF`} · Min: {formatBdt(Number(c.minOrder || 0), 'en')} · Used: {c.usedCount ?? 0}{c.maxUses ? `/${c.maxUses}` : ''}{c.maxUsesPerUser ? ` · ${c.maxUsesPerUser}/cust` : ''}
               </Text>
             </View>
             <Switch
@@ -714,8 +729,10 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
         )}
         <FieldLabel palette={palette} text="Minimum Order (BDT)" />
         <FieldInput palette={palette} value={minOrder} onChangeText={setMinOrder} keyboardType="decimal-pad" />
-        <FieldLabel palette={palette} text="Max Uses" />
-        <FieldInput palette={palette} value={maxUses} onChangeText={setMaxUses} keyboardType="numeric" />
+        <FieldLabel palette={palette} text="Max Total Uses (blank = unlimited)" />
+        <FieldInput palette={palette} value={maxUses} onChangeText={setMaxUses} keyboardType="numeric" placeholder="Unlimited" />
+        <FieldLabel palette={palette} text="Max Uses Per Customer (e.g. 1 for first order)" />
+        <FieldInput palette={palette} value={maxUsesPerUser} onChangeText={setMaxUsesPerUser} keyboardType="numeric" placeholder="Unlimited per customer" />
         <LuxuryButton label="Save Coupon" loading={saveMut.isPending} disabled={!code.trim()} onPress={() => saveMut.mutate()} />
       </SheetModal>
     </View>

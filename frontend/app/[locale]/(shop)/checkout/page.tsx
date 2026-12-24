@@ -241,12 +241,14 @@ export default function CheckoutPage() {
   const { settings } = useStorefrontSettings();
   const liveVatRate = settings.taxPolicy?.vatRate ?? checkoutMeta.gstRate;
   const livePriceInclusive = settings.taxPolicy?.priceInclusive ?? true;
+  const showVatOnCheckout = Boolean(settings.taxPolicy?.showVatOnCheckout);
 
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
   const [payRetry, setPayRetry] = useState<{ orderId: string; method: string; purpose?: 'order_total' | 'delivery_fee' } | null>(null);
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [policiesAgreed, setPoliciesAgreed] = useState(false);
@@ -513,14 +515,19 @@ export default function CheckoutPage() {
   }, []);
 
   const couponMutation = useMutation({
-    mutationFn: (code: string) => cartApi.applyCoupon(code).then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number } }),
+    mutationFn: (code: string) =>
+      cartApi
+        .applyCoupon(code)
+        .then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number; minOrder?: number } }),
     onSuccess: (data) => {
       setAppliedCoupon(data.coupon);
       setCouponInput('');
+      setCouponError('');
       setError('');
     },
     onError: (e: unknown) => {
-      setError((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? tc('error'));
+      const msg = (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? tc('error');
+      setCouponError(msg);
     },
   });
 
@@ -932,7 +939,7 @@ export default function CheckoutPage() {
               </span>
             </div>
           )}
-          {(totalsPreview?.gst ?? 0) > 0 && totalsPreview?.vatInclusive && (
+          {showVatOnCheckout && (totalsPreview?.gst ?? 0) > 0 && totalsPreview?.vatInclusive && (
             <div className="flex justify-between text-[11px] text-muted-foreground">
               <span>
                 {locale === 'bn'
@@ -956,7 +963,7 @@ export default function CheckoutPage() {
               </span>
             </div>
           )}
-          {(totalsPreview?.gst ?? 0) === 0 && (
+          {showVatOnCheckout && (totalsPreview?.gst ?? 0) === 0 && (
             <div className="flex justify-between text-muted-foreground">
               <span>{t('lineVat')}</span>
               <span className="font-medium text-emerald-600">{t('vatWaived')}</span>
@@ -1044,7 +1051,16 @@ export default function CheckoutPage() {
           <div className="flex gap-2">
             <input
               value={couponInput}
-              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setCouponInput(e.target.value.toUpperCase());
+                if (couponError) setCouponError('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && couponInput.trim() && !couponMutation.isPending) {
+                  e.preventDefault();
+                  couponMutation.mutate(couponInput.trim());
+                }
+              }}
               placeholder={t('couponPlaceholder')}
               className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm uppercase"
             />
@@ -1054,17 +1070,36 @@ export default function CheckoutPage() {
               onClick={() => couponMutation.mutate(couponInput.trim())}
               className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50 sm:px-4"
             >
-              {t('applyCoupon')}
+              {couponMutation.isPending ? '…' : t('applyCoupon')}
             </button>
           </div>
+          {couponError ? (
+            <p className="mt-1.5 text-xs font-medium text-destructive">{couponError}</p>
+          ) : null}
           {appliedCoupon && (
-            <button
-              type="button"
-              onClick={() => setAppliedCoupon(null)}
-              className="mt-2 text-xs font-medium text-destructive hover:underline"
-            >
-              {t('removeCoupon')} ({appliedCoupon.code})
-            </button>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs">
+              <span className="font-semibold text-emerald-800">
+                {appliedCoupon.minOrder && (activeCart?.subtotal ?? 0) < appliedCoupon.minOrder
+                  ? `${appliedCoupon.code} requires min order ${tc('taka')}${appliedCoupon.minOrder.toLocaleString()}`
+                  : appliedCoupon.type === 'free_shipping'
+                    ? `✓ ${appliedCoupon.code} applied (Free Shipping)`
+                    : appliedCoupon.type === 'free_fees'
+                      ? `✓ ${appliedCoupon.code} applied (All Fees Waived)`
+                      : appliedCoupon.type === 'free_vat'
+                        ? `✓ ${appliedCoupon.code} applied (VAT Waived)`
+                        : `✓ ${appliedCoupon.code} applied${totalsPreview && totalsPreview.discount > 0 ? ` (−${tc('taka')}${totalsPreview.discount.toLocaleString()})` : ''}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAppliedCoupon(null);
+                  setCouponError('');
+                }}
+                className="shrink-0 font-medium text-destructive hover:underline"
+              >
+                {t('removeCoupon')}
+              </button>
+            </div>
           )}
         </div>
 
@@ -1235,8 +1270,10 @@ export default function CheckoutPage() {
           </div>
 
           <CheckoutCouponSlider
+            appliedCode={appliedCoupon?.code}
             onPickCode={(code) => {
               setCouponInput(code);
+              setCouponError('');
               setError('');
               couponMutation.mutate(code);
             }}

@@ -72,10 +72,28 @@ export default function CheckoutScreen() {
 
   // Coupon & Bloom Points
   const [couponCode, setCouponCode] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{ id: number; code: string; discount: number } | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    id: number;
+    code: string;
+    type: string;
+    value: number;
+    minOrder: number;
+    freeShipping: boolean;
+    freeService: boolean;
+    freeVat: boolean;
+  } | null>(null);
   const [redeemPoints, setRedeemPoints] = useState('0');
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [placing, setPlacing] = useState(false);
+
+  const couponsQ = useQuery({
+    queryKey: ['storefront-coupons'],
+    queryFn: () => storefrontApi.coupons(),
+    staleTime: 60_000,
+  });
+  const availableCoupons = couponsQ.data?.coupons || [];
 
   const addressesQ = useQuery({
     queryKey: ['my-addresses'],
@@ -221,11 +239,35 @@ export default function CheckoutScreen() {
   ]);
 
   const subtotal = cart.reduce((s, l) => s + l.unitPrice * l.qty, 0);
-  const taxPolicy = bootstrap?.checkout?.taxPolicy || { vatRate: 0.075, vatRatePercent: 7.5, priceInclusive: true, taxType: 'vat' };
+  const couponEligible = Boolean(
+    appliedCoupon && (!appliedCoupon.minOrder || subtotal >= appliedCoupon.minOrder),
+  );
+  const activeCouponDiscount = useMemo(() => {
+    if (!appliedCoupon || !couponEligible) return 0;
+    if (appliedCoupon.type === 'percent') {
+      const pct = Math.min(100, Math.max(0, Number(appliedCoupon.value) || 0));
+      return Math.min(subtotal, Math.round(((subtotal * pct) / 100) * 100) / 100);
+    }
+    if (appliedCoupon.type === 'fixed') {
+      return Math.min(subtotal, Math.max(0, Number(appliedCoupon.value) || 0));
+    }
+    return 0;
+  }, [appliedCoupon, couponEligible, subtotal]);
+
+  const taxPolicy = bootstrap?.checkout?.taxPolicy || {
+    vatRate: 0.075,
+    vatRatePercent: 7.5,
+    priceInclusive: true,
+    showVatOnCheckout: false,
+    taxType: 'vat',
+  };
+  const showVatOnCheckout = Boolean(taxPolicy.showVatOnCheckout);
   const totals = calculateDynamicCheckoutTotals({
     merchandiseSubtotal: subtotal,
-    couponDiscount: appliedCoupon?.discount || 0,
+    couponDiscount: activeCouponDiscount,
     pointsDiscount: user ? Math.min(Number(redeemPoints) || 0, Number(pointsQ.data?.balance || 0)) : 0,
+    couponFreeShipping: Boolean(couponEligible && appliedCoupon?.freeShipping),
+    couponFreeVat: Boolean(couponEligible && appliedCoupon?.freeVat),
     shippingFeeOverride: courierFee,
     taxPolicy,
   });
@@ -233,18 +275,46 @@ export default function CheckoutScreen() {
   const effectiveShipping = totals.shippingFee;
   const finalTotal = totals.grandTotal;
 
-  const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) return;
+  const handleApplyCoupon = async (overrideCode?: string) => {
+    const codeToUse = (overrideCode ?? couponCode).trim().toUpperCase();
+    if (!codeToUse || applyingCoupon) return;
+    setApplyingCoupon(true);
+    setCouponError('');
     try {
-      const res = await storefrontApi.validateCoupon(couponCode.trim().toUpperCase(), subtotal);
+      const res = await storefrontApi.validateCoupon(codeToUse, subtotal, {
+        email: email.trim() || user?.email || undefined,
+        phone: phone.trim() || user?.phone || undefined,
+      });
       const c = res?.coupon;
       if (c) {
-        const disc = c.type === 'percent' ? Math.round((subtotal * Number(c.value)) / 100) : Number(c.value || 0);
-        setAppliedCoupon({ id: c.id, code: c.code, discount: disc });
-        Alert.alert(isBn ? 'কুপন প্রয়োগ হয়েছে' : 'Coupon Applied', `${c.code} (-${formatBdt(disc, locale)})`);
+        const freeShip = Boolean(res?.freeShipping || c.type === 'free_shipping' || c.type === 'free_fees');
+        const freeSvc = Boolean(res?.freeService || c.type === 'free_service' || c.type === 'free_fees');
+        const freeVat = Boolean(res?.freeVat || c.type === 'free_vat' || c.type === 'free_fees');
+        const disc = Number(res?.discountAmount ?? 0);
+        setAppliedCoupon({
+          id: Number(c.id),
+          code: String(c.code),
+          type: String(c.type),
+          value: Number(c.value || 0),
+          minOrder: Number(c.minOrder || 0),
+          freeShipping: freeShip,
+          freeService: freeSvc,
+          freeVat,
+        });
+        setCouponCode('');
+        Alert.alert(
+          isBn ? 'কুপন প্রয়োগ হয়েছে' : 'Coupon Applied',
+          freeShip && disc <= 0
+            ? `${c.code} (${isBn ? 'ফ্রি ডেলিভারি' : 'Free Delivery'})`
+            : `${c.code} (-${formatBdt(disc, locale)})`,
+        );
       }
     } catch (err: any) {
-      Alert.alert('Invalid Coupon', err?.response?.data?.error || 'Could not apply coupon.');
+      const msg = err?.response?.data?.error || (isBn ? 'কুপন কোডটি সঠিক নয়।' : 'Could not apply coupon.');
+      setCouponError(msg);
+      Alert.alert(isBn ? 'কুপন প্রযোজ্য নয়' : 'Coupon Not Applicable', msg);
+    } finally {
+      setApplyingCoupon(false);
     }
   };
 
@@ -303,7 +373,8 @@ export default function CheckoutScreen() {
           shippingAddressId: addressIdToUse,
           paymentMethod: 'cod',
           policiesAgreed: true,
-          couponId: appliedCoupon?.id,
+          couponId: couponEligible ? appliedCoupon?.id : undefined,
+          couponCode: couponEligible ? appliedCoupon?.code : undefined,
           obPointsToRedeem: Number(redeemPoints) || 0,
         });
 
@@ -332,7 +403,8 @@ export default function CheckoutScreen() {
           phone: normalizeBdPhone(phone),
           paymentMethod: 'cod',
           policiesAgreed: true,
-          couponCode: appliedCoupon?.code,
+          couponId: couponEligible ? appliedCoupon?.id : undefined,
+          couponCode: couponEligible ? appliedCoupon?.code : undefined,
           shippingAddress: {
             line1: addr.line1.trim(),
             city: addr.city.trim(),
@@ -525,10 +597,44 @@ export default function CheckoutScreen() {
         {/* Step 2: Coupon & Bloom Points */}
         <View style={styles.card}>
           <Text style={styles.heading}>{isBn ? '২. কুপন ও ব্লুম পয়েন্ট' : '2. Coupon & Bloom Points'}</Text>
+          {availableCoupons.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+              {availableCoupons.map((c) => {
+                const isSelected = appliedCoupon?.code === c.code;
+                const offerLabel =
+                  c.type === 'percent'
+                    ? `${c.value}% OFF`
+                    : c.type === 'fixed'
+                      ? `${formatBdt(c.value, locale)} OFF`
+                      : c.type === 'free_shipping'
+                        ? (isBn ? 'ফ্রি ডেলিভারি' : 'Free Shipping')
+                        : (isBn ? 'ফি মওকুফ' : 'Fees Waived');
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => void handleApplyCoupon(c.code)}
+                    style={[
+                      styles.couponChip,
+                      isSelected && styles.couponChipActive,
+                    ]}
+                  >
+                    <Text style={styles.couponChipCode}>{c.code}</Text>
+                    <Text style={styles.couponChipOffer}>{offerLabel}</Text>
+                    {c.minOrder > 0 ? (
+                      <Text style={styles.couponChipMin}>Min {formatBdt(c.minOrder, locale)}</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
           <View style={styles.couponRow}>
             <TextInput
               value={couponCode}
-              onChangeText={setCouponCode}
+              onChangeText={(txt) => {
+                setCouponCode(txt.toUpperCase());
+                if (couponError) setCouponError('');
+              }}
               autoCapitalize="characters"
               placeholder={isBn ? 'কুপন কোড লিখুন' : 'Enter coupon code'}
               placeholderTextColor={STOREFRONT_COLORS.textMuted}
@@ -537,13 +643,29 @@ export default function CheckoutScreen() {
             <LuxuryButton
               label={isBn ? 'প্রয়োগ' : 'Apply'}
               variant="outline"
-              onPress={handleApplyCoupon}
+              loading={applyingCoupon}
+              onPress={() => void handleApplyCoupon()}
               locale={locale}
               style={{ minWidth: 92 }}
             />
           </View>
+          {couponError ? <Text style={styles.couponErr}>{couponError}</Text> : null}
           {appliedCoupon ? (
-            <BadgePill label={`✓ ${appliedCoupon.code} (-${formatBdt(appliedCoupon.discount, locale)})`} tone="success" />
+            <View style={styles.appliedCouponBar}>
+              <BadgePill
+                label={
+                  !couponEligible
+                    ? `${appliedCoupon.code} (Min ${formatBdt(appliedCoupon.minOrder, locale)})`
+                    : appliedCoupon.freeShipping && activeCouponDiscount <= 0
+                      ? `✓ ${appliedCoupon.code} (${isBn ? 'ফ্রি ডেলিভারি' : 'Free Delivery'})`
+                      : `✓ ${appliedCoupon.code} (-${formatBdt(activeCouponDiscount, locale)})`
+                }
+                tone={couponEligible ? 'success' : 'gold'}
+              />
+              <Pressable onPress={() => { setAppliedCoupon(null); setCouponError(''); }} style={{ padding: 6 }}>
+                <Text style={styles.removeCouponText}>{isBn ? 'সরান' : 'Remove'}</Text>
+              </Pressable>
+            </View>
           ) : null}
 
           {user && Number(pointsQ.data?.balance || 0) > 0 ? (
@@ -609,18 +731,20 @@ export default function CheckoutScreen() {
               {effectiveShipping === 0 ? (isBn ? 'ফ্রি' : 'FREE') : formatBdt(effectiveShipping, locale)}
             </Text>
           </View>
-          <View style={styles.row}>
-            <Text style={styles.muted}>
-              {taxPolicy.priceInclusive
-                ? isBn
-                  ? `ভ্যাট (${taxPolicy.vatRatePercent}% মূল্যের অন্তর্ভুক্ত)`
-                  : `VAT (${taxPolicy.vatRatePercent}% included)`
-                : isBn
-                ? `ভ্যাট (${taxPolicy.vatRatePercent}%)`
-                : `VAT (${taxPolicy.vatRatePercent}%)`}
-            </Text>
-            <Text style={styles.val}>{formatBdt(totals.vatAmount, locale)}</Text>
-          </View>
+          {(showVatOnCheckout || !taxPolicy.priceInclusive) ? (
+            <View style={styles.row}>
+              <Text style={styles.muted}>
+                {taxPolicy.priceInclusive
+                  ? isBn
+                    ? `ভ্যাট (${taxPolicy.vatRatePercent}% মূল্যের অন্তর্ভুক্ত)`
+                    : `Includes VAT (${taxPolicy.vatRatePercent}%)`
+                  : isBn
+                  ? `ভ্যাট (${taxPolicy.vatRatePercent}%)`
+                  : `VAT (${taxPolicy.vatRatePercent}%)`}
+              </Text>
+              <Text style={styles.val}>{formatBdt(totals.vatAmount, locale)}</Text>
+            </View>
+          ) : null}
           <View style={[styles.row, styles.totalRow]}>
             <Text style={styles.totalLabel}>{isBn ? 'সর্বমোট প্রদেয়' : 'Total Payable'}</Text>
             <Text style={styles.totalVal}>{formatBdt(finalTotal, locale)}</Text>
@@ -732,6 +856,26 @@ const styles = StyleSheet.create({
   courierTitle: { fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
   quoteErr: { fontSize: 11, color: STOREFRONT_COLORS.warning, marginTop: 2 },
   couponRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  couponChip: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: STOREFRONT_COLORS.plum,
+    borderRadius: RADIUS.md,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minWidth: 132,
+  },
+  couponChipActive: {
+    borderColor: STOREFRONT_COLORS.success,
+    backgroundColor: '#ECFDF5',
+  },
+  couponChipCode: { fontSize: 13, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  couponChipOffer: { fontSize: 11.5, fontWeight: '600', color: STOREFRONT_COLORS.textSecondary, marginTop: 2 },
+  couponChipMin: { fontSize: 10.5, color: STOREFRONT_COLORS.textMuted, marginTop: 2 },
+  couponErr: { fontSize: 12, fontWeight: '600', color: '#DC2626' },
+  appliedCouponBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  removeCouponText: { fontSize: 12, fontWeight: '700', color: '#DC2626' },
   pointsRow: {
     flexDirection: 'row',
     alignItems: 'center',

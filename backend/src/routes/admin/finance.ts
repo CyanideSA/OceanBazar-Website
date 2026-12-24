@@ -62,6 +62,7 @@ router.put('/tax-policy', requireRole('super_admin', 'admin'), async (req: Reque
     const updated = await updateTaxAndGatewayConfig({
       vatRatePercent,
       priceInclusive: Boolean(body.priceInclusive ?? body.price_inclusive),
+      showVatOnCheckout: Boolean(body.showVatOnCheckout ?? body.show_vat_on_checkout ?? false),
       gatewayFeeRatePercent,
       gatewayProvider:
         body.gatewayProvider != null

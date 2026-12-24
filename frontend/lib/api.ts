@@ -323,8 +323,13 @@ export const profileApi = {
 export const storefrontApi = {
   settings: () => api.get('/storefront/settings'),
   coupons: () => api.get('/storefront/coupons'),
-  validateCoupon: (code: string, subtotal: number) =>
-    api.post('/storefront/coupons/validate', { code, subtotal }),
+  validateCoupon: (code: string, subtotal: number, opts?: { email?: string; phone?: string }) =>
+    api.post('/storefront/coupons/validate', {
+      code,
+      subtotal,
+      ...(opts?.email ? { email: opts.email } : {}),
+      ...(opts?.phone ? { phone: opts.phone } : {}),
+    }),
 };
 
 // ─── Delivery ────────────────────────────────────────────────────────────────

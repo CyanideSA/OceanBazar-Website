@@ -21,6 +21,7 @@ function emptyCouponForm() {
     value: "",
     minOrder: "",
     maxUses: "",
+    maxUsesPerUser: "",
     startsAt: toLocalDatetimeInput(new Date()),
     expiresAt: "",
     active: true,
@@ -31,6 +32,9 @@ function describeCoupon(c) {
   if (c.name) return c.name;
   if (c.type === "percent" || c.type === "percentage") return `${c.value}% Percentage Discount`;
   if (c.type === "free_shipping") return "Free Delivery Offer";
+  if (c.type === "free_vat") return "VAT Waived Offer";
+  if (c.type === "free_service") return "Free Service Fee";
+  if (c.type === "free_fees") return "All Extra Fees Waived";
   return `৳${c.value} Flat Discount`;
 }
 
@@ -87,6 +91,7 @@ export default function CouponsPage() {
       value: c.type === "free_shipping" ? "0" : String(c.value ?? ""),
       minOrder: c.minOrder ? String(c.minOrder) : "",
       maxUses: c.maxUses ? String(c.maxUses) : "",
+      maxUsesPerUser: c.maxUsesPerUser ? String(c.maxUsesPerUser) : "",
       startsAt: toLocalDatetimeInput(c.startsAt),
       expiresAt: c.expiresAt ? toLocalDatetimeInput(c.expiresAt) : "",
       active: c.active !== false,
@@ -118,6 +123,7 @@ export default function CouponsPage() {
         value: isFreeShip ? 0 : Number(form.value),
         minOrder: form.minOrder !== "" ? Number(form.minOrder) : 0,
         maxUses: form.maxUses !== "" ? Number(form.maxUses) : null,
+        maxUsesPerUser: form.maxUsesPerUser !== "" ? Number(form.maxUsesPerUser) : null,
         startsAt: new Date(form.startsAt).toISOString(),
         expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : null,
         active: Boolean(form.active),
@@ -286,8 +292,15 @@ export default function CouponsPage() {
                         <div className="text-xs text-crm-text-bright font-bold">
                           {c.usedCount || 0}
                           {c.maxUses ? ` / ${c.maxUses}` : ""}{" "}
-                          <span className="text-crm-text-dim font-normal">uses</span>
+                          <span className="text-crm-text-dim font-normal">
+                            {c.maxUses ? "total" : "uses"}
+                          </span>
                         </div>
+                        {c.maxUsesPerUser ? (
+                          <span className="text-[10px] font-semibold text-crm-primary">
+                            Limit {c.maxUsesPerUser}/customer
+                          </span>
+                        ) : null}
                         {c.maxUses ? (
                           <div className="w-24 h-1 bg-crm-bg-hover rounded-full overflow-hidden">
                             <div
@@ -441,16 +454,35 @@ export default function CouponsPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-crm-text-dim uppercase mb-1">Max Uses</label>
+                    <label className="block text-xs font-bold text-crm-text-dim uppercase mb-1">
+                      Max Total Uses (Storewide)
+                    </label>
                     <input
                       type="number"
                       min="1"
                       className="crm-input"
-                      placeholder="Unlimited"
+                      placeholder="Unlimited (all customers)"
                       value={form.maxUses}
                       onChange={(e) => setForm((p) => ({ ...p, maxUses: e.target.value }))}
                     />
+                    <p className="mt-1 text-[10px] text-crm-text-dim">Leave blank for unlimited total store redemptions.</p>
                   </div>
+                  <div>
+                    <label className="block text-xs font-bold text-crm-text-dim uppercase mb-1">
+                      Max Uses Per Customer
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      className="crm-input"
+                      placeholder="e.g. 1 (first order)"
+                      value={form.maxUsesPerUser}
+                      onChange={(e) => setForm((p) => ({ ...p, maxUsesPerUser: e.target.value }))}
+                    />
+                    <p className="mt-1 text-[10px] text-crm-text-dim">Set to 1 so each customer can use it once.</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-crm-text-dim uppercase mb-1">Starts At *</label>
                     <input
@@ -460,15 +492,15 @@ export default function CouponsPage() {
                       onChange={(e) => setForm((p) => ({ ...p, startsAt: e.target.value }))}
                     />
                   </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-crm-text-dim uppercase mb-1">Expires At (optional)</label>
-                  <input
-                    type="datetime-local"
-                    className="crm-input"
-                    value={form.expiresAt}
-                    onChange={(e) => setForm((p) => ({ ...p, expiresAt: e.target.value }))}
-                  />
+                  <div>
+                    <label className="block text-xs font-bold text-crm-text-dim uppercase mb-1">Expires At (optional)</label>
+                    <input
+                      type="datetime-local"
+                      className="crm-input"
+                      value={form.expiresAt}
+                      onChange={(e) => setForm((p) => ({ ...p, expiresAt: e.target.value }))}
+                    />
+                  </div>
                 </div>
                 <label className="flex items-center gap-2 text-sm text-crm-text cursor-pointer">
                   <input

@@ -1,4 +1,6 @@
 import { Router, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
+import { env } from '../config/env';
 import { getRedisClient } from '../cache/redisClient';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
@@ -108,12 +110,14 @@ router.get('/settings', async (_req: Request, res: Response) => {
             vatRatePercent: taxPolicy.vatRatePercent,
             vatRate: taxPolicy.vatRate,
             priceInclusive: taxPolicy.priceInclusive,
+            showVatOnCheckout: taxPolicy.showVatOnCheckout,
             taxType: taxPolicy.taxType,
           }
         : {
             vatRatePercent: 7.5,
             vatRate: 0.075,
             priceInclusive: true,
+            showVatOnCheckout: false,
             taxType: 'VAT',
           },
       gatewayFeePolicy: gatewayFeePolicy
@@ -168,6 +172,7 @@ router.get('/coupons', async (_req: Request, res: Response) => {
         value: true,
         minOrder: true,
         maxUses: true,
+        maxUsesPerUser: true,
         usedCount: true,
         expiresAt: true,
       },
@@ -182,6 +187,7 @@ router.get('/coupons', async (_req: Request, res: Response) => {
         value: Number(c.value ?? 0),
         minOrder: Number(c.minOrder ?? 0),
         maxUses: c.maxUses,
+        maxUsesPerUser: c.maxUsesPerUser ?? null,
         usedCount: c.usedCount,
         expiresAt: c.expiresAt,
       }));
@@ -198,7 +204,12 @@ router.get('/coupons', async (_req: Request, res: Response) => {
  */
 router.post('/coupons/validate', async (req: Request, res: Response) => {
   try {
-    const { code, subtotal: rawSubtotal } = req.body as { code?: string; subtotal?: number };
+    const { code, subtotal: rawSubtotal, email, phone } = req.body as {
+      code?: string;
+      subtotal?: number;
+      email?: string;
+      phone?: string;
+    };
     const normalizedCode = String(code || '').trim().toUpperCase();
     if (!normalizedCode) {
       res.status(400).json({ valid: false, error: 'Please enter a coupon code.' });
@@ -211,6 +222,51 @@ router.post('/coupons/validate', async (req: Request, res: Response) => {
       return;
     }
 
+    let userPreviousUses = 0;
+    if (coupon.maxUsesPerUser && coupon.maxUsesPerUser > 0) {
+      let resolvedUserId: string | null = null;
+      const authHeader = req.headers.authorization;
+      if (authHeader?.startsWith('Bearer ')) {
+        try {
+          const payload = jwt.verify(authHeader.slice(7), env.JWT_ACCESS_SECRET) as { userId?: string };
+          if (payload?.userId) resolvedUserId = String(payload.userId);
+        } catch {
+          /* ignore invalid/expired token on public validate */
+        }
+      }
+      if (!resolvedUserId && (email || phone)) {
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        const cleanPhone = String(phone || '').replace(/\D/g, '');
+        const orClauses: Array<Record<string, unknown>> = [];
+        if (cleanEmail) orClauses.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+        if (cleanPhone.length >= 10) orClauses.push({ phone: { endsWith: cleanPhone.slice(-10) } });
+        if (orClauses.length > 0) {
+          const matchedUsers = await prisma.user.findMany({
+            where: { OR: orClauses },
+            select: { id: true },
+            take: 5,
+          });
+          if (matchedUsers.length > 0) {
+            userPreviousUses = await prisma.order.count({
+              where: {
+                userId: { in: matchedUsers.map((u) => u.id) },
+                couponId: coupon.id,
+                status: { notIn: ['cancelled'] },
+              },
+            });
+          }
+        }
+      } else if (resolvedUserId) {
+        userPreviousUses = await prisma.order.count({
+          where: {
+            userId: resolvedUserId,
+            couponId: coupon.id,
+            status: { notIn: ['cancelled'] },
+          },
+        });
+      }
+    }
+
     const subtotal = Math.max(0, Number(rawSubtotal ?? 0) || 0);
     const couponData = {
       id: coupon.id,
@@ -219,23 +275,27 @@ router.post('/coupons/validate', async (req: Request, res: Response) => {
       value: Number(coupon.value),
       minOrder: Number(coupon.minOrder),
       maxUses: coupon.maxUses,
+      maxUsesPerUser: coupon.maxUsesPerUser,
       usedCount: coupon.usedCount,
       startsAt: coupon.startsAt,
       expiresAt: coupon.expiresAt,
       active: coupon.active,
     };
 
-    const check = validateCoupon({ coupon: couponData, subtotal });
+    const check = validateCoupon({ coupon: couponData, subtotal, userPreviousUses });
     if (!check.valid) {
       res.status(400).json({ valid: false, error: check.error || 'Coupon not applicable.' });
       return;
     }
 
     const applied = applyCoupon(couponData, subtotal);
+    const taxPolicy = await getActiveTaxPolicy().catch(() => null);
     const totals = calculateOrderTotals(subtotal, applied.discountAmount, 0, {
       couponFreeShipping: applied.freeShipping,
       couponFreeService: applied.freeService,
       couponFreeVat: applied.freeVat,
+      vatRate: taxPolicy?.vatRate,
+      priceInclusive: taxPolicy?.priceInclusive ?? true,
     });
 
     res.json({
@@ -246,6 +306,7 @@ router.post('/coupons/validate', async (req: Request, res: Response) => {
         type: coupon.type,
         value: Number(coupon.value),
         minOrder: Number(coupon.minOrder),
+        maxUsesPerUser: coupon.maxUsesPerUser ?? null,
       },
       discountAmount: applied.discountAmount,
       freeShipping: applied.freeShipping,

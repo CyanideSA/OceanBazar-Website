@@ -141,6 +141,17 @@ router.post('/apply-coupon', async (req: Request, res: Response) => {
       return;
     }
 
+    const userPreviousUses =
+      coupon.maxUsesPerUser && coupon.maxUsesPerUser > 0
+        ? await prisma.order.count({
+            where: {
+              userId: req.user!.userId,
+              couponId: coupon.id,
+              status: { notIn: ['cancelled'] },
+            },
+          })
+        : 0;
+
     const couponData = {
       id: coupon.id,
       code: coupon.code,
@@ -148,13 +159,14 @@ router.post('/apply-coupon', async (req: Request, res: Response) => {
       value: Number(coupon.value),
       minOrder: Number(coupon.minOrder),
       maxUses: coupon.maxUses,
+      maxUsesPerUser: coupon.maxUsesPerUser,
       usedCount: coupon.usedCount,
       startsAt: coupon.startsAt,
       expiresAt: coupon.expiresAt,
       active: coupon.active,
     };
 
-    const check = validateCoupon({ coupon: couponData, subtotal });
+    const check = validateCoupon({ coupon: couponData, subtotal, userPreviousUses });
     if (!check.valid) {
       res.status(400).json({ error: check.error || 'Coupon not applicable' });
       return;
@@ -185,6 +197,7 @@ router.post('/apply-coupon', async (req: Request, res: Response) => {
         type: coupon.type,
         value: Number(coupon.value),
         minOrder: Number(coupon.minOrder),
+        maxUsesPerUser: coupon.maxUsesPerUser ?? null,
       },
       discountAmount: applied.discountAmount,
       freeShipping: applied.freeShipping,

@@ -2098,6 +2098,11 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
     where: { id: routeParam(req.params.id) },
     data: { status },
   });
+  if (status === 'cancelled' && existing.status !== 'cancelled' && existing.couponId) {
+    await prisma.$executeRaw`
+      UPDATE coupons SET used_count = GREATEST(0, used_count - 1) WHERE id = ${existing.couponId}
+    `.catch(() => {});
+  }
   await prisma.orderTimeline.create({
     data: { orderId: order.id, status, note: transitionNote, actorType: 'admin', actorId: String(req.admin!.adminId) },
   });

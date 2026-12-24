@@ -16,6 +16,7 @@ export type TaxPolicy = {
   vatRatePercent: number;
   vatRate: number;
   priceInclusive: boolean;
+  showVatOnCheckout: boolean;
   taxType: string;
 };
 
@@ -95,6 +96,9 @@ export async function ensureTaxVatSchema(): Promise<void> {
         ALTER TABLE gateway_fee_rules
           ADD COLUMN IF NOT EXISTS pass_through_to_customer BOOLEAN NOT NULL DEFAULT TRUE`);
       await prisma.$executeRawUnsafe(`
+        ALTER TABLE tax_rules
+          ADD COLUMN IF NOT EXISTS show_vat_on_checkout BOOLEAN NOT NULL DEFAULT FALSE`);
+      await prisma.$executeRawUnsafe(`
         INSERT INTO tax_categories (id, code, name, description)
         VALUES
           ('11111111-1111-1111-1111-111111111111', 'STANDARD', 'Standard VAT', 'Default Blooming Buy taxable goods'),
@@ -150,6 +154,7 @@ function defaultTaxPolicy(): TaxPolicy {
     vatRatePercent: round2(GST_RATE * 100),
     vatRate: GST_RATE,
     priceInclusive: true,
+    showVatOnCheckout: false,
     taxType: 'VAT',
   };
 }
@@ -178,10 +183,13 @@ export async function getActiveTaxPolicy(asOf: Date = new Date()): Promise<TaxPo
         code: string;
         vat_rate: number;
         price_inclusive: boolean;
+        show_vat_on_checkout: boolean;
         tax_type: string;
       }>
     >`
-      SELECT r.id, c.code, r.vat_rate::float AS vat_rate, r.price_inclusive, r.tax_type
+      SELECT r.id, c.code, r.vat_rate::float AS vat_rate, r.price_inclusive,
+             COALESCE(r.show_vat_on_checkout, FALSE) AS show_vat_on_checkout,
+             r.tax_type
       FROM tax_rules r
       JOIN tax_categories c ON c.id = r.tax_category_id
       WHERE r.active = TRUE
@@ -204,6 +212,7 @@ export async function getActiveTaxPolicy(asOf: Date = new Date()): Promise<TaxPo
       vatRatePercent: pct,
       vatRate: pct / 100,
       priceInclusive: Boolean(rows[0].price_inclusive),
+      showVatOnCheckout: Boolean(rows[0].show_vat_on_checkout),
       taxType: String(rows[0].tax_type || 'VAT'),
     };
     taxCache = { at: now, policy };
@@ -305,6 +314,7 @@ export function clearTaxPolicyCache() {
 export async function updateTaxAndGatewayConfig(input: {
   vatRatePercent: number;
   priceInclusive: boolean;
+  showVatOnCheckout?: boolean;
   gatewayFeeRatePercent: number;
   passThroughToCustomer: boolean;
   gatewayProvider?: string;
@@ -317,6 +327,7 @@ export async function updateTaxAndGatewayConfig(input: {
   const feePct = Math.max(0, Number(input.gatewayFeeRatePercent) || 0);
   const provider = String(input.gatewayProvider || 'Online Gateway').trim().slice(0, 60) || 'Online Gateway';
   const from = input.effectiveFrom || new Date().toISOString().slice(0, 10);
+  const showVat = Boolean(input.showVatOnCheckout ?? false);
 
   // Deactivate previous open STANDARD rules (including same-day rules) so the new rule takes effect immediately.
   await prisma.$executeRaw`
@@ -333,7 +344,7 @@ export async function updateTaxAndGatewayConfig(input: {
   `;
   await prisma.$executeRaw`
     INSERT INTO tax_rules (
-      tax_category_id, name, tax_type, vat_rate, price_inclusive,
+      tax_category_id, name, tax_type, vat_rate, price_inclusive, show_vat_on_checkout,
       effective_from, priority, active
     )
     SELECT
@@ -342,6 +353,7 @@ export async function updateTaxAndGatewayConfig(input: {
       'VAT',
       ${vatPct},
       ${Boolean(input.priceInclusive)},
+      ${showVat},
       ${from}::date,
       200,
       TRUE

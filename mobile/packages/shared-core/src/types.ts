@@ -21,6 +21,7 @@ export interface TaxPolicy {
   vatRatePercent: number;
   vatRate: number;
   priceInclusive: boolean;
+  showVatOnCheckout?: boolean;
   taxType: string;
 }
 

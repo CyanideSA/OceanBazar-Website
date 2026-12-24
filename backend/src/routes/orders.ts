@@ -258,6 +258,19 @@ router.post('/place-guest', async (req: Request, res: Response) => {
       return;
     }
     guestCouponId = found.id;
+    if (found.maxUsesPerUser && found.maxUsesPerUser > 0) {
+      const guestUses = await prisma.order.count({
+        where: {
+          userId: guestUser.id,
+          couponId: found.id,
+          status: { notIn: ['cancelled'] },
+        },
+      });
+      if (guestUses >= found.maxUsesPerUser) {
+        res.status(400).json({ error: 'You have already reached the usage limit for this coupon.' });
+        return;
+      }
+    }
     guestCoupon = {
       id: found.id,
       code: found.code,
@@ -265,6 +278,7 @@ router.post('/place-guest', async (req: Request, res: Response) => {
       value: Number(found.value),
       minOrder: Number(found.minOrder),
       maxUses: found.maxUses,
+      maxUsesPerUser: found.maxUsesPerUser,
       usedCount: found.usedCount,
       startsAt: found.startsAt,
       expiresAt: found.expiresAt,
@@ -1566,6 +1580,11 @@ router.post('/:id/cancel', requireAuth, async (req: Request, res: Response) => {
 
   // Unpaid orders within stage — free cancel.
   await prisma.order.update({ where: { id: order.id }, data: { status: 'cancelled' } });
+  if (order.couponId) {
+    await prisma.$executeRaw`
+      UPDATE coupons SET used_count = GREATEST(0, used_count - 1) WHERE id = ${order.couponId}
+    `.catch(() => {});
+  }
   await prisma.orderTimeline.create({
     data: { orderId: order.id, status: 'cancelled', note: 'Cancelled by customer', actorType: 'customer', actorId: req.user!.userId },
   });

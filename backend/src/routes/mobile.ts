@@ -283,12 +283,14 @@ router.get('/bootstrap', async (_req: Request, res: Response) => {
               vatRatePercent: taxPolicy.vatRatePercent,
               vatRate: taxPolicy.vatRate,
               priceInclusive: taxPolicy.priceInclusive,
+              showVatOnCheckout: taxPolicy.showVatOnCheckout,
               taxType: taxPolicy.taxType,
             }
           : {
               vatRatePercent: 7.5,
               vatRate: 0.075,
               priceInclusive: true,
+              showVatOnCheckout: false,
               taxType: 'vat',
             },
         gatewayFeePolicy: gatewayFeePolicy

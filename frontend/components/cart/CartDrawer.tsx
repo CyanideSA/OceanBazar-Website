@@ -25,6 +25,7 @@ export default function CartDrawer() {
   const locale = useLocale();
   const { isOpen, setOpen, setCart, appliedCoupon, setAppliedCoupon, appliedObPoints, updateLocalQty, removeLocalItem } = useCartStore();
   const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
   const [mounted, setMounted] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const { success, error: toastError } = useToast();
@@ -124,19 +125,22 @@ export default function CartDrawer() {
     mutationFn: async (code: string) => {
       if (isAuthenticated) {
         const res = await cartApi.applyCoupon(code);
-        return res.data as { coupon: { id: number; code: string; type: string; value: number }; discountAmount?: number };
+        return res.data as { coupon: { id: number; code: string; type: string; value: number; minOrder?: number }; discountAmount?: number };
       }
       const res = await storefrontApi.validateCoupon(code, safeCart?.subtotal ?? 0);
-      return res.data as { coupon: { id: number; code: string; type: string; value: number }; discountAmount?: number };
+      return res.data as { coupon: { id: number; code: string; type: string; value: number; minOrder?: number }; discountAmount?: number };
     },
     onSuccess: (data) => {
       setAppliedCoupon(data.coupon);
       setCouponInput('');
+      setCouponError('');
       success(t('couponApplied'));
     },
     onError: (e: unknown) => {
       const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      toastError(msg || t('couponInvalid'));
+      const errText = msg || t('couponInvalid');
+      setCouponError(errText);
+      toastError(errText);
     },
   });
 
@@ -147,6 +151,12 @@ export default function CartDrawer() {
       retailQuantityOrder: safeCart.retailQuantityOrder,
     });
   }, [safeCart, appliedCoupon, appliedObPoints]);
+
+  const drawerDiscount = preview?.discount ?? 0;
+  const drawerTotal = Math.max(0, (safeCart?.subtotal ?? 0) - drawerDiscount);
+  const couponBelowMin = Boolean(
+    appliedCoupon?.minOrder && safeCart && safeCart.subtotal < appliedCoupon.minOrder,
+  );
 
   if (!mounted) return null;
 
@@ -312,7 +322,16 @@ export default function CartDrawer() {
               <div className="flex gap-2">
                 <input
                   value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setCouponInput(e.target.value.toUpperCase());
+                    if (couponError) setCouponError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && couponInput.trim() && !couponMutation.isPending) {
+                      e.preventDefault();
+                      couponMutation.mutate(couponInput.trim());
+                    }
+                  }}
                   placeholder={t('enterCode')}
                   className={cn(
                     'min-w-0 flex-1 rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm uppercase',
@@ -325,19 +344,30 @@ export default function CartDrawer() {
                   onClick={() => couponMutation.mutate(couponInput.trim())}
                   className="shrink-0 rounded-lg bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground transition-all hover:brightness-110 disabled:opacity-50 sm:px-5"
                 >
-                  {t('applyCoupon')}
+                  {couponMutation.isPending ? '…' : t('applyCoupon')}
                 </button>
               </div>
+              {couponError ? (
+                <p className="mt-1.5 text-xs font-medium text-destructive">{couponError}</p>
+              ) : null}
               {appliedCoupon && (
-                <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-emerald-700">
-                    {appliedCoupon.code} applied
-                    {preview && preview.discount > 0 ? ` (−${tc('taka')}${formatCartMoney(preview.discount)})` : ''}
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                  <span className={cn('font-semibold', couponBelowMin ? 'text-amber-700' : 'text-emerald-700')}>
+                    {couponBelowMin
+                      ? `${appliedCoupon.code} requires min order ${tc('taka')}${formatCartMoney(appliedCoupon.minOrder ?? 0)}`
+                      : appliedCoupon.type === 'free_shipping'
+                        ? `✓ ${appliedCoupon.code} applied (Free Shipping)`
+                        : appliedCoupon.type === 'free_fees'
+                          ? `✓ ${appliedCoupon.code} applied (Fees Waived)`
+                          : `✓ ${appliedCoupon.code} applied${drawerDiscount > 0 ? ` (−${tc('taka')}${formatCartMoney(drawerDiscount)})` : ''}`}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setAppliedCoupon(null)}
-                    className="text-destructive transition-colors hover:underline"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponError('');
+                    }}
+                    className="shrink-0 text-destructive transition-colors hover:underline"
                   >
                     {t('remove')}
                   </button>
@@ -345,12 +375,26 @@ export default function CartDrawer() {
               )}
             </div>
 
-            {/* Cart shows product value only — shipping/VAT calculated at checkout */}
-            <div className="flex items-center justify-between border-t border-border/40 pt-3">
-              <span className="text-base font-bold text-foreground">{t('total')}</span>
-              <span className="text-xl font-extrabold text-primary">
-                {tc('taka')}{formatCartMoney(safeCart.subtotal)}
-              </span>
+            {/* Cart shows product value (minus active coupon discount) — shipping/VAT calculated at checkout */}
+            <div className="space-y-1.5 border-t border-border/40 pt-3">
+              {drawerDiscount > 0 && (
+                <>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{locale === 'bn' ? 'সাবটোটাল' : 'Subtotal'}</span>
+                    <span>{tc('taka')}{formatCartMoney(safeCart.subtotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
+                    <span>{locale === 'bn' ? `কুপন (${appliedCoupon?.code})` : `Coupon (${appliedCoupon?.code})`}</span>
+                    <span>−{tc('taka')}{formatCartMoney(drawerDiscount)}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-base font-bold text-foreground">{t('total')}</span>
+                <span className="text-xl font-extrabold text-primary">
+                  {tc('taka')}{formatCartMoney(drawerTotal)}
+                </span>
+              </div>
             </div>
 
             <Link
@@ -366,7 +410,7 @@ export default function CartDrawer() {
                 <ArrowRight className="h-4 w-4" />
               </span>
               <span className="mx-2 h-4 w-px bg-white/30" />
-              <span>{tc('taka')}{formatCartMoney(safeCart.subtotal)}</span>
+              <span>{tc('taka')}{formatCartMoney(drawerTotal)}</span>
             </Link>
           </div>
         )}

@@ -4,7 +4,15 @@ import { routeParam } from '../../utils/params';
 import { validateCoupon, applyCoupon, type CouponType } from '../../utils/couponRules';
 
 const router = Router();
-const ALLOWED_TYPES = new Set<CouponType>(['percent', 'fixed', 'free_shipping']);
+const ALLOWED_TYPES = new Set<CouponType>([
+  'percent',
+  'fixed',
+  'free_shipping',
+  'free_service',
+  'free_vat',
+  'free_fees',
+]);
+const WAIVER_TYPES = new Set<CouponType>(['free_shipping', 'free_service', 'free_vat', 'free_fees']);
 
 function presentCoupon(c: {
   id: number;
@@ -164,10 +172,10 @@ router.post('/', async (req: Request, res: Response) => {
       return;
     }
     if (!ALLOWED_TYPES.has(normalizedType)) {
-      res.status(400).json({ error: 'Coupon type must be percent, fixed, or free_shipping' });
+      res.status(400).json({ error: 'Invalid coupon type' });
       return;
     }
-    const numericValue = normalizedType === 'free_shipping' ? 0 : Number(value);
+    const numericValue = WAIVER_TYPES.has(normalizedType) ? 0 : Number(value);
     if (!Number.isFinite(numericValue) || numericValue < 0) {
       res.status(400).json({ error: 'Enter a valid discount value' });
       return;
@@ -266,13 +274,13 @@ router.put('/:id', async (req: Request, res: Response) => {
       ? ((type === 'percentage' ? 'percent' : String(type).trim()) as CouponType)
       : undefined;
     if (nextType && !ALLOWED_TYPES.has(nextType)) {
-      res.status(400).json({ error: 'Coupon type must be percent, fixed, or free_shipping' });
+      res.status(400).json({ error: 'Invalid coupon type' });
       return;
     }
 
     const effectiveType = nextType ?? (existing.type as CouponType);
     const nextValue =
-      effectiveType === 'free_shipping'
+      WAIVER_TYPES.has(effectiveType)
         ? 0
         : value !== undefined
           ? Number(value)
@@ -293,7 +301,10 @@ router.put('/:id', async (req: Request, res: Response) => {
         ...(nextType && { type: nextType }),
         ...(nextValue !== undefined && { value: nextValue }),
         ...(minOrder !== undefined && { minOrder: minOrder === null || minOrder === '' ? 0 : Number(minOrder) }),
-        ...(maxUses !== undefined && { maxUses: maxUses === null || maxUses === '' ? null : Number(maxUses) }),
+        ...(maxUses !== undefined && { maxUses: maxUses === null || maxUses === '' ? null : Math.max(1, Number(maxUses)) }),
+        ...(maxUsesPerUser !== undefined && {
+          maxUsesPerUser: maxUsesPerUser === null || maxUsesPerUser === '' ? null : Math.max(1, Number(maxUsesPerUser)),
+        }),
         ...(startsAt && { startsAt: new Date(startsAt) }),
         ...(expiresAt !== undefined && { expiresAt: expiresAt ? new Date(expiresAt) : null }),
         ...(active !== undefined && { active: Boolean(active) }),

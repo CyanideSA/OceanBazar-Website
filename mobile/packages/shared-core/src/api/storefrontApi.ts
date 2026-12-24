@@ -144,8 +144,14 @@ export function createStorefrontSdk(api: AxiosInstance) {
       api.delete(`/cart/remove/${encodeURIComponent(productId)}`, {
         params: variantId ? { variantId } : undefined,
       }).then((r) => r.data),
-    validateCoupon: (code: string, subtotal: number) =>
-      api.post('/storefront/coupons/validate', { code, subtotal }).then((r) => r.data),
+    coupons: () => api.get<{ coupons: Array<{ id: number; code: string; type: string; value: number; minOrder: number; maxUsesPerUser?: number | null; expiresAt?: string | null }> }>('/storefront/coupons').then((r) => r.data),
+    validateCoupon: (code: string, subtotal: number, opts?: { email?: string; phone?: string }) =>
+      api.post('/storefront/coupons/validate', {
+        code,
+        subtotal,
+        ...(opts?.email ? { email: opts.email } : {}),
+        ...(opts?.phone ? { phone: opts.phone } : {}),
+      }).then((r) => r.data),
 
     // Orders (Logged-in + Guest + Public Tracking + Live Courier Refresh)
     placeOrder: (payload: Record<string, unknown>) => api.post('/orders/place', payload).then((r) => r.data),
