@@ -259,13 +259,16 @@ router.get('/landing-pages/:slug', async (req: Request, res: Response) => {
     const [pixels, flashSale, qaItems] = await Promise.all([
       getPublicPixelsConfig(),
       resolveFlashSaleForProduct(lp.product.id, lp.flashSaleId),
-      prisma.product_questions
-        .findMany({
-          where: { product_id: lp.product.id, status: 'answered', answer: { not: null } },
-          orderBy: { created_at: 'desc' },
-          take: 6,
-          select: { id: true, question: true, answer: true, asker_name: true },
-        })
+      prisma
+        .$queryRaw<Array<{ id: string; question: string; answer: string | null; asker_name: string | null }>>`
+          SELECT id, question, answer, asker_name
+          FROM product_qa
+          WHERE product_id = ${lp.product.id}
+            AND answer IS NOT NULL
+            AND (status = 'answered' OR is_approved = TRUE)
+          ORDER BY asked_at DESC
+          LIMIT 6
+        `
         .catch(() => []),
     ]);
 
