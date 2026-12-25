@@ -57,6 +57,7 @@ export interface Category {
   parentId: string | null;
   icon: string | null;
   imageUrl?: string | null;
+  sortOrder?: number;
   isLeaf?: boolean;
   count?: number;
   children?: Category[];
