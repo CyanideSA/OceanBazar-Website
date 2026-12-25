@@ -274,6 +274,13 @@ export default function ProductDetailScreen() {
   const [reviewSort, setReviewSort] = useState<'newest' | 'helpful' | 'highest' | 'lowest'>('newest');
   const [reviewFilterStar, setReviewFilterStar] = useState<number | undefined>(undefined);
 
+  const settingsQ = useQuery({
+    queryKey: ['settings'],
+    queryFn: storefrontApi.settings,
+    staleTime: 60_000,
+  });
+  const showProductReviews = Boolean(settingsQ.data?.showProductReviews);
+
   const reviewsQ = useQuery({
     queryKey: ['product-reviews', resolvedProduct?.id, reviewSort, reviewFilterStar],
     queryFn: () =>
@@ -284,7 +291,7 @@ export default function ProductDetailScreen() {
           limit: 20,
         })
         .catch(() => ({ reviews: [] })),
-    enabled: Boolean(resolvedProduct?.id),
+    enabled: Boolean(resolvedProduct?.id) && showProductReviews,
   });
 
   const qaQ = useQuery({
@@ -534,7 +541,9 @@ export default function ProductDetailScreen() {
     { key: 'specs', label: isBn ? 'স্পেসিফিকেশন' : 'Specs', count: specEntries.length || undefined },
     { key: 'attributes', label: isBn ? 'বৈশিষ্ট্য' : 'Attributes', count: attrEntries.length || undefined },
     { key: 'tags', label: isBn ? 'ট্যাগ' : 'Tags', count: tagsList.length || undefined },
-    { key: 'reviews', label: isBn ? 'রিভিউ' : 'Reviews', count: Number(resolvedProduct.reviewCount || reviewsList.length) || undefined },
+    ...(showProductReviews
+      ? [{ key: 'reviews' as TabKey, label: isBn ? 'রিভিউ' : 'Reviews', count: Number(resolvedProduct.reviewCount || reviewsList.length) || undefined }]
+      : []),
     { key: 'qa', label: 'Q&A', count: qaItems.length || undefined },
   ];
 
@@ -657,15 +666,19 @@ export default function ProductDetailScreen() {
             {resolvedProduct.title}
           </Text>
 
-          {/* Rating + Divider + Order Count (Exact Web ProductDetailClient parity) */}
+          {/* Rating (Admin CRM toggle) + Divider + Order Count */}
           <View style={styles.ratingOrderRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Star size={15} color={STOREFRONT_COLORS.goldInk} fill={STOREFRONT_COLORS.gold} />
-              <Text style={styles.ratingText}>
-                {Number(resolvedProduct.ratingAvg || 4.9).toFixed(1)} ({resolvedProduct.reviewCount || reviewsList.length || 0})
-              </Text>
-            </View>
-            <View style={styles.vertDiv} />
+            {showProductReviews ? (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Star size={15} color={STOREFRONT_COLORS.goldInk} fill={STOREFRONT_COLORS.gold} />
+                  <Text style={styles.ratingText}>
+                    {Number(resolvedProduct.ratingAvg || 0).toFixed(1)} ({resolvedProduct.reviewCount || reviewsList.length || 0})
+                  </Text>
+                </View>
+                <View style={styles.vertDiv} />
+              </>
+            ) : null}
             <Text style={styles.orderCountText}>
               {isBn ? 'অর্ডার: ' : 'Orders: '}
               <Text style={styles.orderCountNum}>{orderCount.toLocaleString()}</Text>
@@ -1065,7 +1078,7 @@ export default function ProductDetailScreen() {
                 )
               )}
 
-              {activeTab === 'reviews' && (
+              {showProductReviews && activeTab === 'reviews' && (
                 <View style={{ gap: 12 }}>
                   {/* Sort & Star Filter Pills (Web Parity) */}
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>

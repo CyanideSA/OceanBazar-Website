@@ -23,6 +23,13 @@ export default function CompareProductsScreen() {
   const { locale, compareIds, removeCompare, clearCompare, addToCart } = useStoreApp();
   const isBn = locale === 'bn';
 
+  const settingsQ = useQuery({
+    queryKey: ['settings'],
+    queryFn: storefrontApi.settings,
+    staleTime: 60_000,
+  });
+  const showProductReviews = Boolean(settingsQ.data?.showProductReviews);
+
   const compareQ = useQuery({
     queryKey: ['products-compare', compareIds.join(','), locale],
     queryFn: () => storefrontApi.compareProducts(compareIds, locale),
@@ -137,22 +144,24 @@ export default function CompareProductsScreen() {
                 ))}
               </View>
 
-              {/* Rating Row */}
-              <View style={styles.row}>
-                <View style={styles.labelCell}>
-                  <Text style={styles.labelText}>{isBn ? 'রেটিং' : 'Rating'}</Text>
-                </View>
-                {products.map((p) => (
-                  <View key={p.id} style={styles.valCell}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Star size={14} color={STOREFRONT_COLORS.goldInk} fill={STOREFRONT_COLORS.gold} />
-                      <Text style={styles.valText}>
-                        {Number(p.ratingAvg || 4.9).toFixed(1)} ({p.reviewCount || 0})
-                      </Text>
-                    </View>
+              {/* Rating Row (controlled by Admin CRM Settings -> Show Product Reviews) */}
+              {showProductReviews ? (
+                <View style={styles.row}>
+                  <View style={styles.labelCell}>
+                    <Text style={styles.labelText}>{isBn ? 'রেটিং' : 'Rating'}</Text>
                   </View>
-                ))}
-              </View>
+                  {products.map((p) => (
+                    <View key={p.id} style={styles.valCell}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Star size={14} color={STOREFRONT_COLORS.goldInk} fill={STOREFRONT_COLORS.gold} />
+                        <Text style={styles.valText}>
+                          {Number(p.ratingAvg || 0).toFixed(1)} ({p.reviewCount || 0})
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
 
               {/* Stock Row */}
               <View style={styles.row}>

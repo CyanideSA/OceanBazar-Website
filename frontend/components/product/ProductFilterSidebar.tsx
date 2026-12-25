@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useLocale } from 'next-intl';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { ChevronDown, ChevronRight, Star, X } from 'lucide-react';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -484,6 +485,8 @@ function DealsSection({
 // ─── Main Sidebar Component ─────────────────────────────────────────────────
 
 export default function ProductFilterSidebar({ filters, active, onChange }: Props) {
+  const { settings } = useStorefrontSettings();
+  const showProductReviews = Boolean(settings?.showProductReviews);
   if (!filters) return null;
 
   return (
@@ -497,8 +500,8 @@ export default function ProductFilterSidebar({ filters, active, onChange }: Prop
         />
       )}
 
-      {/* Customer Review */}
-      {filters.ratingBuckets.length > 0 && (
+      {/* Customer Review (controlled by Admin CRM Settings -> Show Product Reviews) */}
+      {showProductReviews && filters.ratingBuckets.length > 0 && (
         <div className="pt-5">
           <RatingSection
             buckets={filters.ratingBuckets}

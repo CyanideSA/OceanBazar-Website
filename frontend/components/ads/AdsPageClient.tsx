@@ -78,6 +78,7 @@ export interface AdsPageClientProps {
     isLive: boolean;
   } | null;
   products: AdsCampaignProduct[];
+  showProductReviews?: boolean;
 }
 
 function useCountdown(endsAt?: string | null) {
@@ -101,7 +102,7 @@ function useCountdown(endsAt?: string | null) {
   };
 }
 
-export default function AdsPageClient({ locale, adsPage, flashSale, products }: AdsPageClientProps) {
+export default function AdsPageClient({ locale, adsPage, flashSale, products, showProductReviews = false }: AdsPageClientProps) {
   const isBn = locale === 'bn';
   const router = useRouter();
   const { user, isAuthenticated } = useAuthStore();
@@ -382,7 +383,7 @@ export default function AdsPageClient({ locale, adsPage, flashSale, products }: 
               <option value="featured">{isBn ? 'জনপ্রিয় আগে' : 'Featured'}</option>
               <option value="savings">{isBn ? 'সর্বোচ্চ ছাড়' : 'Biggest Savings'}</option>
               <option value="price_asc">{isBn ? 'কম দাম আগে' : 'Price: Low to High'}</option>
-              <option value="rating">{isBn ? 'সেরা রেটিং' : 'Top Rated'}</option>
+              {showProductReviews && <option value="rating">{isBn ? 'সেরা রেটিং' : 'Top Rated'}</option>}
             </select>
           </div>
         </div>
@@ -439,10 +440,12 @@ export default function AdsPageClient({ locale, adsPage, flashSale, products }: 
                     {p.brand ? (
                       <span className="font-extrabold uppercase tracking-wider text-[#9A742A] truncate">{p.brand}</span>
                     ) : <span />}
-                    <span className="inline-flex items-center gap-0.5 font-bold text-[#4B004B]">
-                      <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                      {(p.ratingAvg || 4.8).toFixed(1)}
-                    </span>
+                    {showProductReviews && (p.reviewCount ?? 0) > 0 && (
+                      <span className="inline-flex items-center gap-0.5 font-bold text-[#4B004B]">
+                        <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                        {Number(p.ratingAvg || 0).toFixed(1)}
+                      </span>
+                    )}
                   </div>
 
                   <Link

@@ -97,7 +97,8 @@ export default function GlobalSettingsPage() {
   const [form, setForm] = useState({
     supportEmail: "", supportPhone: "", facebookUrl: "", 
     twitterUrl: "", instagramUrl: "", youtubeUrl: "",
-    logoDarkUrl: "", logoLightUrl: ""
+    logoDarkUrl: "", logoLightUrl: "",
+    showProductReviews: false
   });
   const [logoUploading, setLogoUploading] = useState(null);
   const [sf, setSf] = useState({
@@ -120,7 +121,8 @@ export default function GlobalSettingsPage() {
         supportEmail: d.supportEmail || "", supportPhone: d.supportPhone || "",
         facebookUrl: d.facebookUrl || "", twitterUrl: d.twitterUrl || "",
         instagramUrl: d.instagramUrl || "", youtubeUrl: d.youtubeUrl || "",
-        logoDarkUrl: d.logoDarkUrl || "", logoLightUrl: d.logoLightUrl || ""
+        logoDarkUrl: d.logoDarkUrl || "", logoLightUrl: d.logoLightUrl || "",
+        showProductReviews: Boolean(d.showProductReviews ?? d.show_product_reviews ?? false)
       });
       setSf({
         heroSlidesJson: JSON.stringify(d.heroSlides || [], null, 2),
@@ -386,6 +388,46 @@ export default function GlobalSettingsPage() {
                   </div>
                 </div>
               </div>
+
+                {/* Storefront Product Reviews & Ratings Visibility Toggle */}
+                <div className="rounded-xl border border-crm-border bg-crm-bg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <FiStar className="text-amber-500" />
+                      <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-wider">
+                        Show Product Reviews &amp; Ratings on Storefront
+                      </h3>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          form.showProductReviews
+                            ? "bg-emerald-500/15 text-emerald-600"
+                            : "bg-slate-500/15 text-crm-text-dim"
+                        }`}
+                      >
+                        {form.showProductReviews ? "VISIBLE" : "HIDDEN"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-crm-text-dim max-w-2xl">
+                      Controls product star ratings, review counts, review tabs, and review filters across Product Pages, Product Cards, Landing Pages, Flash Sales, and Ads Pages (Web &amp; Mobile). Keep OFF while products have 0 reviews; flip ON anytime and click Save Changes.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(form.showProductReviews)}
+                    disabled={!canEdit}
+                    onClick={() => setForm((f) => ({ ...f, showProductReviews: !f.showProductReviews }))}
+                    className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 ${
+                      form.showProductReviews ? "bg-emerald-600" : "bg-crm-border-strong"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-md transition-transform ${
+                        form.showProductReviews ? "translate-x-7" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
 
                 {/* Webhook URLs (read-only info) */}
                 <div className="space-y-4">

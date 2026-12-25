@@ -86,6 +86,7 @@ router.get('/settings', async (_req: Request, res: Response) => {
       newArrivalsProductIds: m('newArrivalsProductIds', []),
       defaultBannerRotationMs: Number(m('defaultBannerRotationMs', 6000)),
       testimonialCarouselMs: Number(m('testimonialCarouselMs', 6000)),
+      showProductReviews: Boolean(m('showProductReviews', false)),
       supportEmail: m('supportEmail'),
       supportPhone: m('supportPhone'),
       businessInquiryEmail: m('businessInquiryEmail', 'admin@bloomingbuy.shop'),

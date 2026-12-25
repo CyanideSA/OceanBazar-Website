@@ -18,6 +18,7 @@ interface Props {
   tab: Tab;
   onTab: (t: Tab) => void;
   reviews: ProductReviewItem[];
+  showReviews?: boolean;
 }
 
 /* ── Star picker for review form ── */
@@ -48,7 +49,7 @@ function StarPicker({ value, onChange }: { value: number; onChange: (n: number) 
   );
 }
 
-export default function ProductDetailTabs({ product, tab, onTab, reviews }: Props) {
+export default function ProductDetailTabs({ product, tab, onTab, reviews, showReviews = false }: Props) {
   const t = useTranslations('productDetail');
   const [openPanels, setOpenPanels] = useState<Set<Tab>>(new Set(['description']));
   /* Review form state */
@@ -125,7 +126,9 @@ export default function ProductDetailTabs({ product, tab, onTab, reviews }: Prop
     { id: 'specs',       label: t('tabSpecs'),      count: specEntries.length || undefined },
     { id: 'attributes',  label: t('tabAttributes'), count: attrEntries.length || undefined },
     { id: 'tags',        label: t('tabTags'),       count: (product.tags?.length) || undefined },
-    { id: 'reviews',     label: t('tabReviews'),    count: (product.ratingCount ?? product.reviewCount ?? 0) || undefined },
+    ...(showReviews
+      ? [{ id: 'reviews' as Tab, label: t('tabReviews'), count: (product.ratingCount ?? product.reviewCount ?? 0) || undefined }]
+      : []),
     { id: 'qa',          label: 'Q&A' },
   ];
 

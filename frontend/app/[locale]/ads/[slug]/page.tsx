@@ -26,6 +26,7 @@ export default async function AdsCampaignPage({
       adsPage={data.adsPage}
       flashSale={data.flashSale || null}
       products={Array.isArray(data.products) ? data.products : []}
+      showProductReviews={Boolean(data.showProductReviews)}
     />
   );
 }

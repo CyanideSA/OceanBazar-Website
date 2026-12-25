@@ -559,6 +559,7 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
   const [pathaoId, setPathaoId] = useState('');
   const [steadfastKey, setSteadfastKey] = useState('');
   const [redxKey, setRedxKey] = useState('');
+  const [showProductReviews, setShowProductReviews] = useState(false);
 
   const q = useQuery({
     queryKey: ['admin-global-settings-full'],
@@ -583,6 +584,7 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
         setNewArrivalIds(Array.isArray(obj.newArrivalProductIds) ? obj.newArrivalProductIds.join(', ') : String(obj.newArrivalProductIds || ''));
         setBannerMs(String(obj.defaultBannerRotationMs || 5000));
         setTestiMs(String(obj.testimonialCarouselMs || 6000));
+        setShowProductReviews(Boolean(obj.showProductReviews ?? obj.show_product_reviews ?? false));
         setLoaded(true);
       }
       return obj;
@@ -605,6 +607,7 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
         newArrivalProductIds: newArrivalIds.split(/[,\n]/).map((s) => s.trim()).filter(Boolean),
         defaultBannerRotationMs: Math.max(2500, Number(bannerMs) || 5000),
         testimonialCarouselMs: Math.max(2500, Number(testiMs) || 6000),
+        showProductReviews,
         ...(pathaoId.trim() ? { pathaoClientId: pathaoId.trim() } : {}),
         ...(steadfastKey.trim() ? { steadfastApiKey: steadfastKey.trim() } : {}),
         ...(redxKey.trim() ? { redxApiKey: redxKey.trim() } : {}),
@@ -659,6 +662,33 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
 
       {tab === 'general' && (
         <AdminCard palette={palette}>
+          <Pressable
+            onPress={() => setShowProductReviews((v) => !v)}
+            style={[
+              adminUiStyles.rowBetween,
+              {
+                padding: 12,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: showProductReviews ? '#10B981' : palette.border,
+                backgroundColor: showProductReviews ? '#ECFDF5' : palette.canvas,
+                marginBottom: 8,
+              },
+            ]}
+          >
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={[adminUiStyles.cardTitle, { color: palette.textPrimary }]}>
+                Show Product Reviews on Storefront
+              </Text>
+              <Text style={{ fontSize: 11.5, color: palette.textSecondary, marginTop: 2 }}>
+                {showProductReviews
+                  ? 'VISIBLE across Product Pages, Cards, Landing & Ads Pages'
+                  : 'HIDDEN across Storefront (Web & Mobile) until turned ON'}
+              </Text>
+            </View>
+            <BadgePill label={showProductReviews ? 'ON' : 'OFF'} tone={showProductReviews ? 'success' : 'plum'} />
+          </Pressable>
+
           <MiniActionBtn
             label={logoLight ? 'Brand Logo Set ✓ (Change)' : 'Upload Storefront Logo'}
             onPress={() => void uploadLogo()}

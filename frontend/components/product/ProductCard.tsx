@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { calculatePrice } from '@/lib/pricing';
 import { getMediaUrl } from '@/lib/mediaUrl';
 import { cn } from '@/lib/utils';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { useToast } from '@/hooks/useToast';
 import DiscountPercentBadge from '@/components/product/DiscountPercentBadge';
 import { AB_TESTS, trackAbOutcome, useAbVariant } from '@/lib/abTest';
@@ -45,6 +46,8 @@ function ProductCard({ product }: Props) {
   const user = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { success, error: toastError } = useToast();
+  const { settings } = useStorefrontSettings();
+  const showProductReviews = Boolean(settings?.showProductReviews);
   const [imgError, setImgError] = useState(false);
   const userType = user?.userType ?? 'retail';
 
@@ -272,8 +275,8 @@ function ProductCard({ product }: Props) {
           </h3>
         </Link>
 
-        {/* Rating */}
-        {product.ratingAvg != null && (product.reviewCount ?? 0) > 0 && (
+        {/* Rating (controlled by Admin CRM Settings -> Show Product Reviews) */}
+        {showProductReviews && product.ratingAvg != null && (product.reviewCount ?? 0) > 0 && (
           <div className="mb-2 flex items-center gap-1">
             <Star className="h-3 w-3 fill-warning text-warning" />
             <span className="text-xs font-medium text-foreground">{Number(product.ratingAvg).toFixed(1)}</span>

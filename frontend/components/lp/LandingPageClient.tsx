@@ -32,6 +32,8 @@ import { rememberGuestOrderAccess } from '@/lib/guestOrder';
 import LoginDialog from '@/components/auth/LoginDialog';
 import CartDrawer from '@/components/cart/CartDrawer';
 import ButterflyBackdrop from '@/components/shared/ButterflyBackdrop';
+import ProductBannerCarousel from '@/components/product/ProductBannerCarousel';
+import { getMediaUrl } from '@/lib/mediaUrl';
 import type { SavedAddress } from '@/types';
 
 interface FlashSaleInfo {
@@ -67,6 +69,7 @@ interface LandingPageProps {
       views?: number;
       ordersCount?: number;
     };
+    showProductReviews?: boolean;
     flashSale?: FlashSaleInfo | null;
     product: {
       id: string;
@@ -80,6 +83,7 @@ interface LandingPageProps {
       reviewCount: number;
       price: number;
       compareAt: number | null;
+      banners?: Array<{ id: string; imageUrl: string; title?: string | null; linkUrl?: string | null }>;
       assets: Array<{ id: number; url: string; assetType: string; isPrimary: boolean }>;
       variants: Array<{ id: string; nameEn: string; nameBn?: string | null; priceOverride: number | null; stock: number }>;
       trustBadges: Array<{ id: string; nameEn: string; nameBn?: string | null; color?: string | null }>;
@@ -166,6 +170,7 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
   const isBn = locale === 'bn';
   const router = useRouter();
   const { landingPage: lp, product, flashSale } = data;
+  const showReviews = Boolean(data.showProductReviews);
   const mods = lp.modulesConfig || {};
   const paletteKey = String(lp.themeConfig?.palette || 'royal_berry');
   const pal = PALETTES[paletteKey] || PALETTES.royal_berry;
@@ -175,11 +180,27 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
   const { cart, setCart, setOpen: setCartOpen, addLocalItem } = useCartStore();
   const setLoginDialogOpen = useUIStore((s) => s.setLoginDialogOpen);
 
-  const images = useMemo(
-    () => (product.assets || []).filter((a) => a.assetType !== 'video').map((a) => a.url),
+  const galleryMedia = useMemo(
+    () =>
+      (product.assets || [])
+        .filter((a) => String(a.assetType || '').toLowerCase() !== 'banner' && Boolean(a.url))
+        .map((a) => ({
+          id: a.id,
+          url: getMediaUrl(a.url),
+          isVideo: String(a.assetType || '').toLowerCase() === 'video',
+        })),
     [product.assets],
   );
-  const [activeImg, setActiveImg] = useState(images[0] || '');
+  const productBanners = useMemo(() => {
+    const explicit = Array.isArray(product.banners) ? product.banners : [];
+    if (explicit.length > 0) return explicit;
+    return (product.assets || [])
+      .filter((a) => String(a.assetType || '').toLowerCase() === 'banner' && Boolean(a.url))
+      .map((a) => ({ id: `asset-${a.id}`, imageUrl: a.url, title: null, linkUrl: null }));
+  }, [product.banners, product.assets]);
+  const [activeMediaIdx, setActiveMediaIdx] = useState(0);
+  const activeMedia = galleryMedia[activeMediaIdx] || galleryMedia[0] || null;
+  const activeImg = galleryMedia.find((m) => !m.isVideo)?.url || activeMedia?.url || '';
   const [selectedVariantId, setSelectedVariantId] = useState<string>(product.variants[0]?.id || '');
   const [qty, setQty] = useState(1);
   const [openQaIdx, setOpenQaIdx] = useState<number | null>(0);
@@ -287,17 +308,20 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
       ? product.titleBn.trim()
       : '';
   const subtitle = (isBn && lp.subtitleBn) || lp.subtitleEn || '';
-  const cleanDescriptionText = useMemo(() => {
-    const raw = (isBn && product.descriptionBn) || product.descriptionEn || '';
+  const descriptionHtml = useMemo(() => {
+    const raw = ((isBn && product.descriptionBn) || product.descriptionEn || '').trim();
     if (!raw) return '';
-    return raw
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/div>|<\/p>/gi, '\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&amp;/g, '&')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
+    // Strip only dangerous scripts/iframes/inline event handlers while preserving rich HTML (img, video, formatting, tables, lists)
+    const sanitized = raw
+      .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript:/gi, '');
+    // If the description is plain text (no block/media HTML tags), preserve line breaks
+    if (!/<(p|div|br|img|video|ul|ol|li|h[1-6]|table|blockquote)\b/i.test(sanitized)) {
+      return sanitized.replace(/\n/g, '<br />');
+    }
+    return sanitized;
   }, [isBn, product.descriptionBn, product.descriptionEn]);
   const benefits: string[] = Array.isArray(mods.benefits) && mods.benefits.length > 0
     ? mods.benefits
@@ -402,7 +426,7 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
           title: (isBn && product.titleBn) || product.titleEn,
           unitPrice,
           quantity: qty,
-          image: activeImg || images[0] || null,
+          image: activeImg || null,
           stock: activeVariant?.stock ?? product.stock,
         });
       }
@@ -484,6 +508,13 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
           transition: transform 0.2s ease, box-shadow 0.25s ease, filter 0.2s ease;
         }
         .bb-shimmer-cta:hover { transform: translateY(-2px); filter: brightness(1.06); }
+        .bb-lp-desc img { max-width: 100%; height: auto; border-radius: 16px; margin: 14px auto; display: block; box-shadow: 0 10px 28px -14px rgba(75, 0, 75, 0.25); }
+        .bb-lp-desc video { max-width: 100%; height: auto; border-radius: 16px; margin: 14px auto; display: block; }
+        .bb-lp-desc ul { list-style: disc; padding-left: 1.5rem; margin: 0.6rem 0; }
+        .bb-lp-desc ol { list-style: decimal; padding-left: 1.5rem; margin: 0.6rem 0; }
+        .bb-lp-desc p { margin: 0.5rem 0; }
+        .bb-lp-desc table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+        .bb-lp-desc th, .bb-lp-desc td { border: 1px solid #eadbc4; padding: 8px 12px; }
       `}</style>
 
       {/* Iconic Blooming Buy Scattered Butterfly Luxury Image Background + Ambient Glow Orbs */}
@@ -656,11 +687,13 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
 
             {/* Golden Ornamental Butterfly Flourish + Live Trust Strip */}
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-[#EFE1C6] pt-4 text-xs font-semibold text-[#5A4766]">
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50/90 px-3 py-1 border border-amber-200/80">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                <strong className="text-[#1E1326]">{product.ratingAvg.toFixed(1)}</strong>
-                <span>({Math.max(product.reviewCount, product.reviews.length)} {isBn ? 'রিভিউ' : 'reviews'})</span>
-              </span>
+              {showReviews && (product.reviewCount > 0 || product.reviews.length > 0) && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50/90 px-3 py-1 border border-amber-200/80">
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                  <strong className="text-[#1E1326]">{product.ratingAvg.toFixed(1)}</strong>
+                  <span>({Math.max(product.reviewCount, product.reviews.length)} {isBn ? 'রিভিউ' : 'reviews'})</span>
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-3 py-1 text-emerald-800 border border-emerald-200/80">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {isBn ? '১০০% আসল পণ্যের গ্যারান্টি' : '100% Authentic Guarantee'}
@@ -691,33 +724,49 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
                   </div>
                 )}
                 <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-[#FAF8F4] to-[#FFF2F8]">
-                  {activeImg ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={activeImg}
-                      alt={product.titleEn}
-                      className="h-full w-full object-contain transition duration-500 hover:scale-105"
-                    />
+                  {activeMedia ? (
+                    activeMedia.isVideo ? (
+                      <video
+                        key={activeMedia.url}
+                        src={activeMedia.url}
+                        controls
+                        playsInline
+                        className="h-full w-full object-contain bg-black/90"
+                      />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={activeMedia.url}
+                        alt={product.titleEn}
+                        className="h-full w-full object-contain transition duration-500 hover:scale-105"
+                      />
+                    )
                   ) : (
                     <span className="font-serif text-xl font-bold text-[#4B004B]">Blooming Buy</span>
                   )}
                 </div>
 
-                {images.length > 1 && (
+                {galleryMedia.length > 1 && (
                   <div className="mt-3.5 flex gap-2.5 overflow-x-auto pb-1">
-                    {images.map((img) => (
+                    {galleryMedia.map((item, idx) => (
                       <button
-                        key={img}
+                        key={`${item.id}-${idx}`}
                         type="button"
-                        onClick={() => setActiveImg(img)}
-                        className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-[#FAF8F4] transition sm:h-20 sm:w-20 ${
-                          activeImg === img
+                        onClick={() => setActiveMediaIdx(idx)}
+                        className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-[#FAF8F4] transition sm:h-20 sm:w-20 ${
+                          activeMediaIdx === idx
                             ? 'border-[#830283] ring-2 ring-[#830283]/25 scale-[1.03]'
                             : 'border-transparent opacity-75 hover:opacity-100'
                         }`}
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={img} alt="" className="h-full w-full object-cover" />
+                        {item.isVideo ? (
+                          <div className="flex h-full w-full items-center justify-center bg-[#4B004B] text-[10px] font-extrabold text-white">
+                            ▶ VIDEO
+                          </div>
+                        ) : (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={item.url} alt="" className="h-full w-full object-cover" />
+                        )}
                       </button>
                     ))}
                   </div>
@@ -893,9 +942,24 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
           </div>
         </div>
 
-        {/* Product Story & Highlights Card */}
-        {cleanDescriptionText && (
-          <section className="mt-10 rounded-[28px] border border-white/90 bg-white/88 p-6 shadow-[0_18px_45px_-20px_rgba(75,0,75,0.16)] backdrop-blur-md sm:p-8">
+        {/* Product Banners Showcase (from Product Banners & Banner Assets) */}
+        {productBanners.length > 0 && (
+          <section className="mt-10 overflow-hidden rounded-[28px] border border-white/90 bg-white/85 p-3 shadow-[0_18px_45px_-20px_rgba(75,0,75,0.16)] backdrop-blur-md sm:p-4">
+            <ProductBannerCarousel
+              banners={productBanners.map((b, i) => ({
+                id: Number(b.id) || i + 1,
+                imageUrl: b.imageUrl,
+                title: b.title || product.titleEn,
+                linkUrl: b.linkUrl || null,
+                sortOrder: i,
+              })) as any}
+            />
+          </section>
+        )}
+
+        {/* Product Story & Rich Media Description (Preserves Attached Images, GIFs & Videos) */}
+        {descriptionHtml && (
+          <section className="mt-10 rounded-[28px] border border-white/90 bg-white/90 p-6 shadow-[0_18px_45px_-20px_rgba(75,0,75,0.16)] backdrop-blur-md sm:p-8">
             <div className="flex items-center gap-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/blooming-butterfly.png" alt="" className="h-6 w-6 object-contain" />
@@ -903,14 +967,15 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
                 {isBn ? 'কেন এটি আপনার পছন্দ হবে' : `About ${heroProductTitle}`}
               </h2>
             </div>
-            <p className="mt-3 whitespace-pre-line text-sm leading-[1.75] text-[#3A2945] sm:text-base">
-              {cleanDescriptionText}
-            </p>
+            <div
+              className="bb-lp-desc mt-4 text-sm leading-[1.8] text-[#3A2945] sm:text-base"
+              dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+            />
           </section>
         )}
 
-        {/* Verified Reviews */}
-        {mods.showReviews !== false && product.reviews.length > 0 && (
+        {/* Verified Reviews (controlled by Admin CRM Settings -> Show Product Reviews) */}
+        {showReviews && mods.showReviews !== false && product.reviews.length > 0 && (
           <section className="mt-12">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-2xl font-extrabold text-[#4B004B] sm:text-3xl">

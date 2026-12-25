@@ -133,6 +133,7 @@ export type StorefrontPublicSettings = {
   newArrivalsProductIds?: string[];
   defaultBannerRotationMs?: number;
   testimonialCarouselMs?: number;
+  showProductReviews?: boolean;
   testimonialStatsLabel?: string;
   supportEmail?: string;
   supportPhone?: string;

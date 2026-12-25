@@ -95,6 +95,7 @@ const ALLOWED = [
   'ob_points_rules',
   'default_banner_rotation_ms',
   'testimonial_carousel_ms',
+  'show_product_reviews',
   'default_hero_animation',
   'sslcommerz_store_id',
   'sslcommerz_store_password',
@@ -115,6 +116,13 @@ const ALLOWED = [
 
 function coerceValue(key: string, raw: unknown): { ok: true; value: unknown } | { ok: false; error: string } {
   if (raw === null || raw === undefined) return { ok: true, value: raw };
+
+  if (key === 'show_product_reviews') {
+    if (typeof raw === 'boolean') return { ok: true, value: raw };
+    if (raw === 'true' || raw === 1 || raw === '1') return { ok: true, value: true };
+    if (raw === 'false' || raw === 0 || raw === '0') return { ok: true, value: false };
+    return { ok: false, error: 'show_product_reviews must be a boolean' };
+  }
 
   if (key === 'default_banner_rotation_ms' || key === 'testimonial_carousel_ms') {
     const n = typeof raw === 'number' ? raw : Number(raw);

@@ -210,7 +210,26 @@ export default function MobileLandingPageScreen() {
     );
   }
 
-  const primaryImg = product.assets?.[0]?.url;
+  const primaryImg = (product.assets || []).find((a: any) => a.assetType !== 'video' && a.assetType !== 'banner')?.url || product.assets?.[0]?.url;
+  const productBanners: Array<{ id: string; imageUrl: string; title?: string | null }> = Array.isArray(product.banners)
+    ? product.banners
+    : (product.assets || [])
+        .filter((a: any) => a.assetType === 'banner' && a.url)
+        .map((a: any) => ({ id: String(a.id), imageUrl: a.url }));
+  const rawDescHtml = String((isBn && product.descriptionBn) || product.descriptionEn || '');
+  const descMediaUrls: string[] = Array.from(
+    rawDescHtml.matchAll(/<img[^>]+src=["']([^"']+)["']/gi),
+  )
+    .map((m) => m[1])
+    .filter(Boolean);
+  const cleanDescText = rawDescHtml
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
   const heroProductTitle = product.titleEn || lp.titleEn;
   const bnProductSub =
     isBn && product.titleBn && product.titleBn.trim().toLowerCase() !== String(heroProductTitle).trim().toLowerCase()
@@ -316,6 +335,40 @@ export default function MobileLandingPageScreen() {
             </View>
           ))}
         </View>
+
+        {/* Product Banners */}
+        {productBanners.length > 0 ? (
+          <View style={{ gap: 10 }}>
+            {productBanners.map((b, idx) => (
+              <Image
+                key={b.id || idx}
+                source={{ uri: b.imageUrl }}
+                style={{ width: '100%', aspectRatio: 3, borderRadius: 16, backgroundColor: '#FAF8F4' }}
+                resizeMode="cover"
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {/* Product Description & Attached Description Media (Images / GIFs) */}
+        {(cleanDescText || descMediaUrls.length > 0) ? (
+          <View style={styles.card}>
+            <Text style={{ fontSize: 15, fontWeight: '800', color: '#4B004B' }}>
+              {isBn ? 'পণ্যের বিবরণ' : `About ${heroProductTitle}`}
+            </Text>
+            {cleanDescText ? (
+              <Text style={{ fontSize: 13.5, lineHeight: 22, color: '#3A2945' }}>{cleanDescText}</Text>
+            ) : null}
+            {descMediaUrls.map((u, idx) => (
+              <Image
+                key={`${u}-${idx}`}
+                source={{ uri: u }}
+                style={{ width: '100%', height: 240, borderRadius: 14, backgroundColor: '#FAF8F4' }}
+                resizeMode="contain"
+              />
+            ))}
+          </View>
+        ) : null}
 
         {/* Member vs Guest Banner */}
         <View style={styles.memberBar}>

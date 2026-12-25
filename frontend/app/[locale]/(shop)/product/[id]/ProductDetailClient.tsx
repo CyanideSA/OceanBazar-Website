@@ -37,6 +37,7 @@ import {
   type OptionSelection,
 } from '@/lib/variants';
 import { getMediaUrl } from '@/lib/mediaUrl';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { useTrackRecentlyViewed } from '@/hooks/useRecentlyViewed';
 import RecentlyViewedProducts from '@/components/product/RecentlyViewedProducts';
 import SizeGuideModal from '@/components/product/SizeGuideModal';
@@ -144,6 +145,8 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
   const { success, error: toastError } = useToast();
+  const { settings } = useStorefrontSettings();
+  const showProductReviews = Boolean(settings?.showProductReviews);
   const router = useShopRouter();
 
   const [activeImage, setActiveImage] = useState(0);
@@ -407,10 +410,14 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
             ) : null}
           </div>
 
-          {/* ── Rating + Orders on one row ── */}
+          {/* ── Rating (controlled by Admin CRM Settings) + Orders on one row ── */}
           <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-            <ProductStarRating value={ratingAvg} count={reviewCount} />
-            <span className="h-4 w-px bg-border" />
+            {showProductReviews && (
+              <>
+                <ProductStarRating value={ratingAvg} count={reviewCount} />
+                <span className="h-4 w-px bg-border" />
+              </>
+            )}
             <span>
               {td('sold')}: <strong className="text-foreground">{orderCount.toLocaleString()}</strong>
             </span>
@@ -577,9 +584,10 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
 
       <ProductDetailTabs
         product={product}
-        tab={detailTab}
+        tab={showProductReviews || detailTab !== 'reviews' ? detailTab : 'description'}
         onTab={setDetailTab as any}
         reviews={reviews}
+        showReviews={showProductReviews}
       />
 
       <ProductBlogPosts

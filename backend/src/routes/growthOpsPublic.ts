@@ -256,7 +256,7 @@ router.get('/landing-pages/:slug', async (req: Request, res: Response) => {
     const basePrice = retail ? Number(retail.price) : 0;
     const baseCompareAt = retail?.compareAt ? Number(retail.compareAt) : null;
 
-    const [pixels, flashSale, qaItems] = await Promise.all([
+    const [pixels, flashSale, qaItems, productBanners, siteSettingsRow] = await Promise.all([
       getPublicPixelsConfig(),
       resolveFlashSaleForProduct(lp.product.id, lp.flashSaleId),
       prisma
@@ -270,7 +270,36 @@ router.get('/landing-pages/:slug', async (req: Request, res: Response) => {
           LIMIT 6
         `
         .catch(() => []),
+      prisma.productBanner
+        .findMany({
+          where: { productId: lp.product.id, active: true },
+          orderBy: { sortOrder: 'asc' },
+        })
+        .catch(() => []),
+      prisma.site_settings
+        .findFirst({ where: { id: 'default' }, select: { show_product_reviews: true } })
+        .catch(() => null),
     ]);
+
+    const showProductReviews = Boolean((siteSettingsRow as any)?.show_product_reviews);
+    const bannerAssets = lp.product.productAssets
+      .filter((a) => String(a.assetType || '').toLowerCase() === 'banner')
+      .map((a) => ({ id: `asset-${a.id}`, imageUrl: a.url, title: null as string | null, linkUrl: null as string | null }));
+    const seenBannerUrls = new Set<string>();
+    const combinedBanners = [
+      ...productBanners.map((b) => ({
+        id: String(b.id),
+        imageUrl: b.imageUrl,
+        title: b.title ?? null,
+        linkUrl: b.linkUrl ?? null,
+      })),
+      ...bannerAssets,
+    ].filter((b) => {
+      const u = String(b.imageUrl || '').trim();
+      if (!u || seenBannerUrls.has(u)) return false;
+      seenBannerUrls.add(u);
+      return true;
+    });
 
     const effectivePrice =
       flashSale && flashSale.isLive && flashSale.flashPrice != null && flashSale.flashPrice > 0
@@ -297,6 +326,7 @@ router.get('/landing-pages/:slug', async (req: Request, res: Response) => {
         views: lp.views + 1,
         ordersCount: lp.ordersCount,
       },
+      showProductReviews,
       flashSale,
       product: {
         id: lp.product.id,
@@ -307,10 +337,11 @@ router.get('/landing-pages/:slug', async (req: Request, res: Response) => {
         brand: lp.product.brand,
         stock: lp.product.stock,
         weight: lp.product.weight ? Number(lp.product.weight) : 0.5,
-        ratingAvg: lp.product.ratingAvg ? Number(lp.product.ratingAvg) : 4.9,
+        ratingAvg: lp.product.ratingAvg ? Number(lp.product.ratingAvg) : 0,
         reviewCount: lp.product.reviewCount,
         price: effectivePrice,
         compareAt: effectiveCompareAt,
+        banners: combinedBanners,
         assets: lp.product.productAssets.map((a) => ({
           id: a.id,
           url: a.url,
@@ -779,7 +810,7 @@ router.get('/ads-pages/:slug', async (req: Request, res: Response) => {
     const productIds = products.map((p) => p.id);
 
     // Enrich with ANY other currently running Flash Sales + published Landing Pages for these products
-    const [runningFlashRows, linkedLps, pixels] = await Promise.all([
+    const [runningFlashRows, linkedLps, pixels, siteSettingsRow] = await Promise.all([
       productIds.length > 0
         ? prisma
             .$queryRaw<Array<Record<string, any>>>`
@@ -804,7 +835,11 @@ router.get('/ads-pages/:slug', async (req: Request, res: Response) => {
             .catch(() => [])
         : Promise.resolve([]),
       getPublicPixelsConfig(),
+      prisma.site_settings
+        .findFirst({ where: { id: 'default' }, select: { show_product_reviews: true } })
+        .catch(() => null),
     ]);
+    const showProductReviews = Boolean((siteSettingsRow as any)?.show_product_reviews);
 
     for (const r of runningFlashRows) {
       const pid = String(r.product_id);
@@ -828,6 +863,7 @@ router.get('/ads-pages/:slug', async (req: Request, res: Response) => {
     const lpByProductId = new Map(linkedLps.map((l) => [l.productId, l.slug]));
 
     res.json({
+      showProductReviews,
       adsPage: {
         id: page.id,
         slug: page.slug,
