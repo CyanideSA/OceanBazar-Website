@@ -29,7 +29,7 @@ export async function generateMetadata({
     data.landingPage?.subtitleEn ||
     `Shop ${productTitle} at Blooming Buy — 100% Authentic · Fast Cash on Delivery across Bangladesh.`;
   return {
-    title: `${productTitle} | Blooming Buy`,
+    title: productTitle,
     description: desc,
     openGraph: {
       title: `${productTitle} | Blooming Buy`,

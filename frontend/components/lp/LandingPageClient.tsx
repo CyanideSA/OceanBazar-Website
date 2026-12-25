@@ -628,7 +628,13 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
           <div className="relative mx-auto mt-5 rounded-[30px] border border-white/90 bg-white/70 px-5 py-6 shadow-[0_20px_55px_-22px_rgba(75,0,75,0.22)] backdrop-blur-md sm:px-10 sm:py-8">
             <div className="mx-auto mb-3 flex items-center justify-center gap-3">
               <span className="h-px w-10 bg-gradient-to-r from-transparent via-[#C9A86A] to-[#C9A86A] sm:w-16" />
-              <span className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-[#9A742A]">
+              <span
+                className={
+                  isBn
+                    ? 'text-xs font-bold tracking-normal text-[#9A742A]'
+                    : 'text-[11px] font-extrabold uppercase tracking-[0.22em] text-[#9A742A]'
+                }
+              >
                 {isBn ? 'ক্যাশ অন ডেলিভারি · সারা বাংলাদেশ' : 'Authentic Luxury · Cash on Delivery'}
               </span>
               <span className="h-px w-10 bg-gradient-to-l from-transparent via-[#C9A86A] to-[#C9A86A] sm:w-16" />
