@@ -53,12 +53,12 @@ export function googleHandoffContentSecurityPolicy(): string {
   return [
     "default-src 'self'",
     "base-uri 'self'",
-    "form-action 'self' https://accounts.google.com https://*.firebaseapp.com",
-    "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com",
+    "form-action 'self' https://accounts.google.com https://*.firebaseapp.com https://bloomingbuy.shop",
+    "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://bloomingbuy.shop",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com",
-    "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com",
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://bloomingbuy.shop wss://*.firebaseio.com",
+    "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://bloomingbuy.shop",
     "object-src 'none'",
   ].join('; ');
 }
