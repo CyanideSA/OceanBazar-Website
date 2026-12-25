@@ -675,6 +675,24 @@ router.post('/landing-pages/:slug/order', async (req: Request, res: Response) =>
     const guestAccessToken = signGuestOrderToken(order.id, customer.id);
     const guestOrderUrl = guestOrderPageUrl(order.id, guestAccessToken);
 
+    // Server-side Meta Conversions API (Purchase) for Landing Page COD
+    try {
+      const { sendMetaCapiPurchase } = await import('../services/meta/metaCapiService');
+      const { mergeCapiUserData } = await import('../lib/metaAttribution');
+      const userData = await mergeCapiUserData(
+        order.id,
+        { email: customer.email, phone: cleanPhone, firstName: finalName },
+        req,
+      );
+      void sendMetaCapiPurchase({
+        orderId: order.id,
+        value: Number(total),
+        contents: [{ id: lp.productId, quantity: qty, item_price: Number(unitPrice) }],
+        eventSourceUrl: `https://bloomingbuy.shop/en/lp/${slug}`,
+        userData,
+      });
+    } catch { /* non-fatal */ }
+
     res.status(201).json({
       ok: true,
       isAuthenticatedOrder: Boolean(authUser),

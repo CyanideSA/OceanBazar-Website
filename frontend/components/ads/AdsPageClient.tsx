@@ -204,7 +204,7 @@ export default function AdsPageClient({ locale, adsPage, flashSale, products, sh
           id={`ads-pixel-${adsPage.slug}`}
           strategy="afterInteractive"
           dangerouslySetInnerHTML={{
-            __html: `if(window.fbq){fbq('init', ${JSON.stringify(adsPage.metaPixelId)});fbq('trackSingle', ${JSON.stringify(adsPage.metaPixelId)}, 'PageView');}`,
+            __html: `(function(){var pid=${JSON.stringify(adsPage.metaPixelId)};window.__bbMetaPixelIds=window.__bbMetaPixelIds||{};if(window.fbq&&!window.__bbMetaPixelIds[pid]){window.__bbMetaPixelIds[pid]=true;fbq('init',pid);fbq('trackSingle',pid,'PageView');}})();`,
           }}
         />
       )}

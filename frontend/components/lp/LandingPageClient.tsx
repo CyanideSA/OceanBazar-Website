@@ -470,13 +470,18 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
         guestAccessToken: json.guestAccessToken,
       });
       if (typeof window !== 'undefined' && (window as any).fbq) {
-        (window as any).fbq('track', 'Purchase', {
-          content_ids: [product.id],
-          content_type: 'product',
-          value: json.order.total,
-          currency: 'BDT',
-          num_items: qty,
-        });
+        (window as any).fbq(
+          'track',
+          'Purchase',
+          {
+            content_ids: [product.id],
+            content_type: 'product',
+            value: json.order.total,
+            currency: 'BDT',
+            num_items: qty,
+          },
+          { eventID: json.order.id },
+        );
       }
     } catch (err: any) {
       setError(
@@ -525,7 +530,7 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
           id={`lp-pixel-${lp.slug}`}
           strategy="afterInteractive"
           dangerouslySetInnerHTML={{
-            __html: `if(window.fbq){fbq('init', ${JSON.stringify(lp.metaPixelId)});fbq('trackSingle', ${JSON.stringify(lp.metaPixelId)}, 'PageView');}`,
+            __html: `(function(){var pid=${JSON.stringify(lp.metaPixelId)};window.__bbMetaPixelIds=window.__bbMetaPixelIds||{};if(window.fbq&&!window.__bbMetaPixelIds[pid]){window.__bbMetaPixelIds[pid]=true;fbq('init',pid);fbq('trackSingle',pid,'PageView');}})();`,
           }}
         />
       )}

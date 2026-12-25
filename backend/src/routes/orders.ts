@@ -520,6 +520,27 @@ router.post('/place-guest', async (req: Request, res: Response) => {
   const guestAccessToken = signGuestOrderToken(order.id, guestUser.id);
   const guestOrderUrl = guestOrderPageUrl(order.id, guestAccessToken);
 
+  // Server-side Meta Conversions API (Purchase) for Guest Checkout COD
+  try {
+    const { sendMetaCapiPurchase } = await import('../services/meta/metaCapiService');
+    const { mergeCapiUserData } = await import('../lib/metaAttribution');
+    const userData = await mergeCapiUserData(
+      order.id,
+      { email: guestUser.email, phone: guestUser.phone || phone, firstName: guestUser.name },
+      req,
+    );
+    void sendMetaCapiPurchase({
+      orderId: order.id,
+      value: Number(order.total),
+      contents: order.items.map((i) => ({
+        id: i.productId,
+        quantity: i.quantity,
+        item_price: Number(i.unitPrice),
+      })),
+      userData,
+    });
+  } catch { /* non-fatal */ }
+
   // Auto-clear matching incomplete orders + fire Free Telegram Admin Alert & BD SMS
   const guestNormPhone = normalizeBdPhone11(guestUser.phone || phone);
   if (guestNormPhone) {
