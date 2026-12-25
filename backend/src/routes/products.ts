@@ -66,10 +66,26 @@ function normalizeCollection(raw: string | undefined): CollectionKey | null {
   return allowed.includes(c as CollectionKey) ? (c as CollectionKey) : null;
 }
 
-/** Return categoryId plus all descendant IDs (breadth-first, max depth 3) */
-async function getCategoryDescendants(categoryId: string): Promise<string[]> {
-  const all: string[] = [categoryId];
-  const queue: string[] = [categoryId];
+/** Resolve category by ID, slug, or name and return its ID plus all descendant IDs. */
+async function getCategoryDescendants(rawCategory: string): Promise<string[]> {
+  const key = String(rawCategory ?? '').trim();
+  if (!key) return [];
+
+  const matched = await prisma.category.findFirst({
+    where: {
+      OR: [
+        { id: key },
+        { slug: { equals: key, mode: 'insensitive' } },
+        { nameEn: { equals: key, mode: 'insensitive' } },
+      ],
+    },
+    select: { id: true },
+  });
+
+  const rootId = matched?.id ?? key;
+  const all: string[] = [rootId];
+  const seen = new Set<string>([rootId]);
+  const queue: string[] = [rootId];
   while (queue.length > 0) {
     const parentId = queue.shift()!;
     const children = await prisma.category.findMany({
@@ -77,8 +93,11 @@ async function getCategoryDescendants(categoryId: string): Promise<string[]> {
       select: { id: true },
     });
     for (const child of children) {
-      all.push(child.id);
-      queue.push(child.id);
+      if (!seen.has(child.id)) {
+        seen.add(child.id);
+        all.push(child.id);
+        queue.push(child.id);
+      }
     }
   }
   return all;

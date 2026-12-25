@@ -608,19 +608,71 @@ router.put('/categories/:id', requireRole('super_admin', 'admin'), async (req: R
   res.json({ category });
 });
 
-router.delete('/categories/:id', requireRole('super_admin'), async (req: Request, res: Response) => {
-  const id = routeParam(req.params.id);
-  const [childCount, prodCount] = await Promise.all([
-    prisma.category.count({ where: { parentId: id } }),
-    prismaAny.product.count({ where: { productCategories: { some: { categoryId: id } } } }),
-  ]);
-  if (childCount > 0 || prodCount > 0) {
-    res.status(400).json({ error: 'Remove subcategories and products first' });
-    return;
+router.delete('/categories/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  try {
+    const id = routeParam(req.params.id);
+    const category = await prisma.category.findUnique({
+      where: { id },
+      select: { id: true, nameEn: true, parentId: true },
+    });
+    if (!category) {
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. Reparent direct child subcategories to this category's parent (or root if top-level)
+      const movedChildren = await tx.category.updateMany({
+        where: { parentId: id },
+        data: { parentId: category.parentId ?? null },
+      });
+
+      // 2. Preserve product category links: reparent products to parentId if present, then unlink deleted category
+      const existingMaps = await tx.productCategoryMap.findMany({
+        where: { categoryId: id },
+        select: { productId: true },
+      });
+      if (category.parentId && existingMaps.length > 0) {
+        const productIds = existingMaps.map((m) => m.productId);
+        const alreadyOnParent = await tx.productCategoryMap.findMany({
+          where: { categoryId: category.parentId, productId: { in: productIds } },
+          select: { productId: true },
+        });
+        const existingSet = new Set(alreadyOnParent.map((m) => m.productId));
+        const toCreate = productIds
+          .filter((pid) => !existingSet.has(pid))
+          .map((productId) => ({ productId, categoryId: category.parentId! }));
+        if (toCreate.length > 0) {
+          await tx.productCategoryMap.createMany({ data: toCreate, skipDuplicates: true });
+        }
+      }
+      await tx.productCategoryMap.deleteMany({ where: { categoryId: id } });
+
+      // 3. Clear any AdsPage references pointing to this category
+      await (tx as any).adsPage
+        ?.updateMany({
+          where: { categoryId: id },
+          data: { categoryId: category.parentId ?? null },
+        })
+        .catch(() => {});
+
+      // 4. Delete the category itself
+      await tx.category.delete({ where: { id } });
+
+      return {
+        movedSubcategories: movedChildren.count,
+        movedProducts: existingMaps.length,
+        newParentId: category.parentId ?? null,
+      };
+    });
+
+    void invalidateCache('bff:categories');
+    void invalidateStorefrontCatalogCache();
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    console.error('[studio] DELETE /categories/:id failed:', err?.message || err);
+    res.status(500).json({ error: err?.message || 'Failed to delete category' });
   }
-  await prisma.category.delete({ where: { id } });
-  void invalidateCache('bff:categories');
-  res.json({ ok: true });
 });
 
 // (Coupons CRUD is mounted on /api/admin/coupons via routes/admin/coupons.ts)

@@ -173,7 +173,7 @@ export default function FeaturedSubcategories({
             return (
               <Link
                 key={sub.id}
-                href={`/${locale}/products?category=${encodeURIComponent(sub.slug)}`}
+                href={`/${locale}/products?category=${encodeURIComponent(sub.id)}`}
                 style={{ animationDelay: `${Math.min(idx * 35, 420)}ms` }}
                 className="bb-subcat-tile group relative flex min-h-[126px] flex-col items-center justify-between overflow-hidden rounded-[20px] border border-[#EFE2CE] bg-white/95 px-3 py-4 text-center shadow-[0_8px_22px_-14px_rgba(75,0,75,0.16)] transition-all duration-300 ease-out hover:-translate-y-1.5 hover:border-[#C9A86A] hover:bg-white hover:shadow-[0_18px_36px_-14px_rgba(131,2,131,0.26)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#830283]"
               >

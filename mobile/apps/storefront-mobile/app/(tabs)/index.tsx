@@ -503,7 +503,7 @@ export default function HomeScreen() {
                   <Pressable
                     key={String(sub.id)}
                     onPress={() =>
-                      router.push({ pathname: '/(tabs)/shop', params: { category: sub.slug } })
+                      router.push({ pathname: '/(tabs)/shop', params: { category: sub.id } })
                     }
                     style={({ pressed }) => [
                       styles.subcatTile,
