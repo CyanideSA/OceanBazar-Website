@@ -61,18 +61,11 @@ import {
 import { trackAdminSession } from '../../services/adminSessionService';
 import { getRedisClient } from '../../cache/redisClient';
 import {
-  buildMicrosoftAuthorizeUrl,
-  createSsoHandoffCode,
-  consumeSsoHandoffCode,
-  exchangeMicrosoftCode,
   isMicrosoftSsoConfigured,
 } from '../../services/microsoftSsoService';
 import {
-  buildGoogleAuthorizeUrl,
-  exchangeGoogleCode,
   isGoogleSsoConfigured,
 } from '../../services/googleSsoService';
-import { findAdminForMicrosoftClaims, findAdminForGoogleClaims } from '../../services/adminSsoLinkService';
 import { exchangeAndStoreMetaAccount } from '../../services/meta/metaOAuthService';
 import { requireAdminPolicy } from '../../middleware/adminPolicy';
 import { recordAdminAudit } from '../../lib/adminAudit';
@@ -394,76 +387,26 @@ router.get('/auth/sso/status', (_req: Request, res: Response) => {
   });
 });
 
-router.get('/auth/sso/microsoft/start', async (_req: Request, res: Response) => {
-  const result = await buildMicrosoftAuthorizeUrl();
-  if ('error' in result) {
-    res.status(503).json({ error: result.error });
-    return;
-  }
-  res.redirect(result.url);
+router.get('/auth/sso/microsoft/start', (_req: Request, res: Response) => {
+  res.status(410).json({
+    error: 'Microsoft sign-in has been retired. Sign in with your username, password, and Google Authenticator.',
+  });
 });
 
-router.get('/auth/sso/microsoft/callback', async (req: Request, res: Response) => {
-  const code = String(req.query.code || '');
-  const state = String(req.query.state || '');
+router.get('/auth/sso/microsoft/callback', (_req: Request, res: Response) => {
   const base = adminAppUrl();
-  if (!code || !state) {
-    res.redirect(`${base}/?sso_error=missing_params`);
-    return;
-  }
-  const exchanged = await exchangeMicrosoftCode(code, state);
-  if ('error' in exchanged) {
-    res.redirect(`${base}/?sso_error=${encodeURIComponent(exchanged.error)}`);
-    return;
-  }
-  const admin = await findAdminForMicrosoftClaims(exchanged.claims);
-  if (!admin) {
-    res.redirect(`${base}/?sso_error=not_provisioned`);
-    return;
-  }
-  const handoff = await createSsoHandoffCode({ adminId: admin.id, role: admin.role });
-  if (!handoff) {
-    res.redirect(`${base}/?sso_error=handoff_failed`);
-    return;
-  }
-  await trackAdminSession(admin.id, req).catch(() => {});
-  res.redirect(`${base}/?sso_code=${handoff}`);
+  res.redirect(`${base}/?sso_error=microsoft_retired`);
 });
 
-router.get('/auth/sso/google/start', async (_req: Request, res: Response) => {
-  const result = await buildGoogleAuthorizeUrl();
-  if ('error' in result) {
-    res.status(503).json({ error: result.error });
-    return;
-  }
-  res.redirect(result.url);
+router.get('/auth/sso/google/start', (_req: Request, res: Response) => {
+  res.status(410).json({
+    error: 'Google sign-in has been retired. Sign in with your username, password, and Google Authenticator.',
+  });
 });
 
-router.get('/auth/sso/google/callback', async (req: Request, res: Response) => {
-  const code = String(req.query.code || '');
-  const state = String(req.query.state || '');
+router.get('/auth/sso/google/callback', (_req: Request, res: Response) => {
   const base = adminAppUrl();
-  if (!code || !state) {
-    res.redirect(`${base}/?sso_error=missing_params`);
-    return;
-  }
-  const exchanged = await exchangeGoogleCode(code, state);
-  if ('error' in exchanged) {
-    res.redirect(`${base}/?sso_error=${encodeURIComponent(exchanged.error)}`);
-    return;
-  }
-  const admin = await findAdminForGoogleClaims(exchanged.claims);
-  if (!admin) {
-    res.redirect(`${base}/?sso_error=not_provisioned`);
-    return;
-  }
-  const handoff = await createSsoHandoffCode({ adminId: admin.id, role: admin.role });
-  if (!handoff) {
-    res.redirect(`${base}/?sso_error=handoff_failed`);
-    return;
-  }
-  await trackAdminSession(admin.id, req).catch(() => {});
-  res.redirect(`${base}/?sso_code=${handoff}`);
+  res.redirect(`${base}/?sso_error=sso_retired`);
 });
 
 router.get('/meta/oauth/callback', async (req: Request, res: Response) => {
@@ -494,47 +437,10 @@ router.get('/meta/oauth/callback', async (req: Request, res: Response) => {
   </script><p>Meta connected. You can close this window.</p></body></html>`);
 });
 
-router.post('/auth/sso/exchange', async (req: Request, res: Response) => {
-  const { code } = req.body as { code?: string };
-  if (!code) {
-    res.status(400).json({ error: 'code required' });
-    return;
-  }
-  const payload = await consumeSsoHandoffCode(code);
-  if (!payload) {
-    res.status(401).json({ error: 'invalid_or_expired_handoff' });
-    return;
-  }
-  const admin = await prisma.adminUser.findUnique({ where: { id: payload.adminId } });
-  if (!admin || !admin.active) {
-    res.status(401).json({ error: 'inactive' });
-    return;
-  }
-  // #region agent log
-  try {
-    const fs = await import('fs');
-    const flags = await getAdminSecurityFlags(admin.id);
-    fs.appendFileSync(
-      'debug-7c9155.log',
-      `${JSON.stringify({
-        sessionId: '7c9155',
-        runId: 'admin-2fa-reset',
-        hypothesisId: 'H3',
-        location: 'admin/index.ts:sso/exchange',
-        message: 'SSO exchange auth gate',
-        data: {
-          adminId: admin.id,
-          twoFaEnabled: flags.twoFaEnabled,
-          mustResetTwoFa: flags.mustResetTwoFa,
-          mustChangePassword: flags.mustChangePassword,
-          skipTotp: true,
-        },
-        timestamp: Date.now(),
-      })}\n`,
-    );
-  } catch { /* ignore */ }
-  // #endregion
-  await respondWithAdminAuthGate(admin, req, res, { skipTotpChallenge: true });
+router.post('/auth/sso/exchange', (_req: Request, res: Response) => {
+  res.status(410).json({
+    error: 'Single sign-on has been retired. Sign in with your username, password, and Google Authenticator.',
+  });
 });
 
 router.post('/auth/login', async (req: Request, res: Response) => {

@@ -1,4 +1,4 @@
-# OceanBazar Deployment Guide (Render + Vercel)
+# Blooming Buy Deployment Guide (Render + Vercel)
 
 This guide covers production deployment for:
 - Storefront (`frontend`) on Vercel
@@ -123,7 +123,7 @@ SMTP_HOST=
 SMTP_PORT=587
 SMTP_USER=
 SMTP_PASS=
-EMAIL_FROM=Oceanbazar <noreply@oceanbazar.com>
+EMAIL_FROM=Blooming Buy <noreply@bloomingbuy.shop>
 
 FIREBASE_API_KEY=
 FIREBASE_PROJECT_ID=

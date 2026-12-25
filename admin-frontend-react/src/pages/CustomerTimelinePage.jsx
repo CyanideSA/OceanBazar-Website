@@ -1,6 +1,7 @@
 ﻿import React, { useState, useCallback, useEffect } from "react";
 import { FiSearch, FiMail, FiMessageSquare, FiHelpCircle, FiPhone } from "react-icons/fi";
 import { adminApi } from "../lib/api";
+import { consumeDeepLink, DEEP_LINK } from "../lib/deepLink";
 import { useToast } from "../components/ToastProvider";
 import { format } from "date-fns";
 
@@ -45,10 +46,9 @@ export default function CustomerTimelinePage() {
   }, [toast]);
 
   useEffect(() => {
+    const preset = consumeDeepLink(DEEP_LINK.timeline);
+    if (!preset) return;
     try {
-      const preset = sessionStorage.getItem("oceanbazar_timeline_customer");
-      if (!preset) return;
-      sessionStorage.removeItem("oceanbazar_timeline_customer");
       setQuery(preset);
       setLoading(true);
       adminApi.communicationsSearch({ q: preset })

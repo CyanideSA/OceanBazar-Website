@@ -51,7 +51,7 @@ export function enforceMaintenanceGate() {
 
   const target =
     import.meta.env.VITE_MAINTENANCE_PAGE_URL ||
-    "https://oceanbazar.com.bd/en/maintenance";
+    "https://bloomingbuy.shop/en/maintenance";
   window.location.replace(target);
   return true;
 }

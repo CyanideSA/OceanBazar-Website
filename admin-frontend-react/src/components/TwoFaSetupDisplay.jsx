@@ -39,7 +39,7 @@ export default function TwoFaSetupDisplay({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-100/95">
+      <div className="rounded-xl border border-crm-warning/40 bg-crm-warning-dim px-3 py-2 text-[11px] text-crm-text-bright">
         <strong>Recommended:</strong> In Google Authenticator tap <strong>+</strong> →{" "}
         <strong>Enter a setup key</strong> → paste the key below (not your phone camera).
         {accountLabel ? (
@@ -65,8 +65,8 @@ export default function TwoFaSetupDisplay({
           </button>
         </div>
         {hint ? (
-          <p className="text-[11px] text-amber-400/90 font-medium">
-            The key must end with <span className="font-mono">{hint}</span>. Delete every old OceanBazar entry first.
+          <p className="text-[11px] text-crm-warning font-medium">
+            The key must end with <span className="font-mono">{hint}</span>. Delete every old authenticator entry for this account first.
           </p>
         ) : null}
         {qrMismatch ? (

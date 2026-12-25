@@ -14,6 +14,22 @@ const TIER_CONFIG = {
   Gold: { class: 'border-crm-primary/30 text-crm-primary bg-crm-primary-dim' },
 };
 
+function finiteAmount(value) {
+  if (value == null || value === "") return 0;
+  const n = typeof value === "number" ? value : Number(String(value).replace(/,/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** API sends lifetimeSpend; raw rows may use the lifetime_spend column name. */
+function lifetimeSpendOf(user) {
+  const raw = user?.lifetimeSpend ?? user?.lifetime_spend ?? user?.totalSpend ?? user?.total_spend;
+  return finiteAmount(raw);
+}
+
+function formatTaka(value) {
+  return `৳${finiteAmount(value).toLocaleString()}`;
+}
+
 export default function OBPointsPage() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -54,8 +70,8 @@ export default function OBPointsPage() {
             <FiAward size={24} />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-crm-text-bright tracking-tight">OB Points & Rewards</h2>
-            <p className="text-crm-text-dim text-sm">Manage customer loyalty points and tier assignments</p>
+            <h2 className="text-2xl font-bold text-crm-text-bright tracking-tight">Bloom Points</h2>
+            <p className="text-crm-text-dim text-sm">ব্লুম পয়েন্ট — customer loyalty balances and tiers</p>
           </div>
         </div>
       </div>
@@ -142,7 +158,7 @@ export default function OBPointsPage() {
                       </div>
                     </td>
                     <td>
-                      <span className="font-medium tabular-nums text-crm-text-dim">৳{Number(user.lifetimeSpend).toLocaleString()}</span>
+                      <span className="font-medium tabular-nums text-crm-text-dim">{formatTaka(lifetimeSpendOf(user))}</span>
                     </td>
                     <td>
                       <button 

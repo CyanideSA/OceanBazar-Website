@@ -32,11 +32,31 @@
     }
   }
 
+  html {
+    font-family: Poppins, system-ui, -apple-system, sans-serif;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: "Playfair Display", Georgia, serif;
+    letter-spacing: -0.02em;
+  }
+
   body {
     @apply font-sans antialiased;
     background-color: var(--crm-bg);
     color: var(--crm-text);
     font-weight: 500;
+    background-image:
+      radial-gradient(ellipse 80% 42% at 0% -8%, rgba(216, 180, 254, 0.34), transparent 52%),
+      radial-gradient(ellipse 60% 36% at 100% -6%, rgba(251, 207, 232, 0.4), transparent 48%);
+  }
+
+  :root[data-crm-theme="dark"] body {
+    background-image:
+      radial-gradient(ellipse 70% 40% at 0% -10%, rgba(75, 0, 75, 0.55), transparent 55%),
+      radial-gradient(ellipse 50% 36% at 100% 0%, rgba(46, 10, 113, 0.45), transparent 50%);
   }
 
   ::-webkit-scrollbar {
@@ -72,8 +92,9 @@
   .crm-card {
     background-color: var(--crm-bg-alt);
     border: 1px solid var(--crm-border);
-    border-radius: var(--crm-radius-md);
-    @apply p-4 shadow-sm;
+    border-radius: var(--crm-radius-lg);
+    box-shadow: var(--crm-shadow-sm);
+    @apply p-4;
   }
 
   .crm-card-interactive {
@@ -94,7 +115,7 @@
   }
 
   .crm-btn {
-    @apply inline-flex items-center justify-center px-4 py-2 font-semibold transition-all rounded-md;
+    @apply inline-flex items-center justify-center px-4 py-2 font-semibold transition-all rounded-xl;
     background-color: var(--crm-bg-hover);
     border: 1px solid var(--crm-border);
     color: var(--crm-text-bright);
@@ -149,7 +170,7 @@
   }
 
   .crm-input {
-    @apply w-full px-3 py-2 rounded-md transition-all text-sm font-semibold;
+    @apply w-full px-3 py-2 rounded-xl transition-all text-sm font-semibold;
     background-color: var(--crm-bg-card);
     border: 1px solid var(--crm-border-strong);
     color: var(--crm-text-bright);
@@ -226,6 +247,7 @@
   @apply h-full overflow-y-auto overflow-x-hidden transition-all flex flex-col;
   background-color: var(--crm-bg-alt);
   border-right: 1px solid var(--crm-border);
+  box-shadow: inset 3px 0 0 #E6C27A;
   width: var(--crm-sidebar-width);
 }
 
@@ -240,8 +262,9 @@
 .crm-topbar {
   @apply flex items-center justify-between px-6 shrink-0 transition-all;
   height: var(--crm-topbar-height);
-  background-color: var(--crm-bg-alt);
+  background-color: color-mix(in srgb, var(--crm-bg-alt) 92%, transparent);
   border-bottom: 1px solid var(--crm-border);
+  backdrop-filter: blur(10px);
 }
 
 .crm-content {

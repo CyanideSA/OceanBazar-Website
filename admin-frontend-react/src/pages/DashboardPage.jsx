@@ -25,7 +25,7 @@ const STATUS_COLORS = {
   returned: "var(--crm-danger)",
 };
 
-const PIE_COLORS = ["#1f6feb", "#238636", "#d29922", "#da3633", "#8957e5"];
+const PIE_COLORS = ["#830283", "#1A7F37", "#E6C27A", "#CF222E", "#4D0078"];
 
 const ACTIVITY_ICONS = {
   order: FiShoppingCart,
@@ -525,7 +525,7 @@ function AiInsightsPanel() {
           AI Insights
         </h3>
         <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-crm-bg-hover text-crm-text-dim">
-          {insights.mlConfigured ? "ML active" : "Heuristic mode"}
+          {insights.mlConfigured ? "Model" : "On-site forecast"}
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

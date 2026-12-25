@@ -140,7 +140,7 @@ export default function SeoCenterPage() {
             <input className="crm-input flex-1" placeholder="Entity ID (e.g. A3F2B1C9)" value={genId} onChange={(e) => setGenId(e.target.value)} />
             <button onClick={generateOne} disabled={busy} className="crm-btn-primary whitespace-nowrap">Generate</button>
           </div>
-          <p className="text-xs text-crm-text-dim">Uses the AI/ML service when configured, otherwise high-quality heuristic templates.</p>
+          <p className="text-xs text-crm-text-dim">Writes titles, descriptions, and keywords from the catalog.</p>
         </div>
 
         <div className="crm-card space-y-3">

@@ -4,6 +4,7 @@ import {
   FiClock, FiX, FiBox, FiCheckSquare
 } from "react-icons/fi";
 import { adminApi } from "../lib/api";
+import { consumeDeepLink, DEEP_LINK } from "../lib/deepLink";
 import { useToast } from "../components/ToastProvider";
 import OrderSnapshot from "../components/OrderSnapshot";
 import CourierBookingModal from "../components/CourierBookingModal";
@@ -119,14 +120,11 @@ export default function OrdersPage({ initialSearch = "", liveTick = 0, onOpenCus
 
   useEffect(() => {
     let id = initialSearch;
-    try {
-      const fromSs = sessionStorage.getItem("oceanbazar_order_detail");
-      if (fromSs) {
-        sessionStorage.removeItem("oceanbazar_order_detail");
-        id = fromSs;
-        setSearchTerm(fromSs);
-      }
-    } catch { /* ignore */ }
+    const fromSs = consumeDeepLink(DEEP_LINK.order);
+    if (fromSs) {
+      id = fromSs;
+      setSearchTerm(fromSs);
+    }
     if (id && String(id).length >= 6) {
       openDetail(id);
     }

@@ -61,7 +61,7 @@ export default function ClientErrorsPage({ onOpenCustomer }) {
             Storefront Error Reports
           </h1>
           <p className="text-sm text-crm-text-dim mt-1">
-            Full snapshots from <code className="text-xs">/error</code> and error boundaries on oceanbazar.com.bd
+            Full snapshots from <code className="text-xs">/error</code> and error boundaries on the Blooming Buy storefront
           </p>
         </div>
         <button type="button" onClick={load} className="crm-btn-secondary inline-flex items-center gap-2">
