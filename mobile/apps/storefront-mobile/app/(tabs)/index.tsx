@@ -61,42 +61,25 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const HERO_WIDTH = SCREEN_WIDTH - 24;
 const BRAND_LOGO = require('../../assets/bloomingbuy-logo.png');
 
-const DEFAULT_THE_EDIT = [
-  {
-    key: 'nails',
-    titleEn: 'Nails',
-    titleBn: 'নেলস',
-    query: 'nails',
-    bg: '#FCE8F6',
-    border: '#F0C7E6',
-    accent: '#830283',
-  },
-  {
-    key: 'tops',
-    titleEn: 'Tops',
-    titleBn: 'টপস',
-    query: 'tops',
-    bg: '#EFEAFE',
-    border: '#D5C7FA',
-    accent: '#4B004B',
-  },
-  {
-    key: 'masks',
-    titleEn: 'Sheet Masks',
-    titleBn: 'শিট মাস্ক',
-    query: 'sheet mask',
-    bg: '#FDECEF',
-    border: '#F7CDD6',
-    accent: '#9A2448',
-  },
-];
-
-const EDIT_PALETTES = [
-  { bg: '#FCE8F6', border: '#F0C7E6', accent: '#830283' },
-  { bg: '#EFEAFE', border: '#D5C7FA', accent: '#4B004B' },
-  { bg: '#FDECEF', border: '#F7CDD6', accent: '#9A2448' },
-  { bg: '#FAF0DC', border: '#E7D1A4', accent: '#8B621A' },
-];
+function flattenSubcategories(tree: any[]): any[] {
+  const out: any[] = [];
+  const seen = new Set<string>();
+  const walk = (nodes: any[], depth: number) => {
+    const sorted = [...nodes].sort((a, b) => Number(a?.sortOrder ?? 0) - Number(b?.sortOrder ?? 0));
+    for (const node of sorted) {
+      if (!node || !node.id || !node.slug) continue;
+      if ((depth > 0 || Boolean(node.parentId)) && !seen.has(String(node.id))) {
+        seen.add(String(node.id));
+        out.push(node);
+      }
+      if (Array.isArray(node.children) && node.children.length > 0) {
+        walk(node.children, depth + 1);
+      }
+    }
+  };
+  walk(Array.isArray(tree) ? tree : [], 0);
+  return out;
+}
 
 function parseAspectRatio(raw?: string | number | null, fallback = 8 / 3): number {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0.3 && raw < 5) return raw;
@@ -165,6 +148,10 @@ export default function HomeScreen() {
   const [newsletterDone, setNewsletterDone] = useState(false);
 
   const settingsQ = useQuery({ queryKey: ['settings'], queryFn: storefrontApi.settings });
+  const categoriesQ = useQuery({
+    queryKey: ['categories-tree', locale],
+    queryFn: () => storefrontApi.categories(locale).catch(() => ({ categories: [] })),
+  });
   const topBrandsQ = useQuery({
     queryKey: ['top-brands'],
     queryFn: () => storefrontApi.topBrands().catch(() => ({ brands: [] })),
@@ -246,11 +233,14 @@ export default function HomeScreen() {
     ? settingsQ.data.frequentlySearched
     : [];
 
-  // Web-Parity "The Edit" (uses CRM homepageEdits when configured, falls back to exact Web Nails / Tops / Sheet Masks)
-  const rawEdits: Array<any> = Array.isArray(settingsQ.data?.homepageEdits)
-    ? settingsQ.data.homepageEdits.filter((e: any) => e && (e.titleEn || e.titleBn || e.title))
-    : [];
-  const editCards = rawEdits.length > 0 ? rawEdits : DEFAULT_THE_EDIT;
+  // All subcategories flattened dynamically from live Blooming Buy categories tree
+  const subcategories: Array<any> = flattenSubcategories(
+    Array.isArray(categoriesQ.data?.categories)
+      ? categoriesQ.data.categories
+      : Array.isArray(categoriesQ.data)
+        ? categoriesQ.data
+        : [],
+  );
 
   const topBrands: Array<any> = Array.isArray(topBrandsQ.data?.brands)
     ? topBrandsQ.data.brands
@@ -265,6 +255,7 @@ export default function HomeScreen() {
   const onRefresh = () => {
     void Promise.all([
       settingsQ.refetch(),
+      categoriesQ.refetch(),
       topBrandsQ.refetch(),
       featuredQ.refetch(),
       bestRatedQ.refetch(),
@@ -476,60 +467,78 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* 4. THE EDIT (Exact Web ShopTheEdit: Nails · Tops · Sheet Masks — Replaces Shop by Category) */}
-        <View style={styles.section}>
-          <SectionHeader
-            eyebrow={isBn ? 'দ্য এডিট' : 'The edit'}
-            title={isBn ? 'এই মুহূর্তে আমাদের পছন্দ' : 'Shop what we love right now'}
-            actionLabel={isBn ? 'সব দেখুন' : 'View all'}
-            onActionPress={() => router.push('/(tabs)/shop')}
-            locale={locale}
-          />
-          <View style={styles.editStack}>
-            {editCards.slice(0, 6).map((ed: any, idx: number) => {
-              const pal = EDIT_PALETTES[idx % EDIT_PALETTES.length];
-              const title = isBn
-                ? ed.titleBn || ed.titleEn || ed.title || 'Blooming Edit'
-                : ed.titleEn || ed.title || ed.titleBn || 'Blooming Edit';
-              const img = ed.imageUrl ? optimizeCloudinaryUrl(ed.imageUrl, 640) : '';
-              const query = ed.query || title;
-              return (
-                <Pressable
-                  key={ed.key || ed.id || idx}
-                  onPress={() => navigateInternalLink(ed.href || ed.link || ed.linkUrl, query)}
-                  style={[
-                    styles.theEditCard,
-                    {
-                      backgroundColor: ed.bg || pal.bg,
-                      borderColor: ed.border || pal.border,
-                    },
-                  ]}
-                >
-                  {img ? (
-                    <Image source={{ uri: img }} style={styles.theEditImg} contentFit="cover" />
-                  ) : null}
-                  <View style={styles.theEditRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.theEditEyebrow}>{isBn ? 'কালেকশন' : 'COLLECTION'}</Text>
-                      <Text
-                        style={[
-                          styles.theEditTitle,
-                          { fontFamily: getFontFamily(locale, 'heading'), color: ed.accent || pal.accent },
-                        ]}
-                      >
-                        {title}
-                      </Text>
+        {/* 4. FEATURED SUB-CATEGORIES ICON BUTTON GRID (Blooming Buy Luxury Style) */}
+        {subcategories.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.subcatHeader}>
+              <View style={styles.subcatEyebrowPill}>
+                <Image
+                  source={{ uri: 'https://bloomingbuy.shop/brand/blooming-butterfly.png' }}
+                  style={{ width: 14, height: 14 }}
+                  contentFit="contain"
+                />
+                <Text style={styles.subcatEyebrowText}>
+                  {isBn ? 'ফিচার্ড সাব-ক্যাটাগরি' : 'FEATURED CATEGORIES'}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.subcatHeading,
+                  { fontFamily: getFontFamily(locale, 'heading') },
+                ]}
+              >
+                {isBn ? 'আপনার পছন্দের সাব-ক্যাটাগরি' : 'Featured Category'}
+              </Text>
+              <Text style={styles.subcatSub}>
+                {isBn
+                  ? 'সাব-ক্যাটাগরি থেকে আপনার পছন্দের বিউটি ও লাইফস্টাইল পণ্য বেছে নিন!'
+                  : 'Get your desired beauty & lifestyle essentials!'}
+              </Text>
+            </View>
+            <View style={styles.subcatGrid}>
+              {subcategories.map((sub: any) => {
+                const name = isBn ? (sub.nameBn?.trim() || sub.nameEn) : sub.nameEn;
+                const imgUri = sub.imageUrl ? normalizeMediaUrl(sub.imageUrl) : '';
+                return (
+                  <Pressable
+                    key={String(sub.id)}
+                    onPress={() =>
+                      router.push({ pathname: '/(tabs)/shop', params: { category: sub.slug } })
+                    }
+                    style={({ pressed }) => [
+                      styles.subcatTile,
+                      pressed && styles.subcatTilePressed,
+                    ]}
+                  >
+                    <View style={styles.subcatIconBox}>
+                      {imgUri ? (
+                        <Image
+                          source={{ uri: imgUri }}
+                          style={styles.subcatIconImg}
+                          contentFit="contain"
+                          transition={180}
+                        />
+                      ) : sub.icon ? (
+                        <Text style={styles.subcatEmoji}>{sub.icon}</Text>
+                      ) : (
+                        <Sparkles size={24} color={STOREFRONT_COLORS.plum} />
+                      )}
                     </View>
-                    <View style={styles.theEditBrowsePill}>
-                      <Text style={styles.theEditBrowseText}>{isBn ? 'দেখুন' : 'Browse'}</Text>
-                      <ArrowUpRight size={14} color={STOREFRONT_COLORS.plum} />
-                    </View>
-                  </View>
-                </Pressable>
-              );
-            })}
+                    <Text
+                      style={[
+                        styles.subcatLabel,
+                        isBn && { lineHeight: 17 },
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {/* 5. TOP BRANDS ROW */}
         {topBrands.length > 0 ? (
@@ -907,49 +916,94 @@ const styles = StyleSheet.create({
   searchChipText: { fontSize: 12.5, fontWeight: '600', color: STOREFRONT_COLORS.plum },
   section: { marginTop: 20 },
   hRail: { paddingHorizontal: 16, gap: 12 },
-  editStack: { paddingHorizontal: 16, gap: 10 },
-  theEditCard: {
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    padding: 16,
-    gap: 10,
-    overflow: 'hidden',
+  subcatHeader: {
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 14,
+    gap: 5,
   },
-  theEditImg: {
-    width: '100%',
-    height: 116,
-    borderRadius: RADIUS.lg,
-  },
-  theEditRow: {
+  subcatEyebrowPill: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: '#E5CE9E',
+    backgroundColor: '#FFFFFF',
+  },
+  subcatEyebrowText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: '#9A742A',
+  },
+  subcatHeading: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: STOREFRONT_COLORS.plum,
+    textAlign: 'center',
+  },
+  subcatSub: {
+    fontSize: 12.5,
+    color: STOREFRONT_COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  subcatGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 12,
+    gap: 10,
+  },
+  subcatTile: {
+    width: (SCREEN_WIDTH - 44) / 3,
+    minHeight: 112,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#EFE2CE',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 12,
+    shadowColor: '#4B004B',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
-  theEditEyebrow: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-    color: STOREFRONT_COLORS.textMuted,
-    textTransform: 'uppercase',
+  subcatTilePressed: {
+    borderColor: '#C9A86A',
+    backgroundColor: '#FDF6FA',
+    transform: [{ scale: 0.96 }],
   },
-  theEditTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  theEditBrowsePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: RADIUS.pill,
-    backgroundColor: 'rgba(255,255,255,0.88)',
+  subcatIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#FAF8F4',
     borderWidth: 1,
-    borderColor: STOREFRONT_COLORS.border,
+    borderColor: '#F2E4C6',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  theEditBrowseText: { fontSize: 12, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  subcatIconImg: {
+    width: 40,
+    height: 40,
+  },
+  subcatEmoji: {
+    fontSize: 26,
+  },
+  subcatLabel: {
+    marginTop: 8,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#261430',
+    textAlign: 'center',
+    lineHeight: 15,
+  },
   brandPillCard: {
     flexDirection: 'row',
     alignItems: 'center',

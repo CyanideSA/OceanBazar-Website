@@ -169,7 +169,13 @@ function RefundPayoutForm({ returnId, locale, onSaved }: { returnId: string; loc
             style={[styles.methodChip, method === m && styles.methodChipActive]}
           >
             <Text style={[styles.methodText, method === m && { color: '#FFFFFF' }]}>
-              {m === 'bank_transfer' ? 'Bank' : m.toUpperCase()}
+              {m === 'bank_transfer'
+                ? isBn ? 'ব্যাংক' : 'Bank'
+                : m === 'bkash'
+                  ? isBn ? 'বিকাশ' : 'BKASH'
+                  : m === 'nagad'
+                    ? isBn ? 'নগদ' : 'NAGAD'
+                    : isBn ? 'রকেট' : 'ROCKET'}
             </Text>
           </Pressable>
         ))}
@@ -177,7 +183,11 @@ function RefundPayoutForm({ returnId, locale, onSaved }: { returnId: string; loc
       <TextInput
         value={accountNumber}
         onChangeText={setAccountNumber}
-        placeholder={method === 'bank_transfer' ? 'Bank Account Number *' : 'Mobile Wallet Number (01XXXXXXXXX) *'}
+        placeholder={
+          method === 'bank_transfer'
+            ? isBn ? 'ব্যাংক অ্যাকাউন্ট নম্বর *' : 'Bank Account Number *'
+            : isBn ? 'মোবাইল ওয়ালেট নম্বর (01XXXXXXXXX) *' : 'Mobile Wallet Number (01XXXXXXXXX) *'
+        }
         placeholderTextColor={STOREFRONT_COLORS.textMuted}
         style={styles.input}
       />
@@ -193,14 +203,14 @@ function RefundPayoutForm({ returnId, locale, onSaved }: { returnId: string; loc
           <TextInput
             value={bankName}
             onChangeText={setBankName}
-            placeholder="Bank Name *"
+            placeholder={isBn ? 'ব্যাংকের নাম *' : 'Bank Name *'}
             placeholderTextColor={STOREFRONT_COLORS.textMuted}
             style={styles.input}
           />
           <TextInput
             value={branchName}
             onChangeText={setBranchName}
-            placeholder="Branch Name"
+            placeholder={isBn ? 'শাখার নাম' : 'Branch Name'}
             placeholderTextColor={STOREFRONT_COLORS.textMuted}
             style={styles.input}
           />
@@ -372,13 +382,32 @@ export default function ReturnsScreen() {
               <View key={r.id} style={styles.card}>
                 <View style={styles.rowBetween}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.orderTitle}>Order #{r.order?.orderNumber || r.order_id || r.orderId}</Text>
+                    <Text style={styles.orderTitle}>
+                      {isBn ? 'অর্ডার' : 'Order'} #{r.order?.orderNumber || r.order_id || r.orderId}
+                    </Text>
                     <Text style={styles.muted}>
-                      {r.created_at || r.createdAt ? new Date(r.created_at || r.createdAt).toLocaleDateString() : ''}
-                      {r.refund_amount ? ` · Refund: ${formatBdt(Number(r.refund_amount), locale)}` : ''}
+                      {r.created_at || r.createdAt ? new Date(r.created_at || r.createdAt).toLocaleDateString(isBn ? 'bn-BD' : 'en-GB') : ''}
+                      {r.refund_amount ? ` · ${isBn ? 'রিফান্ড:' : 'Refund:'} ${formatBdt(Number(r.refund_amount), locale)}` : ''}
                     </Text>
                   </View>
-                  <BadgePill label={st.replace(/_/g, ' ').toUpperCase()} tone={st === 'refunded' ? 'success' : st === 'rejected' ? 'danger' : 'plum'} />
+                  <BadgePill
+                    label={
+                      isBn
+                        ? ({
+                            pending: 'পর্যালোচনাধীন',
+                            approved: 'অনুমোদিত',
+                            courier_booked: 'পিকআপ বুকড',
+                            received: 'গৃহীত',
+                            under_review: 'যাচাই চলছে',
+                            refund_eligible: 'রিফান্ড যোগ্য',
+                            refunded: 'রিফান্ড সম্পন্ন',
+                            rejected: 'প্রত্যাখ্যাত',
+                            closed: 'বন্ধ',
+                          }[st] || st.replace(/_/g, ' ').toUpperCase())
+                        : st.replace(/_/g, ' ').toUpperCase()
+                    }
+                    tone={st === 'refunded' ? 'success' : st === 'rejected' ? 'danger' : 'plum'}
+                  />
                 </View>
 
                 <ReturnAnimatedTimeline status={st} locale={locale} />

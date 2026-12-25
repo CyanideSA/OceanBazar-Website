@@ -619,7 +619,7 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
   const uploadLogo = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
     if (res.canceled || !res.assets?.[0]?.uri) return;
     const up = await uploadAdminMediaFile(res.assets[0].uri, { folder: 'logos' });
     if (up.url) setLogoLight(up.url);
@@ -718,16 +718,6 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
             'Frequently Searched',
             freqSearched.split(',').filter((x) => x.trim()).length,
             <FieldInput palette={palette} value={freqSearched} onChangeText={setFreqSearched} multiline placeholder="Comma-separated chips…" />,
-          )}
-          {renderCollapsible(
-            'edits',
-            'The Edit Showcase',
-            edits.length,
-            edits.map((e, i) => (
-              <Text key={i} style={{ color: palette.textSecondary, fontSize: 12 }}>
-                • {e.titleEn || e.title || `Edit #${i + 1}`} → {e.href || e.link || '/products'}
-              </Text>
-            )),
           )}
         </>
       )}

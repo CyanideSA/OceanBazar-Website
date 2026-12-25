@@ -10,7 +10,7 @@ const MAX_BYTES = 50 * 1024 * 1024;
 export default function MultiMediaUploader({
   assets,
   onChange,
-  accept = "image/*",
+  accept = "image/*,image/gif,.gif",
   folder = "products",
   maxCount = 20,
   preview = "image",
@@ -114,7 +114,7 @@ export default function MultiMediaUploader({
            "Drop files here or click to select"}
         </p>
         <p className="text-xs text-crm-text-muted mt-1">
-          {hint || (isVideo ? "MP4, MOV, WEBM supported · up to 50 MB" : isBanner ? "Recommended: 1200x400px" : "Supports JPG, PNG, WEBP")}
+          {hint || (isVideo ? "MP4, MOV, WEBM supported · up to 50 MB" : isBanner ? "Recommended: 1200x400px · JPG, PNG, WEBP, GIF" : "Supports JPG, PNG, WEBP, Animated GIF")}
           {` · Max ${maxCount}`}
         </p>
         {uploading && <p className="text-xs text-crm-primary mt-2 font-medium animate-pulse">{progressText || "Uploading…"}</p>}

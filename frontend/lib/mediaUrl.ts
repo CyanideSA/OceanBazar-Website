@@ -29,6 +29,8 @@ export function cloudinaryUrl(
 ): string {
   const resolved = getMediaUrl(url);
   if (!resolved || !resolved.includes('res.cloudinary.com')) return resolved;
+  // Preserve animated GIFs untouched so animation frames are never frozen or stripped
+  if (/\.gif(\?|#|$)/i.test(resolved)) return resolved;
 
   const transforms: string[] = ['f_auto', 'q_auto'];
   if (opts?.width) transforms.push(`w_${opts.width}`);

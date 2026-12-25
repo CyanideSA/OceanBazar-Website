@@ -5,7 +5,7 @@ import FrequentlySearched from '@/components/home/FrequentlySearched';
 import ProductBanners from '@/components/home/ProductBanners';
 import TopBrandsRow from '@/components/home/TopBrandsRow';
 import ProductSection from '@/components/home/ProductSection';
-import ShopTheEdit from '@/components/home/ShopTheEdit';
+import FeaturedSubcategories from '@/components/home/FeaturedSubcategories';
 import TrustBadgesSection from '@/components/home/TrustBadgesSection';
 import HomeTestimonials from '@/components/home/HomeTestimonials';
 import HomeBlogSlideshow from '@/components/home/HomeBlogSlideshow';
@@ -27,10 +27,6 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
     (Array.isArray(catalog?.frequentlySearched) && catalog.frequentlySearched.length > 0
       ? catalog.frequentlySearched
       : settings?.frequentlySearched) || [];
-  const homepageEdits =
-    (Array.isArray(catalog?.homepageEdits) && catalog.homepageEdits.length > 0
-      ? catalog.homepageEdits
-      : settings?.homepageEdits) || [];
   const trustBadges =
     (Array.isArray(catalog?.trustBadges) && catalog.trustBadges.length > 0
       ? catalog.trustBadges
@@ -51,7 +47,7 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
       />
       <ProductBanners />
       <FrequentlySearched initialTerms={frequentlySearched as never} />
-      <ShopTheEdit initialEdits={homepageEdits as never} />
+      <FeaturedSubcategories initialCategories={catalog?.categories} />
       <TopBrandsRow initialBrands={catalog?.brands} />
       <ProductSection titleKey="featured" initialProducts={catalog?.sections?.featured?.products} />
       <ProductSection titleKey="bestRated" initialProducts={catalog?.sections?.bestRated?.products} />

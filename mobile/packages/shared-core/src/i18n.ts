@@ -68,6 +68,7 @@ export function optimizeCloudinaryUrl(url: string | null | undefined, width = 60
   const raw = normalizeMediaUrl(url);
   if (!raw) return '';
   if (!raw.includes('res.cloudinary.com') || !raw.includes('/image/upload/')) return raw;
+  if (/\.gif(\?|#|$)/i.test(raw)) return raw;
   if (raw.includes('/f_auto') || raw.includes(',w_')) return raw;
   return raw.replace('/image/upload/', `/image/upload/f_auto,q_auto:good,w_${width},c_limit/`);
 }

@@ -24,9 +24,10 @@ export function cloudinaryTransforms(opts: CldOpts = {}): string {
   return parts.join(',');
 }
 
-/** If `url` is a res.cloudinary.com image URL, inject transforms after /upload/. */
+/** If `url` is a res.cloudinary.com image URL, inject transforms after /upload/. Preserves animated GIFs natively. */
 export function optimizeCloudinaryUrl(url: string, opts: CldOpts = {}): string {
   if (!url || !url.includes('res.cloudinary.com')) return url;
+  if (/\.gif(\?|#|$)/i.test(url)) return url;
   const marker = '/image/upload/';
   const i = url.indexOf(marker);
   if (i === -1) return url;

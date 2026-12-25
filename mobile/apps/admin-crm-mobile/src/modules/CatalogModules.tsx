@@ -622,13 +622,14 @@ export function BlogModule({ palette }: { palette: AdminPalette }) {
   const uploadMedia = async (asCover: boolean) => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.85 });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 1 });
     if (res.canceled || !res.assets?.[0]?.uri) return;
     setUploading(true);
     try {
       const asset = res.assets[0];
       const up = await uploadAdminMediaFile(asset.uri, {
         folder: asCover ? 'blog/covers' : 'blog/images',
+        mimeType: asset.mimeType || undefined,
         isVideo: asset.type === 'video',
       });
       if (up.url) {

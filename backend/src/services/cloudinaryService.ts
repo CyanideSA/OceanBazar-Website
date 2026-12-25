@@ -20,6 +20,13 @@ export interface UploadResult {
 
 // ─── Core upload helper ───────────────────────────────────────────────────────
 
+/** Detect GIF87a / GIF89a magic bytes so animated GIFs never get stripped or synchronously re-encoded by Cloudinary. */
+function isGifBuffer(buffer: Buffer): boolean {
+  if (!buffer || buffer.length < 6) return false;
+  const sig = buffer.toString('ascii', 0, 6);
+  return sig === 'GIF87a' || sig === 'GIF89a';
+}
+
 export async function uploadMedia(
   buffer: Buffer,
   folder: string,
@@ -30,22 +37,24 @@ export async function uploadMedia(
     allowedFormats?: string[];
   } = {}
 ): Promise<UploadResult> {
-  const resourceType = options.resourceType || 'auto';
+  const isGif = isGifBuffer(buffer);
+  const resourceType = isGif ? 'image' : (options.resourceType || 'auto');
   const cleanFolder = String(folder || 'media').replace(/^\/+|\/+$/g, '') || 'media';
   const targetFolder = cleanFolder.startsWith('bloomingbuy/') ? cleanFolder : `bloomingbuy/${cleanFolder}`;
 
-  // Cloudinary rejects `fetch_format: 'auto'` on video uploads (causes 500 General Error / 400)
-  // and eager `quality: 'auto'` on videos stalls or fails synchronous uploads.
+  // Cloudinary rejects `fetch_format: 'auto'` on video uploads and synchronous `quality: 'auto'`
+  // transformations can fail or flatten animated GIFs. Preserve animated GIFs natively.
+  const safeTransformation = isGif ? undefined : options.transformation;
   const uploadOpts: Record<string, unknown> = {
     folder: targetFolder,
     resource_type: resourceType,
     overwrite: true,
     ...(options.publicId ? { public_id: options.publicId } : {}),
-    ...(options.transformation ? { transformation: options.transformation } : {}),
+    ...(safeTransformation ? { transformation: safeTransformation } : {}),
     ...(options.allowedFormats ? { allowed_formats: options.allowedFormats } : {}),
   };
 
-  if (resourceType === 'image') {
+  if (resourceType === 'image' && !isGif) {
     uploadOpts.quality = 'auto';
   } else if (resourceType === 'video') {
     uploadOpts.chunk_size = 6_000_000;
@@ -94,10 +103,11 @@ export async function uploadImage(buffer: Buffer, folder: string, options: { pub
 // ─── Specific upload helpers ──────────────────────────────────────────────────
 
 export async function uploadProductImage(buffer: Buffer, productId: string, index: number): Promise<UploadResult> {
+  const isGif = isGifBuffer(buffer);
   return uploadMedia(buffer, 'products', {
     publicId: `${productId}-${index}`,
     resourceType: 'image',
-    transformation: { quality: 'auto', fetch_format: 'auto' },
+    ...(isGif ? {} : { transformation: { quality: 'auto', fetch_format: 'auto' } }),
   });
 }
 

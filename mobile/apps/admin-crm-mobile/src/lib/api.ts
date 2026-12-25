@@ -41,11 +41,13 @@ export async function uploadAdminMediaFile(
         : ext === 'webm'
           ? 'video/webm'
           : 'video/mp4'
-      : ext === 'png'
-        ? 'image/png'
-        : ext === 'webp'
-          ? 'image/webp'
-          : 'image/jpeg');
+      : ext === 'gif'
+        ? 'image/gif'
+        : ext === 'png'
+          ? 'image/png'
+          : ext === 'webp'
+            ? 'image/webp'
+            : 'image/jpeg');
 
   form.append('file', { uri, name: rawName, type: mime } as unknown as Blob);
   if (options?.folder) form.append('folder', options.folder);

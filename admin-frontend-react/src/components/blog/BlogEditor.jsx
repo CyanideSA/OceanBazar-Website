@@ -45,7 +45,7 @@ import BlogPreviewModal from "./BlogPreviewModal";
 import "./blog-editor.css";
 
 const STOREFRONT_BASE = (import.meta.env.VITE_STOREFRONT_URL || "https://bloomingbuy.shop").replace(/\/$/, "");
-const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
 function buildExtensions(placeholderText) {
@@ -121,7 +121,7 @@ export default function BlogEditor({ postId, groups = [], onGroupsChanged, onBac
         const isVideo = hintKind === "video" || file.type.startsWith("video/");
         const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
         if (file.size > maxBytes) {
-          toast.error(`${file.name} exceeds ${isVideo ? "50 MB" : "15 MB"} limit`);
+          toast.error(`${file.name} exceeds ${isVideo ? "50 MB" : "25 MB"} limit`);
           continue;
         }
         validFiles.push({ file, isVideo });
@@ -172,7 +172,7 @@ export default function BlogEditor({ postId, groups = [], onGroupsChanged, onBac
     editorProps: {
       handleDrop: (_view, event) => {
         const files = Array.from(event.dataTransfer?.files || []).filter(
-          (f) => f.type.startsWith("image/") || f.type.startsWith("video/")
+          (f) => f.type.startsWith("image/") || f.type.startsWith("video/") || /\.gif$/i.test(f.name || "")
         );
         if (!files.length) return false;
         event.preventDefault();
@@ -180,7 +180,9 @@ export default function BlogEditor({ postId, groups = [], onGroupsChanged, onBac
         return true;
       },
       handlePaste: (_view, event) => {
-        const files = Array.from(event.clipboardData?.files || []).filter((f) => f.type.startsWith("image/"));
+        const files = Array.from(event.clipboardData?.files || []).filter(
+          (f) => f.type.startsWith("image/") || /\.gif$/i.test(f.name || "")
+        );
         if (!files.length) return false;
         event.preventDefault();
         uploadFilesToEditor(files, "image", editorEn);
@@ -196,7 +198,7 @@ export default function BlogEditor({ postId, groups = [], onGroupsChanged, onBac
     editorProps: {
       handleDrop: (_view, event) => {
         const files = Array.from(event.dataTransfer?.files || []).filter(
-          (f) => f.type.startsWith("image/") || f.type.startsWith("video/")
+          (f) => f.type.startsWith("image/") || f.type.startsWith("video/") || /\.gif$/i.test(f.name || "")
         );
         if (!files.length) return false;
         event.preventDefault();
@@ -204,7 +206,9 @@ export default function BlogEditor({ postId, groups = [], onGroupsChanged, onBac
         return true;
       },
       handlePaste: (_view, event) => {
-        const files = Array.from(event.clipboardData?.files || []).filter((f) => f.type.startsWith("image/"));
+        const files = Array.from(event.clipboardData?.files || []).filter(
+          (f) => f.type.startsWith("image/") || /\.gif$/i.test(f.name || "")
+        );
         if (!files.length) return false;
         event.preventDefault();
         uploadFilesToEditor(files, "image", editorBn);
@@ -656,7 +660,7 @@ export default function BlogEditor({ postId, groups = [], onGroupsChanged, onBac
               <label className="flex items-center justify-center gap-1.5 cursor-pointer rounded-lg border border-dashed border-[#C9A86A] bg-[#FAF8F4] py-2.5 text-xs font-semibold text-[#4B004B] hover:bg-[#F2E4C6]/40">
                 {coverUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                 <span>{coverUploading ? "Uploading…" : coverImageUrl ? "Replace Cover Image" : "Upload Cover Image"}</span>
-                <input type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} disabled={coverUploading} />
+                <input type="file" accept="image/*,image/gif,.gif" className="hidden" onChange={handleCoverUpload} disabled={coverUploading} />
               </label>
               <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
                 <input

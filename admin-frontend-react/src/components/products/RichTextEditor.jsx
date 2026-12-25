@@ -234,13 +234,13 @@ export default function RichTextEditor({ value, onChange, placeholder = "Write p
         <ToolbarBtn title="Insert Link" onClick={handleInsertLink}>🔗 Link</ToolbarBtn>
         <button
           type="button"
-          title="Insert Image"
+          title="Insert Image or Animated GIF"
           disabled={imageUploading}
           onMouseDown={saveSelection}
           onClick={() => imageInputRef.current?.click()}
           className="px-1.5 py-1 rounded text-xs font-medium transition-colors select-none disabled:opacity-40 text-crm-text hover:bg-crm-bg-hover hover:text-crm-text-bright"
         >
-          {imageUploading ? "Uploading…" : "🖼 Image"}
+          {imageUploading ? "Uploading…" : "🖼 Image / GIF"}
         </button>
         <ToolbarSep />
         <ToolbarBtn title="Clear Formatting" onClick={() => exec("removeFormat")}>✕ Clear</ToolbarBtn>
@@ -332,11 +332,11 @@ export default function RichTextEditor({ value, onChange, placeholder = "Write p
         </div>
       )}
 
-      {/* Hidden image file input */}
+      {/* Hidden image/GIF file input */}
       <input
         ref={imageInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,image/gif,.gif"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -355,7 +355,9 @@ export default function RichTextEditor({ value, onChange, placeholder = "Write p
         style={{ minHeight }}
         className="px-4 py-3 text-sm text-crm-text-bright outline-none overflow-y-auto focus:ring-0 rte-editor"
         onPaste={(e) => {
-          const files = Array.from(e.clipboardData?.files || []).filter((f) => f.type?.startsWith("image/"));
+          const files = Array.from(e.clipboardData?.files || []).filter(
+            (f) => f.type?.startsWith("image/") || /\.gif$/i.test(f.name || "")
+          );
           if (files.length > 0) {
             e.preventDefault();
             saveSelection();

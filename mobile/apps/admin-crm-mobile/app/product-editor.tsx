@@ -374,8 +374,8 @@ export default function AdminProductWizardScreen() {
       const mediaTypes: ImagePicker.MediaType[] =
         target === 'video' ? ['videos'] : target === 'desc' ? ['images', 'videos'] : ['images'];
       const res = fromCamera
-        ? await ImagePicker.launchCameraAsync({ quality: 0.85 })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes, quality: 0.85 });
+        ? await ImagePicker.launchCameraAsync({ quality: 0.9 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes, quality: 1 });
       if (res.canceled || !res.assets?.[0]?.uri) return;
 
       setUploadingMedia(true);
@@ -383,6 +383,7 @@ export default function AdminProductWizardScreen() {
       const isVid = target === 'video' || asset.type === 'video';
       const up = await uploadAdminMediaFile(asset.uri, {
         folder: isVid ? 'bloomingbuy/products/videos' : target === 'banner' ? 'bloomingbuy/products/banners' : 'bloomingbuy/products',
+        mimeType: asset.mimeType || undefined,
         isVideo: isVid,
       });
 

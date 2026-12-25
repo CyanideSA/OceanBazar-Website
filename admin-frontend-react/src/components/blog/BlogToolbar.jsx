@@ -402,7 +402,7 @@ export default function BlogToolbar({
           disabled={uploadingCount > 0}
           onClick={() => imageInputRef.current?.click()}
           className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md bg-[#4B004B] text-white text-xs font-semibold hover:bg-[#6A036A] disabled:opacity-50 transition-colors"
-          title="Upload one or multiple photos (up to 15 MB each)"
+          title="Upload one or multiple photos or animated GIFs (up to 25 MB each)"
         >
           {uploadingCount > 0 ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
           <span>Photos</span>
@@ -444,7 +444,7 @@ export default function BlogToolbar({
       <input
         ref={imageInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,image/gif,.gif"
         multiple
         className="hidden"
         onChange={(e) => {

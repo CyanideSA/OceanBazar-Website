@@ -3,7 +3,7 @@ import {
   FiSettings, FiGlobe, FiLayout, FiCreditCard, FiSave,
   FiRefreshCw, FiMail, FiFacebook, FiInstagram,
   FiYoutube, FiImage, FiGrid, FiClock, FiStar, FiTruck, FiZap, FiAward,
-  FiChevronDown, FiChevronRight, FiSearch, FiLayers, FiBell,
+  FiChevronDown, FiChevronRight, FiSearch, FiBell,
 } from "react-icons/fi";
 import { adminApi, resolveAdminApiBase } from "../lib/api";
 import { getAdminUser } from "../lib/auth";
@@ -11,7 +11,7 @@ import { hasPermission } from "../auth/permissionMatrix";
 import { useToast } from "../components/ToastProvider";
 import {
   HeroSlidesRowEditor, TestimonialsRowEditor, WelcomePopupsRowEditor,
-  FrequentlySearchedRowEditor, HomepageEditsRowEditor,
+  FrequentlySearchedRowEditor,
 } from "../components/SiteContentRowEditors";
 
 function countJsonItems(raw) {
@@ -79,7 +79,6 @@ export default function GlobalSettingsPage() {
     testimonials: false,
     popups: false,
     frequentlySearched: false,
-    homepageEdits: false,
   });
   const toggleContentSection = (key) =>
     setOpenContentSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -91,7 +90,6 @@ export default function GlobalSettingsPage() {
       testimonials: next,
       popups: next,
       frequentlySearched: next,
-      homepageEdits: next,
     });
   };
   const [loading, setLoading] = useState(true);
@@ -486,22 +484,6 @@ export default function GlobalSettingsPage() {
                   <FrequentlySearchedRowEditor
                     jsonString={sf.frequentJson}
                     onJsonChange={next => setSf({...sf, frequentJson: next})}
-                    disabled={!canEdit}
-                  />
-                </CollapsibleContentCard>
-
-                <CollapsibleContentCard
-                  id="homepageEdits"
-                  title="The Edit"
-                  subtitle="Curated homepage collection cards (Nails, Tops, Sheet masks…)"
-                  icon={FiLayers}
-                  count={countJsonItems(sf.editsJson)}
-                  isOpen={openContentSections.homepageEdits}
-                  onToggle={toggleContentSection}
-                >
-                  <HomepageEditsRowEditor
-                    jsonString={sf.editsJson}
-                    onJsonChange={next => setSf({...sf, editsJson: next})}
                     disabled={!canEdit}
                   />
                 </CollapsibleContentCard>
