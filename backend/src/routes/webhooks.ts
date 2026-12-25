@@ -6,6 +6,7 @@ import { mapSteadfastStatus } from '../services/steadfastService';
 import { sendShippingUpdate } from '../services/emailService';
 import { sendShippingUpdateSms } from '../services/smsService';
 import { notifyCustomer } from '../services/customerNotify';
+import { syncOrderLifecycleEffects } from '../services/orderLifecycleService';
 import crypto from 'crypto';
 import { emitToUser, emitToRoom } from '../lib/adminEvents';
 
@@ -92,9 +93,13 @@ async function processWebhookEvent(
     });
   }
 
-  // Update order status
+  // Update order status & sync COD revenue / Bloom Points lifecycle
   const orderStatus = mapToOrderStatus(internalStatus);
   if (orderStatus) {
+    const prevOrder = await prisma.order.findUnique({
+      where: { id: cs.order_id },
+      select: { status: true },
+    });
     await prisma.order.update({
       where: { id: cs.order_id },
       data: { status: orderStatus },
@@ -107,6 +112,14 @@ async function processWebhookEvent(
         actorType: 'system',
       },
     });
+    if (orderStatus === 'delivered' || orderStatus === 'returned' || orderStatus === 'cancelled') {
+      await syncOrderLifecycleEffects({
+        orderId: cs.order_id,
+        previousStatus: prevOrder?.status,
+        newStatus: orderStatus,
+        reason: `courier_webhook_${courierProvider}`,
+      });
+    }
   }
 
   // Send notifications to customer

@@ -67,6 +67,25 @@ export async function refreshLiveTrackingForOrder(orderId: string): Promise<void
         },
       });
     }
+
+    if ((internalStatus === 'delivered' || internalStatus === 'returned') && order.status !== internalStatus) {
+      await prisma.order.update({ where: { id: orderId }, data: { status: internalStatus } });
+      await prisma.orderTimeline.create({
+        data: {
+          orderId,
+          status: internalStatus,
+          note: `Steadfast live tracking synced: ${statusStr || internalStatus}`,
+          actorType: 'system',
+        },
+      }).catch(() => {});
+      const { syncOrderLifecycleEffects } = await import('./orderLifecycleService');
+      await syncOrderLifecycleEffects({
+        orderId,
+        previousStatus: order.status,
+        newStatus: internalStatus,
+        reason: 'steadfast_live_sync',
+      });
+    }
   } catch {
     /* non-fatal live sync */
   }

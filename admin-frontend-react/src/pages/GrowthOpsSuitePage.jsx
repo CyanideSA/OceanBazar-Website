@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { adminApi, resolveAdminApiBase } from "../lib/api";
+import { adminApi, api, resolveAdminApiBase } from "../lib/api";
 import { getToken } from "../lib/auth";
 import { canSeeProfit } from "../auth/permissionMatrix";
 import { useToast } from "../components/ToastProvider";
@@ -84,9 +84,32 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
 
   // ─── Landing Pages & Ads Pages ────────────────────────────────────────────
   const [landingPages, setLandingPages] = useState([]);
-  const [lpForm, setLpForm] = useState({ slug: "", productId: "", titleEn: "", titleBn: "", subtitleEn: "", metaPixelId: "", status: "published", benefitsText: "100% Authentic & Quality Checked\nFast Cash on Delivery across Bangladesh\nEasy Return & Support" });
+  const [flashSalesList, setFlashSalesList] = useState([]);
+  const [lpForm, setLpForm] = useState({
+    slug: "",
+    productId: "",
+    flashSaleId: "",
+    titleEn: "",
+    titleBn: "",
+    subtitleEn: "",
+    subtitleBn: "",
+    metaPixelId: "",
+    palette: "royal_berry",
+    status: "published",
+    benefitsText: "100% Authentic & Quality Checked\nFast Cash on Delivery across Bangladesh\nEasy Return & Support",
+  });
   const [adsPages, setAdsPages] = useState([]);
-  const [adsForm, setAdsForm] = useState({ slug: "", titleEn: "", titleBn: "", subtitleEn: "", bannerUrl: "", metaPixelId: "", productIdsCsv: "" });
+  const [adsForm, setAdsForm] = useState({
+    slug: "",
+    titleEn: "",
+    titleBn: "",
+    subtitleEn: "",
+    subtitleBn: "",
+    bannerUrl: "",
+    metaPixelId: "",
+    flashSaleId: "",
+    productIdsCsv: "",
+  });
 
   // ─── Banglish Synonyms ────────────────────────────────────────────────────
   const [synonyms, setSynonyms] = useState([]);
@@ -161,12 +184,14 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
 
   const loadLandingAndAds = async () => {
     try {
-      const [lpRes, apRes] = await Promise.all([
+      const [lpRes, apRes, fsRes] = await Promise.all([
         adminApi.growthOpsLandingPages(),
         adminApi.growthOpsAdsPages(),
+        api.get("/api/flash-sales").then((r) => r.data).catch(() => ({ sales: [] })),
       ]);
       setLandingPages(lpRes?.items || []);
       setAdsPages(apRes?.items || []);
+      setFlashSalesList(fsRes?.sales || fsRes?.flashSales || []);
     } catch { /* ignore */ }
   };
 
@@ -919,9 +944,27 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
               <option value="">Select Product *</option>
               {productList.map((p) => <option key={p.id} value={p.id}>{p.titleEn}</option>)}
             </select>
-            <input className="crm-input text-xs w-full" placeholder="URL Slug (e.g. korean-sheet-mask-offer) *" value={lpForm.slug} onChange={(e) => setLpForm({ ...lpForm, slug: e.target.value })} />
+            <select className="crm-input text-xs w-full" value={lpForm.flashSaleId} onChange={(e) => setLpForm({ ...lpForm, flashSaleId: e.target.value })}>
+              <option value="">⚡ Link Flash Sale Campaign (Optional — auto-syncs Flash Price &amp; Countdown)</option>
+              {flashSalesList.map((fs) => (
+                <option key={fs.id} value={fs.id}>
+                  ⚡ {fs.name} ({fs.campaign_status || (fs.is_active ? "active" : "draft")})
+                </option>
+              ))}
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <input className="crm-input text-xs w-full" placeholder="URL Slug (e.g. winter-glow-offer) *" value={lpForm.slug} onChange={(e) => setLpForm({ ...lpForm, slug: e.target.value })} />
+              <select className="crm-input text-xs w-full" value={lpForm.palette} onChange={(e) => setLpForm({ ...lpForm, palette: e.target.value })}>
+                <option value="royal_berry">🎨 Royal Berry Glow (Plum · Rose · Gold)</option>
+                <option value="champagne_rose">🎨 Champagne Blossom (Rose · Peach · Gold)</option>
+                <option value="sunset_coral">🎨 Sunset Festive (Coral · Amber · Berry)</option>
+                <option value="emerald_luxe">🎨 Emerald Botanical (Mint · Gold · Plum)</option>
+              </select>
+            </div>
             <input className="crm-input text-xs w-full" placeholder="Headline (English) *" value={lpForm.titleEn} onChange={(e) => setLpForm({ ...lpForm, titleEn: e.target.value })} />
             <input className="crm-input text-xs w-full" placeholder="Headline (Bangla)" value={lpForm.titleBn} onChange={(e) => setLpForm({ ...lpForm, titleBn: e.target.value })} />
+            <input className="crm-input text-xs w-full" placeholder="Subtitle (English)" value={lpForm.subtitleEn} onChange={(e) => setLpForm({ ...lpForm, subtitleEn: e.target.value })} />
+            <input className="crm-input text-xs w-full" placeholder="Subtitle (Bangla)" value={lpForm.subtitleBn} onChange={(e) => setLpForm({ ...lpForm, subtitleBn: e.target.value })} />
             <input className="crm-input text-xs w-full" placeholder="Optional Per-Page Meta Pixel ID" value={lpForm.metaPixelId} onChange={(e) => setLpForm({ ...lpForm, metaPixelId: e.target.value })} />
             <textarea rows={3} className="crm-input text-xs w-full" placeholder="Benefits (one per line)" value={lpForm.benefitsText} onChange={(e) => setLpForm({ ...lpForm, benefitsText: e.target.value })} />
             <button
@@ -929,6 +972,8 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
                 try {
                   await adminApi.growthOpsCreateLandingPage({
                     ...lpForm,
+                    flashSaleId: lpForm.flashSaleId || null,
+                    themeConfig: { palette: lpForm.palette || "royal_berry" },
                     modulesConfig: {
                       showGallery: true,
                       showBenefits: true,
@@ -939,7 +984,7 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
                     },
                   });
                   toast.success("Landing page published!");
-                  setLpForm({ ...lpForm, slug: "", titleEn: "", titleBn: "" });
+                  setLpForm({ ...lpForm, slug: "", titleEn: "", titleBn: "", subtitleEn: "", subtitleBn: "", flashSaleId: "" });
                   loadLandingAndAds();
                 } catch (e) {
                   toast.error(e?.response?.data?.error || "Failed");
@@ -952,18 +997,33 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
           </div>
           <div className="crm-card p-5 space-y-2">
             <h3 className="font-bold">Live Landing Pages ({landingPages.length})</h3>
-            {landingPages.map((lp) => (
-              <div key={lp.id} className="rounded-xl border border-crm-border p-3 flex items-center justify-between gap-2 text-xs">
-                <div>
-                  <div className="font-bold">{lp.titleEn}</div>
-                  <a href={`${STORE_URL}/bn/lp/${lp.slug}`} target="_blank" rel="noreferrer" className="text-[#4B004B] underline">
-                    {STORE_URL}/bn/lp/{lp.slug}
-                  </a>
-                  <div className="text-[11px] text-crm-text-dim">Views: {lp.views} · Orders: {lp.ordersCount}</div>
+            {landingPages.map((lp) => {
+              const linkedSale = flashSalesList.find((s) => s.id === lp.flashSaleId);
+              return (
+                <div key={lp.id} className="rounded-xl border border-crm-border p-3 flex items-center justify-between gap-2 text-xs">
+                  <div className="space-y-1">
+                    <div className="font-bold flex flex-wrap items-center gap-1.5">
+                      <span>{lp.titleEn}</span>
+                      {linkedSale && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          ⚡ {linkedSale.name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <a href={`${STORE_URL}/en/lp/${lp.slug}`} target="_blank" rel="noreferrer" className="text-[#4B004B] underline font-semibold">
+                        EN: /en/lp/{lp.slug}
+                      </a>
+                      <a href={`${STORE_URL}/bn/lp/${lp.slug}`} target="_blank" rel="noreferrer" className="text-[#830283] underline font-semibold">
+                        BN: /bn/lp/{lp.slug}
+                      </a>
+                    </div>
+                    <div className="text-[11px] text-crm-text-dim">Views: {lp.views} · Orders: {lp.ordersCount}</div>
+                  </div>
+                  <button onClick={async () => { await adminApi.growthOpsDeleteLandingPage(lp.id); loadLandingAndAds(); }} className="text-rose-600 font-bold">Delete</button>
                 </div>
-                <button onClick={async () => { await adminApi.growthOpsDeleteLandingPage(lp.id); loadLandingAndAds(); }} className="text-rose-600 font-bold">Delete</button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -973,21 +1033,45 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="crm-card p-5 space-y-3">
             <h2 className="font-bold">Create Curated Multi-Product Ads Page</h2>
+            <select
+              className="crm-input text-xs w-full"
+              value={adsForm.flashSaleId}
+              onChange={(e) => {
+                const sid = e.target.value;
+                const matched = flashSalesList.find((s) => s.id === sid);
+                setAdsForm((prev) => ({
+                  ...prev,
+                  flashSaleId: sid,
+                  titleEn: prev.titleEn || (matched ? `${matched.name} — Exclusive Deals` : ""),
+                  slug: prev.slug || (matched ? matched.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : ""),
+                }));
+              }}
+            >
+              <option value="">⚡ Link Flash Sale Campaign (Auto-pulls all Flash Sale products &amp; countdown!)</option>
+              {flashSalesList.map((fs) => (
+                <option key={fs.id} value={fs.id}>
+                  ⚡ {fs.name} ({fs.campaign_status || (fs.is_active ? "active" : "draft")})
+                </option>
+              ))}
+            </select>
             <input className="crm-input text-xs w-full" placeholder="URL Slug (e.g. eid-skincare-deals) *" value={adsForm.slug} onChange={(e) => setAdsForm({ ...adsForm, slug: e.target.value })} />
             <input className="crm-input text-xs w-full" placeholder="Campaign Title (EN) *" value={adsForm.titleEn} onChange={(e) => setAdsForm({ ...adsForm, titleEn: e.target.value })} />
             <input className="crm-input text-xs w-full" placeholder="Campaign Title (BN)" value={adsForm.titleBn} onChange={(e) => setAdsForm({ ...adsForm, titleBn: e.target.value })} />
-            <input className="crm-input text-xs w-full" placeholder="Banner Image URL (optional)" value={adsForm.bannerUrl} onChange={(e) => setAdsForm({ ...adsForm, bannerUrl: e.target.value })} />
-            <input className="crm-input text-xs w-full" placeholder="Product IDs (comma-separated, leave blank for all active)" value={adsForm.productIdsCsv} onChange={(e) => setAdsForm({ ...adsForm, productIdsCsv: e.target.value })} />
+            <input className="crm-input text-xs w-full" placeholder="Campaign Subtitle (EN)" value={adsForm.subtitleEn} onChange={(e) => setAdsForm({ ...adsForm, subtitleEn: e.target.value })} />
+            <input className="crm-input text-xs w-full" placeholder="Campaign Subtitle (BN)" value={adsForm.subtitleBn} onChange={(e) => setAdsForm({ ...adsForm, subtitleBn: e.target.value })} />
+            <input className="crm-input text-xs w-full" placeholder="Banner Image URL (optional — inherits Flash Sale banner if linked)" value={adsForm.bannerUrl} onChange={(e) => setAdsForm({ ...adsForm, bannerUrl: e.target.value })} />
+            <input className="crm-input text-xs w-full" placeholder="Extra Product IDs (comma-separated; leave blank to pull Flash Sale or active catalog)" value={adsForm.productIdsCsv} onChange={(e) => setAdsForm({ ...adsForm, productIdsCsv: e.target.value })} />
             <input className="crm-input text-xs w-full" placeholder="Optional Per-Page Meta Pixel ID" value={adsForm.metaPixelId} onChange={(e) => setAdsForm({ ...adsForm, metaPixelId: e.target.value })} />
             <button
               onClick={async () => {
                 try {
                   await adminApi.growthOpsCreateAdsPage({
                     ...adsForm,
+                    flashSaleId: adsForm.flashSaleId || null,
                     productIds: adsForm.productIdsCsv.split(",").map((s) => s.trim()).filter(Boolean),
                   });
                   toast.success("Ads page created!");
-                  setAdsForm({ slug: "", titleEn: "", titleBn: "", subtitleEn: "", bannerUrl: "", metaPixelId: "", productIdsCsv: "" });
+                  setAdsForm({ slug: "", titleEn: "", titleBn: "", subtitleEn: "", subtitleBn: "", bannerUrl: "", metaPixelId: "", flashSaleId: "", productIdsCsv: "" });
                   loadLandingAndAds();
                 } catch (e) {
                   toast.error(e?.response?.data?.error || "Failed");
@@ -1000,18 +1084,33 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
           </div>
           <div className="crm-card p-5 space-y-2">
             <h3 className="font-bold">Live Ads Pages ({adsPages.length})</h3>
-            {adsPages.map((ap) => (
-              <div key={ap.id} className="rounded-xl border border-crm-border p-3 flex items-center justify-between gap-2 text-xs">
-                <div>
-                  <div className="font-bold">{ap.titleEn}</div>
-                  <a href={`${STORE_URL}/bn/ads/${ap.slug}`} target="_blank" rel="noreferrer" className="text-[#4B004B] underline">
-                    {STORE_URL}/bn/ads/{ap.slug}
-                  </a>
-                  <div className="text-[11px] text-crm-text-dim">Views: {ap.views}</div>
+            {adsPages.map((ap) => {
+              const linkedSale = flashSalesList.find((s) => s.id === ap.flashSaleId);
+              return (
+                <div key={ap.id} className="rounded-xl border border-crm-border p-3 flex items-center justify-between gap-2 text-xs">
+                  <div className="space-y-1">
+                    <div className="font-bold flex flex-wrap items-center gap-1.5">
+                      <span>{ap.titleEn}</span>
+                      {linkedSale && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          ⚡ {linkedSale.name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <a href={`${STORE_URL}/en/ads/${ap.slug}`} target="_blank" rel="noreferrer" className="text-[#4B004B] underline font-semibold">
+                        EN: /en/ads/{ap.slug}
+                      </a>
+                      <a href={`${STORE_URL}/bn/ads/${ap.slug}`} target="_blank" rel="noreferrer" className="text-[#830283] underline font-semibold">
+                        BN: /bn/ads/{ap.slug}
+                      </a>
+                    </div>
+                    <div className="text-[11px] text-crm-text-dim">Views: {ap.views}</div>
+                  </div>
+                  <button onClick={async () => { await adminApi.growthOpsDeleteAdsPage(ap.id); loadLandingAndAds(); }} className="text-rose-600 font-bold">Delete</button>
                 </div>
-                <button onClick={async () => { await adminApi.growthOpsDeleteAdsPage(ap.id); loadLandingAndAds(); }} className="text-rose-600 font-bold">Delete</button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

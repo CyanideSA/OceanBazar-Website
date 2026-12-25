@@ -20,6 +20,7 @@ import { enrollAccountForCatalogNewsletter, rebuildCatalogEdition } from '../../
 import { sendMail, emailWrapper } from '../../services/emailService';
 import { generateEntityId, formatOrderNumber } from '../../utils/hexId';
 import { findOrCreateGuestCustomer } from '../../services/guestCustomerService';
+import { SETTLED_REVENUE_WHERE } from '../../services/orderLifecycleService';
 import { emitAdminEvent } from '../../lib/adminEvents';
 
 const router = Router();
@@ -959,8 +960,7 @@ router.get('/pnl', requireRole('super_admin', 'admin', 'finance'), async (req: R
     const [orders, expenses] = await Promise.all([
       prisma.order.findMany({
         where: {
-          deletedAt: null,
-          status: { notIn: ['cancelled', 'returned'] },
+          ...SETTLED_REVENUE_WHERE,
           createdAt: { gte: fromDate, lte: toDate },
         },
         include: {
@@ -1331,7 +1331,7 @@ router.get('/landing-pages', async (_req: Request, res: Response) => {
 
 router.post('/landing-pages', async (req: Request, res: Response) => {
   try {
-    const { slug, productId, titleEn, titleBn, subtitleEn, subtitleBn, status, themeConfig, modulesConfig, metaPixelId } = req.body || {};
+    const { slug, productId, titleEn, titleBn, subtitleEn, subtitleBn, status, themeConfig, modulesConfig, metaPixelId, flashSaleId } = req.body || {};
     const cleanSlug = String(slug || titleEn || '')
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, '-')
@@ -1357,11 +1357,12 @@ router.post('/landing-pages', async (req: Request, res: Response) => {
           showVideo: true,
           showReviews: true,
           showTrustBadges: true,
-          showCountdown: false,
+          showCountdown: Boolean(flashSaleId),
           benefits: [],
           videoUrl: '',
         },
         metaPixelId: metaPixelId ? String(metaPixelId).trim() : null,
+        flashSaleId: flashSaleId ? String(flashSaleId).trim() : null,
         createdBy: String(req.admin?.adminId || 'admin'),
       },
     });
@@ -1374,7 +1375,7 @@ router.post('/landing-pages', async (req: Request, res: Response) => {
 router.put('/landing-pages/:id', async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { slug, productId, titleEn, titleBn, subtitleEn, subtitleBn, status, themeConfig, modulesConfig, metaPixelId } = req.body || {};
+    const { slug, productId, titleEn, titleBn, subtitleEn, subtitleBn, status, themeConfig, modulesConfig, metaPixelId, flashSaleId } = req.body || {};
     const updated = await prisma.landingPage.update({
       where: { id },
       data: {
@@ -1388,6 +1389,7 @@ router.put('/landing-pages/:id', async (req: Request, res: Response) => {
         ...(themeConfig !== undefined ? { themeConfig } : {}),
         ...(modulesConfig !== undefined ? { modulesConfig } : {}),
         ...(metaPixelId !== undefined ? { metaPixelId: metaPixelId ? String(metaPixelId).trim() : null } : {}),
+        ...(flashSaleId !== undefined ? { flashSaleId: flashSaleId ? String(flashSaleId).trim() : null } : {}),
       },
     });
     res.json({ ok: true, item: updated });
@@ -1417,7 +1419,7 @@ router.get('/ads-pages', async (_req: Request, res: Response) => {
 
 router.post('/ads-pages', async (req: Request, res: Response) => {
   try {
-    const { slug, titleEn, titleBn, subtitleEn, subtitleBn, bannerUrl, categoryId, productIds, metaPixelId, utmDefaults, active } = req.body || {};
+    const { slug, titleEn, titleBn, subtitleEn, subtitleBn, bannerUrl, categoryId, productIds, metaPixelId, flashSaleId, utmDefaults, active } = req.body || {};
     const cleanSlug = String(slug || titleEn || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '');
     if (!cleanSlug || !titleEn?.trim()) {
       res.status(400).json({ error: 'slug and titleEn are required' });
@@ -1435,6 +1437,7 @@ router.post('/ads-pages', async (req: Request, res: Response) => {
         categoryId: categoryId ? String(categoryId) : null,
         productIds: Array.isArray(productIds) ? productIds : [],
         metaPixelId: metaPixelId ? String(metaPixelId).trim() : null,
+        flashSaleId: flashSaleId ? String(flashSaleId).trim() : null,
         utmDefaults: utmDefaults || {},
         active: active !== false,
         createdBy: String(req.admin?.adminId || 'admin'),
@@ -1449,7 +1452,7 @@ router.post('/ads-pages', async (req: Request, res: Response) => {
 router.put('/ads-pages/:id', async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { slug, titleEn, titleBn, subtitleEn, subtitleBn, bannerUrl, categoryId, productIds, metaPixelId, utmDefaults, active } = req.body || {};
+    const { slug, titleEn, titleBn, subtitleEn, subtitleBn, bannerUrl, categoryId, productIds, metaPixelId, flashSaleId, utmDefaults, active } = req.body || {};
     const updated = await prisma.adsPage.update({
       where: { id },
       data: {
@@ -1462,6 +1465,7 @@ router.put('/ads-pages/:id', async (req: Request, res: Response) => {
         ...(categoryId !== undefined ? { categoryId: categoryId ? String(categoryId) : null } : {}),
         ...(Array.isArray(productIds) ? { productIds } : {}),
         ...(metaPixelId !== undefined ? { metaPixelId: metaPixelId ? String(metaPixelId).trim() : null } : {}),
+        ...(flashSaleId !== undefined ? { flashSaleId: flashSaleId ? String(flashSaleId).trim() : null } : {}),
         ...(utmDefaults !== undefined ? { utmDefaults } : {}),
         ...(typeof active === 'boolean' ? { active } : {}),
       },

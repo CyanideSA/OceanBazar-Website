@@ -1346,15 +1346,10 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
     )
     .catch(() => {});
 
-  let pointsEarned = 0;
-  let tierUpgrade: string | null = null;
-  if (paymentMethod === 'cod' && !requiresDeliveryFeePayment) {
-    const ep = await earnPoints(req.user!.userId, orderId, Number(order.total));
-    pointsEarned = ep.pointsEarned;
-    tierUpgrade = ep.tierUpgrade.upgrades ? ep.tierUpgrade.to : null;
-  } else {
-    pointsEarned = result.obPointsEarned;
-  }
+  // Bloom Points & revenue are credited when order delivery completes (see syncOrderLifecycleEffects).
+  // Return the estimated points that will be credited upon delivery for order confirmation UX.
+  const pointsEarned = result.obPointsEarned;
+  const tierUpgrade: string | null = null;
 
   // Notify admin CRM of new order
   try { emitAdminEvent('admin:order:new', { orderId: order.id, orderNumber: order.orderNumber, total: Number(order.total), userId: req.user!.userId }); } catch { /* non-fatal */ }

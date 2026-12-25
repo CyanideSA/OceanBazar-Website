@@ -12,28 +12,64 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, CheckCircle2, ShieldCheck, Truck } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Flame,
+  Gift,
+  Globe,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  Truck,
+  UserCheck,
+  Zap,
+} from 'lucide-react-native';
 import { formatBdt, normalizeBdPhone } from '@bloomingbuy/shared-core';
 import { LuxuryButton, RADIUS, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
-import { storeHttpClient } from '../../src/lib/api';
+import { storefrontApi, storeHttpClient } from '../../src/lib/api';
 import { useStoreApp } from '../../src/stores/useStoreApp';
+
+function useCountdownText(endsAt?: string | null) {
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!endsAt) return;
+    const id = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [endsAt]);
+  if (!endsAt) return '';
+  const diff = Math.max(0, new Date(endsAt).getTime() - tick);
+  if (diff <= 0) return '';
+  const sec = Math.floor(diff / 1000);
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d > 0 ? `${d}d ` : ''}${pad(h)}h : ${pad(m)}m : ${pad(s)}s`;
+}
 
 export default function MobileLandingPageScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { locale } = useStoreApp();
+  const { locale, setLocale, user, addToCart } = useStoreApp();
   const isBn = locale === 'bn';
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
   const [qty, setQty] = useState(1);
   const [selectedVariantId, setSelectedVariantId] = useState('');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
+  const [name, setName] = useState(user?.name || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState(user?.phone || '');
   const [district, setDistrict] = useState('Dhaka');
   const [thana, setThana] = useState('');
   const [address, setAddress] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; freeShipping: boolean } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState<{ orderNumber: string; total: number } | null>(null);
+  const [done, setDone] = useState<{ orderId: string; orderNumber: string; total: number; isMember?: boolean } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -50,13 +86,39 @@ export default function MobileLandingPageScreen() {
     return () => { active = false; };
   }, [slug]);
 
+  useEffect(() => {
+    if (!user) return;
+    if (!name && user.name) setName(user.name);
+    if (!email && user.email) setEmail(user.email);
+    if (!phone && user.phone) setPhone(user.phone);
+    storefrontApi
+      .addresses()
+      .then((r: any) => {
+        const list = Array.isArray(r) ? r : r?.addresses || [];
+        setSavedAddresses(list);
+        if (list.length > 0 && !selectedAddressId) {
+          const def = list.find((a: any) => a.isDefault) || list[0];
+          setSelectedAddressId(Number(def.id));
+          setAddress([def.line1, def.line2].filter(Boolean).join(', '));
+          if (def.district) setDistrict(def.district);
+          if (def.city) setThana(def.city);
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
   const product = data?.product;
   const lp = data?.landingPage;
+  const flashSale = data?.flashSale;
+  const countdownText = useCountdownText(flashSale?.isLive ? flashSale.endsAt : null);
+
   const activeVar = product?.variants?.find((v: any) => v.id === selectedVariantId);
   const unitPrice = Number(activeVar?.priceOverride ?? product?.price ?? 0);
-  const shippingFee = district.toLowerCase().includes('dhaka') ? 70 : 130;
+  const rawShippingFee = district.toLowerCase().includes('dhaka') ? 70 : 130;
+  const shippingFee = appliedCoupon?.freeShipping ? 0 : rawShippingFee;
   const subtotal = unitPrice * qty;
-  const total = subtotal + shippingFee;
+  const couponDisc = appliedCoupon ? Math.min(subtotal, appliedCoupon.discount) : 0;
+  const total = Math.max(0, subtotal - couponDisc + shippingFee);
 
   useEffect(() => {
     const bd11 = normalizeBdPhone(phone).replace(/\D/g, '').slice(-11);
@@ -66,6 +128,7 @@ export default function MobileLandingPageScreen() {
         .post('/checkout/incomplete', {
           phone: bd11,
           customerName: name.trim(),
+          email: email.trim(),
           address: address.trim(),
           district,
           thana,
@@ -77,7 +140,26 @@ export default function MobileLandingPageScreen() {
         .catch(() => {});
     }, 700);
     return () => clearTimeout(t);
-  }, [phone, name, address, district, thana, qty, subtotal, done, product, lp?.slug, selectedVariantId, unitPrice]);
+  }, [phone, name, email, address, district, thana, qty, subtotal, done, product, lp?.slug, selectedVariantId, unitPrice]);
+
+  const applyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    try {
+      const res = await storefrontApi.validateCoupon(code, subtotal, {
+        email: email.trim() || user?.email || undefined,
+        phone: phone.trim() || user?.phone || undefined,
+      });
+      setAppliedCoupon({
+        code: res?.coupon?.code || code,
+        discount: Number(res?.discountAmount || 0),
+        freeShipping: Boolean(res?.freeShipping),
+      });
+      setCouponInput('');
+    } catch (e: any) {
+      Alert.alert(isBn ? 'কুপন প্রযোজ্য নয়' : 'Invalid Coupon', e?.response?.data?.error || 'Could not apply coupon.');
+    }
+  };
 
   const submitOrder = async () => {
     if (!name.trim() || !phone.trim() || !address.trim()) {
@@ -89,14 +171,22 @@ export default function MobileLandingPageScreen() {
       const res = await storeHttpClient.post(`/landing-pages/${encodeURIComponent(lp.slug)}/order`, {
         name: name.trim(),
         phone: phone.trim(),
+        email: email.trim() || undefined,
         address: address.trim(),
         district,
         thana: thana.trim() || district,
         quantity: qty,
         variantId: selectedVariantId || undefined,
-        shippingFee,
+        shippingFee: rawShippingFee,
+        couponCode: appliedCoupon?.code || undefined,
+        shippingAddressId: user && selectedAddressId ? selectedAddressId : undefined,
       });
-      setDone({ orderNumber: res.data.order.orderNumber, total: res.data.order.total });
+      setDone({
+        orderId: res.data.order.id,
+        orderNumber: res.data.order.orderNumber,
+        total: res.data.order.total,
+        isMember: Boolean(res.data.isAuthenticatedOrder),
+      });
     } catch (e: any) {
       Alert.alert('Order Failed', e?.response?.data?.error || 'Could not place order.');
     } finally {
@@ -120,68 +210,240 @@ export default function MobileLandingPageScreen() {
   }
 
   const primaryImg = product.assets?.[0]?.url;
+  const discPct = product.compareAt && product.compareAt > unitPrice
+    ? Math.round(((product.compareAt - unitPrice) / product.compareAt) * 100)
+    : flashSale?.discountPct || 0;
   const benefits: string[] = Array.isArray(lp.modulesConfig?.benefits) && lp.modulesConfig.benefits.length > 0
     ? lp.modulesConfig.benefits
-    : ['100% Authentic & Verified', 'Cash on Delivery across Bangladesh'];
+    : isBn
+      ? ['১০০% অরিজিনাল ও যাচাইকৃত পণ্য', 'সারা বাংলাদেশে ক্যাশ অন ডেলিভারি']
+      : ['100% Authentic & Verified Quality', 'Fast Cash on Delivery across Bangladesh'];
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}><ArrowLeft size={22} color={STOREFRONT_COLORS.plum} /></Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>{(isBn && lp.titleBn) || lp.titleEn}</Text>
-      </View>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {primaryImg ? <Image source={{ uri: primaryImg }} style={styles.heroImg} /> : null}
-        <Text style={styles.title}>{(isBn && lp.titleBn) || lp.titleEn}</Text>
-        <Text style={styles.price}>{formatBdt(unitPrice)}</Text>
+      {/* Flash Sale Banner */}
+      {flashSale?.isLive && countdownText ? (
+        <View style={styles.flashRibbon}>
+          <Zap size={14} color="#FDE047" />
+          <Text style={styles.flashRibbonTxt} numberOfLines={1}>
+            {flashSale.name} · {countdownText}
+          </Text>
+        </View>
+      ) : null}
 
+      {/* Header with Language Switcher */}
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} hitSlop={8}><ArrowLeft size={22} color="#FFFFFF" /></Pressable>
+        <Text style={styles.headerTitle} numberOfLines={1}>{(isBn && lp.titleBn) || lp.titleEn}</Text>
+        <Pressable
+          onPress={() => setLocale(isBn ? 'en' : 'bn')}
+          style={styles.langPill}
+        >
+          <Globe size={13} color="#4B004B" />
+          <Text style={styles.langPillTxt}>{isBn ? 'English' : 'বাংলা'}</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* Hero Card */}
+        <View style={styles.heroCard}>
+          <View style={styles.badgeRow}>
+            <View style={styles.sparkleBadge}>
+              <Sparkles size={12} color="#9A742A" />
+              <Text style={styles.sparkleTxt}>{isBn ? 'বিশেষ অফার · COD' : 'Special Offer · COD'}</Text>
+            </View>
+            {discPct > 0 ? (
+              <View style={styles.discountBadge}>
+                <Flame size={12} color="#FFFFFF" />
+                <Text style={styles.discountTxt}>-{discPct}% OFF</Text>
+              </View>
+            ) : null}
+          </View>
+          {primaryImg ? <Image source={{ uri: primaryImg }} style={styles.heroImg} resizeMode="contain" /> : null}
+          <Text style={styles.title}>{(isBn && lp.titleBn) || lp.titleEn}</Text>
+          {(isBn ? lp.subtitleBn || lp.subtitleEn : lp.subtitleEn) ? (
+            <Text style={styles.subtitle}>{isBn ? lp.subtitleBn || lp.subtitleEn : lp.subtitleEn}</Text>
+          ) : null}
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>{formatBdt(unitPrice, locale)}</Text>
+            {product.compareAt && product.compareAt > unitPrice ? (
+              <Text style={styles.compareAt}>{formatBdt(product.compareAt, locale)}</Text>
+            ) : null}
+          </View>
+
+          {product.variants?.length > 0 ? (
+            <View style={styles.variantRow}>
+              {product.variants.map((v: any) => {
+                const active = selectedVariantId === v.id;
+                return (
+                  <Pressable
+                    key={v.id}
+                    onPress={() => setSelectedVariantId(v.id)}
+                    style={[styles.varChip, active && styles.varChipActive]}
+                  >
+                    <Text style={[styles.varChipTxt, active && styles.varChipTxtActive]}>
+                      {(isBn && v.nameBn) || v.nameEn}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+        </View>
+
+        {/* Benefits Card */}
         <View style={styles.card}>
           {benefits.map((b, i) => (
             <View key={i} style={styles.row}>
-              <CheckCircle2 size={16} color={STOREFRONT_COLORS.plum} />
+              <CheckCircle2 size={16} color="#D9266E" />
               <Text style={styles.benefit}>{b}</Text>
             </View>
           ))}
         </View>
 
+        {/* Member vs Guest Banner */}
+        <View style={styles.memberBar}>
+          {user ? (
+            <>
+              <UserCheck size={18} color="#047857" />
+              <Text style={styles.memberTxt}>
+                {isBn
+                  ? `মেম্বার: ${user.name} · ডেলিভারিতে +${Math.floor(total)} ব্লুম পয়েন্ট!`
+                  : `Member: ${user.name} · Earn +${Math.floor(total)} Bloom Points on delivery!`}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Gift size={18} color="#D9266E" />
+              <Text style={styles.memberTxt}>
+                {isBn ? 'গেস্ট অর্ডার করুন অথবা সাইন ইন করে ব্লুম পয়েন্ট নিন' : 'Order as Guest or Sign In for Bloom Points'}
+              </Text>
+              <Pressable onPress={() => router.push('/auth')} style={styles.signInChip}>
+                <Text style={styles.signInChipTxt}>{isBn ? 'সাইন ইন' : 'Sign In'}</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+
         {done ? (
           <View style={[styles.card, { borderColor: '#10B981', backgroundColor: '#ECFDF5' }]}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: '#065F46' }}>
-              {isBn ? 'অর্ডার সফলভাবে গৃহীত হয়েছে!' : 'Order Received!'}
+            <Text style={{ fontSize: 19, fontWeight: '900', color: '#065F46' }}>
+              ✓ {isBn ? 'অর্ডার সফলভাবে গৃহীত হয়েছে!' : 'Order Received!'}
             </Text>
-            <Text style={{ marginTop: 6, color: '#047857' }}>
-              #{done.orderNumber} · {formatBdt(done.total)} (COD)
+            <Text style={{ marginTop: 4, color: '#047857', fontWeight: '700' }}>
+              #{done.orderNumber} · {formatBdt(done.total, locale)} (COD)
             </Text>
+            <LuxuryButton
+              label={isBn ? 'অর্ডার ট্র্যাক করুন' : 'Track Order'}
+              onPress={() =>
+                done.isMember
+                  ? router.replace('/orders')
+                  : router.replace({ pathname: '/track', params: { orderNumber: done.orderNumber, phone } })
+              }
+              locale={locale}
+            />
           </View>
         ) : (
-          <View style={styles.card}>
+          <View style={styles.formCard}>
             <View style={styles.row}>
-              <Truck size={18} color={STOREFRONT_COLORS.plum} />
-              <Text style={styles.formHeading}>{isBn ? 'ক্যাশ অন ডেলিভারি অর্ডার ফর্ম' : '1-Tap Cash on Delivery Order'}</Text>
+              <Truck size={18} color="#4B004B" />
+              <Text style={styles.formHeading}>{isBn ? '১-ট্যাপ ক্যাশ অন ডেলিভারি অর্ডার' : '1-Tap Cash on Delivery Order'}</Text>
             </View>
+
+            {user && savedAddresses.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {savedAddresses.map((sa) => {
+                  const active = selectedAddressId === Number(sa.id);
+                  return (
+                    <Pressable
+                      key={sa.id}
+                      onPress={() => {
+                        setSelectedAddressId(Number(sa.id));
+                        setAddress([sa.line1, sa.line2].filter(Boolean).join(', '));
+                        if (sa.district) setDistrict(sa.district);
+                        if (sa.city) setThana(sa.city);
+                      }}
+                      style={[styles.addrChip, active && styles.addrChipActive]}
+                    >
+                      <Text style={styles.addrChipTxt}>{sa.label || 'Saved'} · {sa.district}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
+
             <TextInput style={styles.input} placeholder={isBn ? 'আপনার নাম *' : 'Full Name *'} value={name} onChangeText={setName} />
             <TextInput style={styles.input} placeholder="01XXXXXXXXX *" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
+            <TextInput style={styles.input} placeholder={isBn ? 'ইমেইল (ঐচ্ছিক)' : 'Email (Optional)'} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
             <TextInput style={styles.input} placeholder={isBn ? 'জেলা (যেমন: Dhaka)' : 'District (e.g. Dhaka)'} value={district} onChangeText={setDistrict} />
             <TextInput style={styles.input} placeholder={isBn ? 'থানা / এলাকা' : 'Thana / Area'} value={thana} onChangeText={setThana} />
             <TextInput style={[styles.input, { minHeight: 64 }]} multiline placeholder={isBn ? 'সম্পূর্ণ ঠিকানা *' : 'Full Delivery Address *'} value={address} onChangeText={setAddress} />
+
+            {/* Coupon */}
+            <View style={styles.row}>
+              <Tag size={15} color="#9A742A" />
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                placeholder={isBn ? 'কুপন কোড' : 'Promo code'}
+                autoCapitalize="characters"
+                value={couponInput}
+                onChangeText={setCouponInput}
+              />
+              <Pressable onPress={applyCoupon} style={styles.couponBtn}>
+                <Text style={styles.couponBtnTxt}>{isBn ? 'প্রয়োগ' : 'Apply'}</Text>
+              </Pressable>
+            </View>
+            {appliedCoupon ? (
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#047857' }}>
+                ✓ {appliedCoupon.code} {appliedCoupon.freeShipping ? '(Free Delivery)' : `(-${formatBdt(couponDisc, locale)})`}
+              </Text>
+            ) : null}
+
             <View style={[styles.row, { justifyContent: 'space-between', marginTop: 4 }]}>
-              <Text style={{ fontWeight: '700', color: STOREFRONT_COLORS.plum }}>Qty: {qty}</Text>
+              <Text style={{ fontWeight: '800', color: '#4B004B' }}>{isBn ? `পরিমাণ: ${qty}` : `Qty: ${qty}`}</Text>
               <View style={styles.row}>
                 <Pressable onPress={() => setQty((q) => Math.max(1, q - 1))} style={styles.qtyBtn}><Text style={styles.qtyTxt}>−</Text></Pressable>
                 <Pressable onPress={() => setQty((q) => Math.min(20, q + 1))} style={styles.qtyBtn}><Text style={styles.qtyTxt}>+</Text></Pressable>
               </View>
             </View>
+
             <Text style={styles.totalTxt}>
-              {isBn ? 'মোট (ডেলিভারিসহ): ' : 'Total Payable (COD): '} {formatBdt(total)}
+              {isBn ? 'মোট (ডেলিভারিসহ): ' : 'Total Payable (COD): '} {formatBdt(total, locale)}
             </Text>
+
             <LuxuryButton
-              title={submitting ? (isBn ? 'অর্ডার হচ্ছে…' : 'Placing Order…') : (isBn ? `অর্ডার কনফার্ম করুন · ${formatBdt(total)}` : `Confirm COD Order · ${formatBdt(total)}`)}
+              label={submitting ? (isBn ? 'অর্ডার হচ্ছে…' : 'Placing Order…') : (isBn ? `অর্ডার কনফার্ম করুন · ${formatBdt(total, locale)}` : `Confirm COD Order · ${formatBdt(total, locale)}`)}
               onPress={submitOrder}
               loading={submitting}
+              locale={locale}
             />
-            <View style={[styles.row, { justifyContent: 'center', marginTop: 6 }]}>
+            <LuxuryButton
+              label={isBn ? 'ব্যাগে যোগ করে চেকআউটে যান' : 'Add to Bag & Go to Checkout'}
+              variant="outline"
+              onPress={() => {
+                addToCart(
+                  {
+                    id: product.id,
+                    title: (isBn && product.titleBn) || product.titleEn,
+                    titleEn: product.titleEn,
+                    titleBn: product.titleBn || product.titleEn,
+                    primaryImage: primaryImg || null,
+                    retailPrice: unitPrice,
+                    stock: product.stock || 50,
+                    moq: 1,
+                    pricing: { retail: { price: unitPrice }, wholesale: null },
+                  } as any,
+                  qty,
+                  selectedVariantId || null,
+                );
+                router.push('/checkout');
+              }}
+              locale={locale}
+            />
+
+            <View style={[styles.row, { justifyContent: 'center', marginTop: 4 }]}>
               <ShieldCheck size={14} color="#9A742A" />
-              <Text style={{ fontSize: 11, color: '#6B5B77' }}>100% Authentic · Blooming Buy</Text>
+              <Text style={{ fontSize: 11, color: '#6B5B77', fontWeight: '600' }}>100% Authentic · Blooming Buy</Text>
             </View>
           </View>
         )}
@@ -191,20 +453,48 @@ export default function MobileLandingPageScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: STOREFRONT_COLORS.ivory },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: STOREFRONT_COLORS.ivory },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderBottomWidth: 1, borderBottomColor: '#E9DEC7' },
-  headerTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  scroll: { padding: 16, gap: 14, paddingBottom: 40 },
-  heroImg: { width: '100%', aspectRatio: 1, borderRadius: RADIUS.lg, backgroundColor: '#F5EEDF' },
-  title: { fontSize: 22, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  price: { fontSize: 24, fontWeight: '900', color: '#830283' },
-  card: { backgroundColor: '#FFF', borderRadius: RADIUS.lg, borderWidth: 1, borderColor: '#E9DEC7', padding: 14, gap: 10 },
+  safe: { flex: 1, backgroundColor: '#FFF6FA' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF6FA' },
+  flashRibbon: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#E11D48', paddingVertical: 7, paddingHorizontal: 12 },
+  flashRibbonTxt: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#4B004B' },
+  headerTitle: { flex: 1, fontSize: 15.5, fontWeight: '800', color: '#FFFFFF' },
+  langPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  langPillTxt: { fontSize: 11.5, fontWeight: '800', color: '#4B004B' },
+  scroll: { padding: 14, gap: 14, paddingBottom: 42 },
+  heroCard: { backgroundColor: '#FFFFFF', borderRadius: RADIUS.xl, borderWidth: 1.5, borderColor: '#F3D4E4', padding: 14, gap: 10, elevation: 3 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sparkleBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  sparkleTxt: { fontSize: 11, fontWeight: '800', color: '#4B004B' },
+  discountBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E11D48', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  discountTxt: { fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
+  heroImg: { width: '100%', aspectRatio: 1, borderRadius: RADIUS.lg, backgroundColor: '#FAF8F4' },
+  title: { fontSize: 21, fontWeight: '900', color: '#4B004B', lineHeight: 28 },
+  subtitle: { fontSize: 13.5, color: '#5A4766', lineHeight: 20 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  price: { fontSize: 26, fontWeight: '900', color: '#C8237D' },
+  compareAt: { fontSize: 15, color: '#9A8CA6', textDecorationLine: 'line-through' },
+  variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  varChip: { borderWidth: 1.5, borderColor: '#E6D6C0', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#FAF8F4' },
+  varChipActive: { borderColor: '#830283', backgroundColor: '#FAF0FF' },
+  varChipTxt: { fontSize: 12, fontWeight: '700', color: '#4A3B54' },
+  varChipTxtActive: { color: '#4B004B' },
+  card: { backgroundColor: '#FFFFFF', borderRadius: RADIUS.lg, borderWidth: 1, borderColor: '#F0DFC8', padding: 14, gap: 10 },
+  formCard: { backgroundColor: '#FFFFFF', borderRadius: RADIUS.xl, borderWidth: 2, borderColor: '#D9B982', padding: 16, gap: 10, elevation: 3 },
+  memberBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFBEB', borderRadius: RADIUS.lg, borderWidth: 1, borderColor: '#FDE68A', padding: 12 },
+  memberTxt: { flex: 1, fontSize: 12, fontWeight: '700', color: '#4B004B' },
+  signInChip: { backgroundColor: '#4B004B', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  signInChipTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  addrChip: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: '#FAF8F4' },
+  addrChipActive: { borderColor: '#4B004B', backgroundColor: '#FAF0FF' },
+  addrChipTxt: { fontSize: 12, fontWeight: '700', color: '#4B004B' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  benefit: { flex: 1, fontSize: 13, color: '#35263F' },
-  formHeading: { fontSize: 15, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  input: { backgroundColor: STOREFRONT_COLORS.ivory, borderWidth: 1, borderColor: '#DFD2B8', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
-  qtyBtn: { width: 32, height: 32, borderRadius: 8, backgroundColor: '#F5EEDF', alignItems: 'center', justifyContent: 'center' },
-  qtyTxt: { fontSize: 18, fontWeight: '800', color: STOREFRONT_COLORS.plum },
-  totalTxt: { fontSize: 16, fontWeight: '900', color: STOREFRONT_COLORS.plum, marginVertical: 4 },
+  benefit: { flex: 1, fontSize: 13, color: '#35263F', fontWeight: '600' },
+  formHeading: { fontSize: 16, fontWeight: '900', color: '#4B004B' },
+  input: { backgroundColor: '#FAF8F4', borderWidth: 1, borderColor: '#DFD2B8', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#1E1326' },
+  couponBtn: { backgroundColor: '#4B004B', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11 },
+  couponBtnTxt: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  qtyBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#F5EEDF', alignItems: 'center', justifyContent: 'center' },
+  qtyTxt: { fontSize: 18, fontWeight: '800', color: '#4B004B' },
+  totalTxt: { fontSize: 17, fontWeight: '900', color: '#4B004B', marginVertical: 4 },
 });

@@ -377,39 +377,67 @@ export function StockForecastModule({ palette }: { palette: AdminPalette }) {
   );
 }
 
-// ─── 5. Landing Pages & Ads Pages ────────────────────────────────────────────
+// ─── 5. Landing Pages & Ads Pages (with Flash Sale Link + EN/BN Launch) ──────
 export function LandingPagesModule({ palette }: { palette: AdminPalette }) {
   const [items, setItems] = useState<any[]>([]);
-  useEffect(() => { adminHttp.get('/admin/growth-ops/landing-pages').then((r) => setItems(r.data?.items || [])).catch(() => {}); }, []);
+  const [sales, setSales] = useState<any[]>([]);
+  const load = () => {
+    adminHttp.get('/admin/growth-ops/landing-pages').then((r) => setItems(r.data?.items || [])).catch(() => {});
+    adminHttp.get('/flash-sales').then((r) => setSales(r.data?.sales || [])).catch(() => {});
+  };
+  useEffect(() => { load(); }, []);
+
   return (
     <View style={s.wrap}>
       {items.length === 0 ? (
-        <Card palette={palette}><Text style={{ color: palette.textSecondary }}>Create single-product sales pages in Admin CRM Web or tap below.</Text></Card>
-      ) : items.map((lp) => (
-        <Card key={lp.id} palette={palette}>
-          <Text style={[s.h3, { color: palette.textPrimary }]}>{lp.titleEn}</Text>
-          <Text style={[s.dim, { color: palette.textSecondary }]}>/lp/{lp.slug} · Views: {lp.views} · Orders: {lp.ordersCount}</Text>
-          <Btn label="Open Live Page" onPress={() => Linking.openURL(`${STORE_URL}/bn/lp/${lp.slug}`)} />
-        </Card>
-      ))}
+        <Card palette={palette}><Text style={{ color: palette.textSecondary }}>Create single-product sales pages in Admin CRM Web to link with Flash Sales.</Text></Card>
+      ) : items.map((lp) => {
+        const linked = sales.find((fs) => fs.id === lp.flashSaleId);
+        return (
+          <Card key={lp.id} palette={palette}>
+            <Text style={[s.h3, { color: palette.textPrimary }]}>{lp.titleEn}</Text>
+            <Text style={[s.dim, { color: palette.textSecondary }]}>
+              /lp/{lp.slug} · Views: {lp.views} · Orders: {lp.ordersCount}{linked ? ` · ⚡ ${linked.name}` : ''}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+              <View style={{ flex: 1 }}><Btn label="Open EN" onPress={() => Linking.openURL(`${STORE_URL}/en/lp/${lp.slug}`)} /></View>
+              <View style={{ flex: 1 }}><Btn label="Open BN" onPress={() => Linking.openURL(`${STORE_URL}/bn/lp/${lp.slug}`)} bg="#830283" /></View>
+            </View>
+          </Card>
+        );
+      })}
     </View>
   );
 }
 
 export function AdsPagesModule({ palette }: { palette: AdminPalette }) {
   const [items, setItems] = useState<any[]>([]);
-  useEffect(() => { adminHttp.get('/admin/growth-ops/ads-pages').then((r) => setItems(r.data?.items || [])).catch(() => {}); }, []);
+  const [sales, setSales] = useState<any[]>([]);
+  const load = () => {
+    adminHttp.get('/admin/growth-ops/ads-pages').then((r) => setItems(r.data?.items || [])).catch(() => {});
+    adminHttp.get('/flash-sales').then((r) => setSales(r.data?.sales || [])).catch(() => {});
+  };
+  useEffect(() => { load(); }, []);
+
   return (
     <View style={s.wrap}>
       {items.length === 0 ? (
         <Card palette={palette}><Text style={{ color: palette.textSecondary }}>No Ads Campaign pages yet.</Text></Card>
-      ) : items.map((ap) => (
-        <Card key={ap.id} palette={palette}>
-          <Text style={[s.h3, { color: palette.textPrimary }]}>{ap.titleEn}</Text>
-          <Text style={[s.dim, { color: palette.textSecondary }]}>/ads/{ap.slug} · Views: {ap.views}</Text>
-          <Btn label="Open Campaign Link" onPress={() => Linking.openURL(`${STORE_URL}/bn/ads/${ap.slug}`)} />
-        </Card>
-      ))}
+      ) : items.map((ap) => {
+        const linked = sales.find((fs) => fs.id === ap.flashSaleId);
+        return (
+          <Card key={ap.id} palette={palette}>
+            <Text style={[s.h3, { color: palette.textPrimary }]}>{ap.titleEn}</Text>
+            <Text style={[s.dim, { color: palette.textSecondary }]}>
+              /ads/{ap.slug} · Views: {ap.views}{linked ? ` · ⚡ ${linked.name}` : ''}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+              <View style={{ flex: 1 }}><Btn label="Open EN" onPress={() => Linking.openURL(`${STORE_URL}/en/ads/${ap.slug}`)} /></View>
+              <View style={{ flex: 1 }}><Btn label="Open BN" onPress={() => Linking.openURL(`${STORE_URL}/bn/ads/${ap.slug}`)} bg="#830283" /></View>
+            </View>
+          </Card>
+        );
+      })}
     </View>
   );
 }

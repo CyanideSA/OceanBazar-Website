@@ -76,6 +76,7 @@ import { requireAdminPolicy } from '../../middleware/adminPolicy';
 import { recordAdminAudit } from '../../lib/adminAudit';
 import { requireAdminReauth, signReauthToken } from '../../middleware/adminReauth';
 import { notifyCustomer } from '../../services/customerNotify';
+import { syncOrderLifecycleEffects, RECOGNIZED_REVENUE_WHERE, SETTLED_REVENUE_WHERE } from '../../services/orderLifecycleService';
 
 const router = Router();
 const enforceAdminPolicy = requireAdminPolicy();
@@ -1062,9 +1063,9 @@ router.use('/warehouses', requireAdmin, warehousesRouter);
 
 router.get('/live/snapshot', requireAdmin, async (_req: Request, res: Response) => {
   const [totalOrders, totalRevenue, pendingVerificationRevenue, totalUsers, pendingOrders, activeChats, openTickets, pendingReturns] = await Promise.all([
-    prisma.order.count(),
-    prisma.order.aggregate({ _sum: { total: true }, where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } } }),
-    prisma.order.aggregate({ _sum: { total: true }, where: { paymentStatus: { in: ['under_verification', 'pending_verification'] } } }),
+    prisma.order.count({ where: { deletedAt: null } }),
+    prisma.order.aggregate({ _sum: { total: true }, where: SETTLED_REVENUE_WHERE }),
+    prisma.order.aggregate({ _sum: { total: true }, where: { deletedAt: null, status: { notIn: ['cancelled', 'returned'] }, paymentStatus: { in: ['under_verification', 'pending_verification'] } } }),
     prisma.user.count(),
     prisma.order.count({ where: { status: 'pending' } }),
     prisma.chat_sessions.count({ where: { is_active: true } }),
@@ -1134,10 +1135,10 @@ router.get('/live/stream', async (req: Request, res: Response) => {
   const send = async () => {
     try {
       const [totalOrders, totalRevenue, totalUsers, pendingOrders, activeChats, openTickets, pendingReturns] = await Promise.all([
-        prisma.order.count(),
+        prisma.order.count({ where: { deletedAt: null } }),
         prisma.order.aggregate({
           _sum: { total: true },
-          where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } },
+          where: SETTLED_REVENUE_WHERE,
         }),
         prisma.user.count(),
         prisma.order.count({ where: { status: 'pending' } }),
@@ -1160,14 +1161,14 @@ router.get('/live/stream', async (req: Request, res: Response) => {
 // {"detail":"Invalid admin token"} and triggers CRM logout via the axios 401 interceptor).
 router.get('/overview', requireAdmin, async (_req, res: Response) => {
   const [totalOrders, totalRevenue, grossOrderValue, totalUsers, pendingTickets, totalProducts, lowStockCount] = await Promise.all([
-    prisma.order.count(),
+    prisma.order.count({ where: { deletedAt: null } }),
     prisma.order.aggregate({
       _sum: { total: true },
-      where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } },
+      where: SETTLED_REVENUE_WHERE,
     }),
     prisma.order.aggregate({
       _sum: { total: true },
-      where: { status: { not: 'cancelled' } },
+      where: { deletedAt: null, status: { notIn: ['cancelled', 'returned'] }, paymentStatus: { not: 'refunded' } },
     }),
     prisma.user.count(),
     prisma.ticket.count({ where: { status: { in: ['open', 'in_progress'] } } }),
@@ -2098,17 +2099,26 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
     where: { id: routeParam(req.params.id) },
     data: { status },
   });
-  if (status === 'cancelled' && existing.status !== 'cancelled' && existing.couponId) {
-    await prisma.$executeRaw`
-      UPDATE coupons SET used_count = GREATEST(0, used_count - 1) WHERE id = ${existing.couponId}
-    `.catch(() => {});
-  }
   await prisma.orderTimeline.create({
     data: { orderId: order.id, status, note: transitionNote, actorType: 'admin', actorId: String(req.admin!.adminId) },
   });
 
+  // Sync COD payment status (paid on delivered, refunded on returned), Bloom Points, lifetimeSpend, coupon & stock
+  const lifecycle = await syncOrderLifecycleEffects({
+    orderId: order.id,
+    previousStatus: existing.status,
+    newStatus: status,
+    reason: `admin_status_${status}`,
+  });
+
   await prisma.auditLog.create({
-    data: { adminId: req.admin!.adminId, action: 'UPDATE_ORDER_STATUS', targetType: 'order', targetId: order.id, details: { status, note: transitionNote, from: existing.status } },
+    data: {
+      adminId: req.admin!.adminId,
+      action: 'UPDATE_ORDER_STATUS',
+      targetType: 'order',
+      targetId: order.id,
+      details: { status, note: transitionNote, from: existing.status, lifecycle },
+    },
   });
 
   try { emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status }); } catch { /* non-fatal */ }
@@ -2776,7 +2786,7 @@ router.get('/analytics/dashboard', requireAdmin, async (_req, res: Response) => 
     prisma.order.groupBy({
       by: ['createdAt'],
       _sum: { total: true },
-      where: { createdAt: { gte: new Date(Date.now() - 30 * 86400_000) }, paymentStatus: 'paid' },
+      where: { ...RECOGNIZED_REVENUE_WHERE, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } },
       orderBy: { createdAt: 'asc' },
     }),
     prisma.orderItem.groupBy({ by: ['productId'], _sum: { quantity: true }, orderBy: { _sum: { quantity: 'desc' } }, take: 10 }),

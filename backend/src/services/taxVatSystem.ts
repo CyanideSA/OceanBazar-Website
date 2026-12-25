@@ -524,18 +524,20 @@ export async function getFinanceVatSummary(days = 30) {
     }>
   >`
     SELECT
-      COALESCE(SUM(total), 0)::float AS gross_sales,
-      COALESCE(SUM(CASE WHEN payment_status IN ('paid', 'under_verification', 'pending_verification') THEN total ELSE 0 END), 0)::float AS paid_sales,
-      COALESCE(SUM(CASE WHEN payment_method = 'cod' AND payment_status NOT IN ('paid', 'refunded') THEN total ELSE 0 END), 0)::float AS cod_pending_sales,
-      COALESCE(SUM(gst), 0)::float AS output_vat,
+      COALESCE(SUM(CASE WHEN status = 'delivered' OR payment_status IN ('paid', 'under_verification', 'pending_verification') THEN total ELSE 0 END), 0)::float AS gross_sales,
+      COALESCE(SUM(CASE WHEN status = 'delivered' OR payment_status IN ('paid', 'under_verification', 'pending_verification') THEN total ELSE 0 END), 0)::float AS paid_sales,
+      COALESCE(SUM(CASE WHEN payment_method = 'cod' AND status NOT IN ('delivered', 'cancelled', 'returned') AND payment_status NOT IN ('paid', 'refunded') THEN total ELSE 0 END), 0)::float AS cod_pending_sales,
+      COALESCE(SUM(CASE WHEN status = 'delivered' OR payment_status IN ('paid', 'under_verification', 'pending_verification') THEN gst ELSE 0 END), 0)::float AS output_vat,
       COALESCE(SUM(COALESCE(payment_processing_fee_amount, 0)), 0)::float AS gateway_fees,
-      COALESCE(SUM(COALESCE(gateway_settlement_amount, total - COALESCE(payment_processing_fee_amount, 0))), 0)::float AS settlement,
-      COUNT(*)::int AS order_count,
-      COUNT(*) FILTER (WHERE payment_status IN ('paid', 'under_verification', 'pending_verification'))::int AS paid_order_count,
-      COUNT(*) FILTER (WHERE payment_method = 'cod')::int AS cod_order_count
+      COALESCE(SUM(CASE WHEN status = 'delivered' OR payment_status IN ('paid', 'under_verification', 'pending_verification') THEN COALESCE(gateway_settlement_amount, total - COALESCE(payment_processing_fee_amount, 0)) ELSE 0 END), 0)::float AS settlement,
+      COUNT(*) FILTER (WHERE status = 'delivered' OR payment_status IN ('paid', 'under_verification', 'pending_verification'))::int AS order_count,
+      COUNT(*) FILTER (WHERE status = 'delivered' OR payment_status IN ('paid', 'under_verification', 'pending_verification'))::int AS paid_order_count,
+      COUNT(*) FILTER (WHERE payment_method = 'cod' AND status NOT IN ('delivered', 'cancelled', 'returned'))::int AS cod_order_count
     FROM orders
     WHERE created_at >= ${since}
+      AND deleted_at IS NULL
       AND status NOT IN ('cancelled', 'returned')
+      AND payment_status <> 'refunded'
   `;
   const tax = await getActiveTaxPolicy();
   const fee = await getActiveGatewayFeePolicy();
