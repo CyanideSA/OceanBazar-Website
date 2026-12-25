@@ -430,7 +430,7 @@ router.post('/place-guest', async (req: Request, res: Response) => {
     });
   }
 
-  // No OB points earn/redeem for guests.
+  // No Bloom Points earn/redeem for guests.
   if (method === 'cod') {
     try {
       const { sendOrderConfirmation } = await import('../services/emailService');
@@ -611,23 +611,57 @@ router.post('/guest/:id/survey', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/orders/track-public — no auth required
+function lookupDigits(value: string) {
+  return value.replace(/\D/g, '');
+}
+
+// POST /api/orders/track-public — no auth required. Phone or email.
 router.post('/track-public', async (req: Request, res: Response) => {
-  const { orderNumber, phone } = req.body as { orderNumber: string; phone: string };
-  if (!orderNumber || !phone) { res.status(400).json({ error: 'orderNumber and phone required' }); return; }
+  const body = req.body as { orderNumber?: string; phone?: string; email?: string };
+  const orderNumber = String(body.orderNumber || '').trim();
+  const phone = String(body.phone || '').trim();
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!orderNumber || (!phone && !email)) {
+    res.status(400).json({ error: 'Order number and phone or email are required' });
+    return;
+  }
+  const phoneDigits = lookupDigits(phone);
+  const candidates = await prisma.order.findMany({
+    where: { orderNumber },
+    include: { user: { select: { phone: true, email: true } } },
+    take: 8,
+  });
+  const matched = candidates.find((row) => {
+    const userPhone = lookupDigits(row.user?.phone || '');
+    const userEmail = String(row.user?.email || '').trim().toLowerCase();
+    const phoneOk = phoneDigits.length >= 6 && userPhone.endsWith(phoneDigits.slice(-10));
+    const emailOk = email.length > 3 && userEmail === email;
+    const contactOk = phone.includes('@') && userEmail === phone.toLowerCase();
+    return phoneOk || emailOk || contactOk;
+  });
+  if (!matched) {
+    res.status(404).json({ error: 'Order not found. Check the order number and the phone or email used at checkout.' });
+    return;
+  }
   const order = await prisma.order.findFirst({
-    where: { orderNumber, user: { phone } },
+    where: { id: matched.id },
     include: {
       timeline: { orderBy: { createdAt: 'asc' } },
       shipments: { select: { carrier: true, trackingNumber: true, estimatedDelivery: true, status: true } },
       items: { select: { productTitle: true, quantity: true, unitPrice: true } },
     },
   });
-  if (!order) { res.status(404).json({ error: 'Order not found. Check order number and phone.' }); return; }
+  if (!order) {
+    res.status(404).json({ error: 'Order not found. Check the order number and the phone or email used at checkout.' });
+    return;
+  }
 
   try {
     const { refreshLiveTrackingForOrder } = await import('../services/courierService');
-    await refreshLiveTrackingForOrder(order.id);
+    await Promise.race([
+      refreshLiveTrackingForOrder(order.id),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]);
   } catch (err: any) {
     console.warn('[orders/track-public] live refresh skipped:', err?.message);
   }
@@ -994,7 +1028,7 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
     });
   }
 
-  // ── OB points: earn + tier upgrade ──────────────────────────────────────
+  // ── Bloom Points: earn + tier upgrade ──────────────────────────────────────
 
   if (paymentMethod === 'cod' && !requiresDeliveryFeePayment) {
     try {

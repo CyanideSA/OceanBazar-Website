@@ -7,13 +7,11 @@ import { useAuthStore } from '@/stores/authStore';
 import { useNotificationsStore } from '@/stores/notificationsStore';
 import { useUIStore } from '@/stores/uiStore';
 import LanguageSelect from '@/components/shared/LanguageSelect';
-import ThemeToggle from '@/components/theme/ThemeToggle';
 import SearchAutocomplete from '@/components/search/SearchAutocomplete';
 import CategoryMegaMenu from '@/components/layout/CategoryMegaMenu';
 import Logo from '@/components/shared/Logo';
 import UserAvatar from '@/components/shared/UserAvatar';
 import { performSharedLogout } from '@/lib/sharedSession';
-import MessageUsLink from '@/components/shared/MessageUsLink';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useShopRouter } from '@/lib/shopNavigation';
@@ -72,8 +70,6 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
             </Link>
 
             <div className="flex-1" />
-
-            <ThemeToggle />
 
             {isAuthenticated && (
               <Link
@@ -151,8 +147,6 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
               <div className="hidden lg:block">
                 <LanguageSelect />
               </div>
-              <ThemeToggle />
-
               {isAuthenticated && (
                 <Link
                   href={`/${locale}/account/notifications`}
@@ -179,8 +173,8 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <UserAvatar src={user?.profileImage} className="h-6 w-6" iconClassName="h-3.5 w-3.5" />
                   </div>
-                  <span className="hidden max-w-[7rem] truncate text-sm font-medium lg:inline">
-                    {user?.name?.split(' ')[0]}
+                  <span className="hidden max-w-[10rem] truncate text-sm font-medium lg:inline">
+                    {user?.name}
                   </span>
                 </Link>
               ) : (
@@ -198,43 +192,29 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
             </div>
           </div>
 
-          {/* Row 2: Nav links */}
-          <nav className="flex items-center gap-0.5 pb-2">
+          {/* Row 2: Nav links — one centered row */}
+          <nav className="flex flex-wrap items-center justify-center gap-1 pb-2">
             {[
-              { href: `/${locale}`,           label: t('home'), liveChat: false, whatsapp: false },
-              { href: `/${locale}/products`,  label: t('products'), liveChat: false, whatsapp: false },
-              { href: `/${locale}/products/best-rated`, label: tp('bestRated'), liveChat: false, whatsapp: false },
-              { href: `/${locale}/wholesale`, label: t('wholesaleHub'), liveChat: false, whatsapp: false },
-              { href: `/${locale}/chat`,      label: t('chat'), liveChat: true, whatsapp: false },
-              { href: 'whatsapp', label: t('messageUs'), liveChat: false, whatsapp: true },
-              ...(isAuthenticated ? [{ href: `/${locale}/account/orders`, label: t('orders'), liveChat: false, whatsapp: false }] : []),
+              { href: `/${locale}`, label: t('home') },
+              { href: `/${locale}/products`, label: t('products') },
+              { href: `/${locale}/products/best-rated`, label: tp('bestRated') },
+              { href: `/${locale}/wholesale`, label: t('wholesaleHub') },
+              ...(isAuthenticated ? [{ href: `/${locale}/account/orders`, label: t('orders') }] : []),
             ].map((link) => (
-              link.whatsapp ? (
-                <MessageUsLink
-                  key="whatsapp"
-                  message="Hello Blooming Buy, I would like to place an order."
-                  className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
-                >
-                  {link.label}
-                </MessageUsLink>
-              ) : link.liveChat ? (
-                <LiveChatLink
-                  key={link.href}
-                  href={link.href}
-                  className="rounded px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                  {link.label}
-                </LiveChatLink>
-              ) : (
                 <Link
-                  key={link.href}
+                  key={link.href + link.label}
                   href={link.href}
                   className="rounded px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
                   {link.label}
                 </Link>
-              )
             ))}
+            <LiveChatLink
+              href={`/${locale}/chat`}
+              className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+            >
+              {t('chat')}
+            </LiveChatLink>
           </nav>
         </div>
         </header>

@@ -84,7 +84,7 @@ export default function CustomerTimelinePage() {
     <div className="p-4 md:p-6 space-y-6 max-w-6xl mx-auto">
       <div className="crm-card glass-surface p-6 border-crm-border">
         <h1 className="text-xl font-bold text-crm-text-bright mb-1">Customer Communications</h1>
-        <p className="text-sm text-crm-text-dim mb-4">Unified timeline across email, chat, WhatsApp, and tickets</p>
+        <p className="text-sm text-crm-text-dim mb-4">Unified timeline across email, live chat, and tickets</p>
         <div className="flex gap-2">
           <div className="relative flex-1">
             <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-crm-text-muted" />

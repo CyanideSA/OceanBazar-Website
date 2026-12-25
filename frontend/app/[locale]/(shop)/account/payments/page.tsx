@@ -51,7 +51,9 @@ export default function AccountPaymentsPage() {
     <div className="space-y-10">
       <div>
         <h1 className="text-2xl font-bold text-foreground">{t('paymentMethods')}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t('payEmpty')}</p>
+        <p className="mt-3 rounded-xl border border-border bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+          Cash on Delivery only — online payment methods are currently disabled.
+        </p>
       </div>
 
       <section>
@@ -129,7 +131,9 @@ export default function AccountPaymentsPage() {
         ) : (
           <button
             type="button"
-            onClick={() => setOpen('mobile')}
+            disabled
+            aria-disabled="true"
+            onClick={() => setOpen(null)}
             className="text-sm font-semibold text-primary hover:underline"
           >
             + {t('addSavedMethod')}
@@ -208,7 +212,9 @@ export default function AccountPaymentsPage() {
         ) : (
           <button
             type="button"
-            onClick={() => setOpen('card')}
+            disabled
+            aria-disabled="true"
+            onClick={() => setOpen(null)}
             className="text-sm font-semibold text-primary hover:underline"
           >
             + {t('addSavedMethod')}
@@ -292,7 +298,9 @@ export default function AccountPaymentsPage() {
         ) : (
           <button
             type="button"
-            onClick={() => setOpen('bank')}
+            disabled
+            aria-disabled="true"
+            onClick={() => setOpen(null)}
             className="text-sm font-semibold text-primary hover:underline"
           >
             + {t('addSavedMethod')}

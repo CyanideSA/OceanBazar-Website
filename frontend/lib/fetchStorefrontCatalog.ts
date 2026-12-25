@@ -59,12 +59,19 @@ export async function fetchProductList(query: ProductListQuery): Promise<Product
   if (query.maxPrice) params.set('maxPrice', query.maxPrice);
   if (query.rating) params.set('rating', query.rating);
 
-  const data = await fetchStorefrontJson<ProductsListPayload>(
+  const data = await fetchStorefrontJson<ProductsListPayload & { total?: number; totalPages?: number }>(
     `${STOREFRONT_API_URL}/api/products?${params.toString()}`
   );
+  const products = Array.isArray(data?.products) ? data.products : [];
+  const total = data?.pagination?.total ?? data?.total ?? products.length;
   return {
-    products: Array.isArray(data?.products) ? data.products : [],
-    pagination: data?.pagination,
+    products,
+    pagination: data?.pagination ?? {
+      total,
+      page: query.page ?? 1,
+      limit: query.limit ?? 24,
+      pages: data?.totalPages ?? (total ? 1 : 0),
+    },
   };
 }
 

@@ -49,7 +49,6 @@ function normalizeCartItem(row: unknown, index: number): CartItem | null {
       : null;
   // #region agent log
   if (typeof fetch !== 'undefined' && (variantId || variantLabel || item.attributes || item.variantAttributes)) {
-    fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'post-fix',hypothesisId:'H5',location:'cart.ts:normalizeCartItem',message:'cart item variant fields',data:{productId,variantId,hasVariantLabel:!!variantLabel,rawKeys:Object.keys(item).slice(0,20)},timestamp:Date.now()})}).catch(()=>{});
   }
   // #endregion
   return {

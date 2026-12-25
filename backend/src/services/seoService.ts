@@ -171,7 +171,7 @@ function heuristicSeo(entityType: SeoEntityType, ctx: { name: string; descriptio
   const baseTitle = `${ctx.name}${ctx.category ? ` - ${ctx.category}` : ''}`;
   const metaTitle = (baseTitle.length + suffix.length > 60 ? baseTitle.slice(0, 57 - suffix.length) + '…' : baseTitle) + suffix;
   const baseDesc = ctx.description || `Buy ${ctx.name} online in Bangladesh at the best price.`;
-  const metaDescription = `${baseDesc} Fast delivery, secure payment & OB Points rewards on Blooming Buy.`.slice(0, 160);
+  const metaDescription = `${baseDesc} Fast delivery, secure payment & Bloom Points rewards on Blooming Buy.`.slice(0, 160);
   const keywords = Array.from(new Set([
     ...ctx.name.toLowerCase().split(/\s+/).filter((w) => w.length > 2),
     'Blooming Buy', 'bangladesh', 'online shopping', 'buy online',

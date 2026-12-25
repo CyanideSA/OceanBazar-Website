@@ -258,7 +258,7 @@ export default function ProductDetailTabs({ product, tab, onTab, reviews }: Prop
               </div>
             </div>
           ) : (
-            <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">✅ Question submitted! We'll answer it soon.</p>
+            <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">✅ Question submitted! We&apos;ll answer it soon.</p>
           )}
         </div>
       );

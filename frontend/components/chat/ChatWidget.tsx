@@ -248,7 +248,8 @@ export default function ChatWidget() {
     try {
       const { data } = await api.post('/chat/message', {
         sessionId: session?.id,
-        message: text || '📎 Attachment',
+        message: text || 'Attachment',
+        attachments: pendingFiles,
         visitorId: isAuthenticated ? undefined : visitorId,
       });
       if (data?.session) {

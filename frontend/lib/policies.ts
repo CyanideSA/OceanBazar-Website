@@ -187,7 +187,7 @@ const EN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         bullets: [
           'bKash / Nagad / Rocket / Upay — within 3 business days',
           'SSLCommerz (card/internet banking) — 5–10 business days depending on issuing bank',
-          'OB Points (if used) — restored within 24 hours',
+          'Bloom Points (if used) — restored within 24 hours',
           'Cash on Delivery — refund via mobile wallet within 3 business days',
         ],
         highlight: 'All timelines start from the date our team marks the refund as approved, not from when you submit the request.',
@@ -220,7 +220,7 @@ const EN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         bullets: [
           'Service fees on successfully processed orders',
           'Shipping fees on orders where delivery was completed',
-          'OB Points bonus redemptions (reversed, not cash-refunded)',
+          'Bloom Points bonus redemptions (reversed, not cash-refunded)',
         ],
       },
     ],
@@ -584,7 +584,7 @@ const BN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         bullets: [
           'বিকাশ / নগদ / রকেট / উপায় — ৩ কর্মদিবসের মধ্যে',
           'SSLCommerz (কার্ড/ইন্টারনেট ব্যাংকিং) — ইস্যুকারী ব্যাংকের উপর নির্ভর করে ৫–১০ কর্মদিবস',
-          'OB পয়েন্ট (যদি ব্যবহৃত হয়) — ২৪ ঘণ্টার মধ্যে পুনরুদ্ধার',
+          'ব্লুম পয়েন্ট (যদি ব্যবহৃত হয়) — ২৪ ঘণ্টার মধ্যে পুনরুদ্ধার',
           'ক্যাশ অন ডেলিভারি — ৩ কর্মদিবসের মধ্যে মোবাইল ওয়ালেটে রিফান্ড',
         ],
         highlight: 'সকল সময়সীমা আমাদের টিম রিফান্ড অনুমোদন করার তারিখ থেকে শুরু হয়, অনুরোধ জমা দেওয়ার তারিখ থেকে নয়।',
@@ -617,7 +617,7 @@ const BN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         bullets: [
           'সফলভাবে প্রসেসকৃত অর্ডারের সার্ভিস ফি',
           'ডেলিভারি সম্পন্ন হওয়া অর্ডারের শিপিং ফি',
-          'OB পয়েন্ট বোনাস রিডেম্পশন (বিপরীত করা হয়, নগদ রিফান্ড নয়)',
+          'ব্লুম পয়েন্ট বোনাস রিডেম্পশন (বিপরীত করা হয়, নগদ রিফান্ড নয়)',
         ],
       },
     ],

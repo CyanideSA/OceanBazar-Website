@@ -1,6 +1,7 @@
 'use client';
 
-import { whatsappHref } from '@/lib/brand';
+import Link from 'next/link';
+import { useLocale } from 'next-intl';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -9,16 +10,12 @@ type Props = {
   message?: string;
 };
 
-/** Opens WhatsApp to the published support line. Display-only; checkout still uses existing gateways. */
-export default function MessageUsLink({ className, children, message }: Props) {
+/** Opens Blooming Buy live chat. Message is kept for call-site compatibility. */
+export default function MessageUsLink({ className, children }: Props) {
+  const locale = useLocale();
   return (
-    <a
-      href={whatsappHref(message)}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={cn(className)}
-    >
+    <Link href={`/${locale}/chat`} className={cn(className)}>
       {children}
-    </a>
+    </Link>
   );
 }

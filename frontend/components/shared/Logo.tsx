@@ -5,7 +5,7 @@ import { BRAND_NAME } from '@/lib/brand';
 import { cn } from '@/lib/utils';
 
 /** Bump when replacing public brand files so browsers skip a stale logo. */
-export const LOGO_ASSET_VERSION = 'bb2';
+export const LOGO_ASSET_VERSION = 'bb4';
 /** Intrinsic size of the trimmed official PNG (alpha bounding box). */
 export const LOGO_INTRINSIC = { width: 8126, height: 2510 };
 export const LOGO_RATIO = LOGO_INTRINSIC.width / LOGO_INTRINSIC.height;

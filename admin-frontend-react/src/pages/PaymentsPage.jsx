@@ -81,7 +81,6 @@ export default function PaymentsPage({ liveTick = 0, initialPaymentId = null, on
       const res = await adminApi.orderInvoice(orderId);
       setInvoice(res?.invoice || null);
       // #region agent log
-      fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'1eb282'},body:JSON.stringify({sessionId:'1eb282',runId:'pre-fix',hypothesisId:'H5',location:'PaymentsPage.jsx:loadInvoice',message:'CRM payments invoice loaded',data:{orderId,orderNumber:res?.invoice?.orderNumber||null,itemCount:res?.invoice?.items?.length||0,total:res?.invoice?.total??null},timestamp:Date.now()})}).catch(()=>{});
       // #endregion
     } catch (err) {
       setInvoice(null);

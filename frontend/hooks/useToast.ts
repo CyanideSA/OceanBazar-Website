@@ -46,7 +46,6 @@ export function useToast() {
     error: (message: string) => {
       const safe = formatApiErrorMessage(message);
       // #region agent log
-      fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'post-fix',hypothesisId:'H1',location:'useToast.ts:error',message:'toast error invoked',data:{...describeToastMessage(message),safePreview:safe.slice(0,120)},timestamp:Date.now()})}).catch(()=>{});
       // #endregion
       add({ message: safe, variant: 'error' });
     },

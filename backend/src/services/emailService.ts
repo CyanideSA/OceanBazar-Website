@@ -4,20 +4,25 @@ import nodemailer from 'nodemailer';
 import { prisma } from '../lib/prisma';
 
 import { v4 as uuidv4 } from 'uuid';
-import { isConfigured as graphConfigured, sendGraphMail, defaultSender } from './microsoftGraphService';
 import { logCommunication, resolveCustomerIdByEmail } from './communicationLogService';
 
+export function brevoSmtpConfig() {
+  const user = (process.env.BREVO_SMTP_USER || process.env.SMTP_USER || '').trim();
+  const pass = (process.env.BREVO_SMTP_PASS || process.env.SMTP_PASS || '').trim();
+  const host = (process.env.SMTP_HOST || 'smtp-relay.brevo.com').trim();
+  const port = Number(process.env.SMTP_PORT || 587);
+  return { user, pass, host, port, secure: port === 465 };
+}
+
+const smtp = brevoSmtpConfig();
 const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: Number(process.env.SMTP_PORT) || 587,
-  secure: false,
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
+  host: smtp.host,
+  port: smtp.port,
+  secure: smtp.secure,
+  auth: smtp.user ? { user: smtp.user, pass: smtp.pass } : undefined,
 });
 
-const FROM = process.env.EMAIL_FROM || 'Blooming Buy <noreply@oceanbazar.com>';
+const FROM = process.env.EMAIL_FROM || 'Blooming Buy <noreply@bloomingbuy.com>';
 
 async function logEmail(
   to: string,
@@ -53,12 +58,9 @@ async function logEmail(
 /**
  * Sends a transactional email.
  *
- * Delivery preference:
- *   1. Microsoft 365 Graph (enterprise) when configured
- *   2. SMTP via nodemailer
- *   3. Dev terminal log (no provider configured / OTP_TERMINAL_ONLY)
- *
- * Every attempt is recorded in both `email_logs` and the unified `communication_logs`.
+ * Delivery uses Brevo SMTP (`smtp-relay.brevo.com`, port 587).
+ * Credentials: `BREVO_SMTP_USER` / `BREVO_SMTP_PASS`, with `SMTP_USER` / `SMTP_PASS` as aliases.
+ * When no credentials are set (or OTP_TERMINAL_ONLY), the message is logged and treated as sent in dev.
  */
 export async function sendMail(
   to: string,
@@ -68,45 +70,24 @@ export async function sendMail(
   options?: { from?: string }
 ): Promise<boolean> {
   const devOnly = process.env.OTP_TERMINAL_ONLY === 'true';
-  const smtpAvailable = Boolean(process.env.SMTP_USER?.trim());
-  const graphOk = graphConfigured();
+  const cfg = brevoSmtpConfig();
+  const smtpAvailable = Boolean(cfg.user && cfg.pass);
 
-  if (devOnly || (!graphOk && !smtpAvailable)) {
-    console.log(`[email] (DEV) To: ${to}, Subject: ${subject}`);
-    await logEmail(to, subject, template, 'dev_logged', 'dev');
+  if (devOnly || !smtpAvailable) {
+    console.log(`[email] (DEV/Brevo unconfigured) To: ${to}, Subject: ${subject}`);
+    await logEmail(to, subject, template, 'dev_logged', 'brevo_smtp');
     return true;
   }
 
-  // 1) Microsoft 365 Graph
-  if (graphOk) {
-    const result = await sendGraphMail({
-      to,
-      subject,
-      html,
-      from: options?.from || defaultSender(),
-    });
-    if (result.ok) {
-      await logEmail(to, subject, template, 'sent', 'microsoft_graph');
-      return true;
-    }
-    console.warn('[email] Graph send failed, falling back to SMTP:', result.error);
+  try {
+    await transporter.sendMail({ from: options?.from || FROM, to, subject, html });
+    await logEmail(to, subject, template, 'sent', 'brevo_smtp');
+    return true;
+  } catch (err: any) {
+    console.error('[email] Brevo SMTP send failed:', err.message);
+    await logEmail(to, subject, template, 'failed', 'brevo_smtp', err.message);
+    return false;
   }
-
-  // 2) SMTP fallback
-  if (smtpAvailable) {
-    try {
-      await transporter.sendMail({ from: options?.from || FROM, to, subject, html });
-      await logEmail(to, subject, template, 'sent', 'smtp');
-      return true;
-    } catch (err: any) {
-      console.error('[email] SMTP send failed:', err.message);
-      await logEmail(to, subject, template, 'failed', 'smtp', err.message);
-      return false;
-    }
-  }
-
-  await logEmail(to, subject, template, 'failed', 'none', 'no_provider_available');
-  return false;
 }
 
 // ─── Shared layout helpers ──────────────────────────────────────────────────
@@ -269,7 +250,7 @@ export async function sendPaymentInvoice(
     <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:13px;">
       ${order.discount > 0 ? adjustment('Items (incl. VAT)', order.subtotal) : ''}
       ${adjustment('Discount', order.discount, true)}
-      ${adjustment('OB Points', order.obDiscount, true)}
+      ${adjustment('Bloom Points', order.obDiscount, true)}
       <tr><td style="padding:4px 0;color:#6b7280;">Subtotal (excl. VAT)</td><td style="padding:4px 0;text-align:right;color:#374151;">${money(Math.max(0, order.subtotal - order.discount - order.gst))}</td></tr>
       ${adjustment('VAT (7.5%)', order.gst)}
       ${adjustment('Shipping', order.shippingFee)}

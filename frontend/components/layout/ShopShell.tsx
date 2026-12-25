@@ -21,7 +21,6 @@ import type { FlashSaleMeta } from '@/lib/flashDeals';
 // without parsing the ~150KB motion chunk first.
 const LoginDialog = dynamic(() => import('@/components/auth/LoginDialog'), { ssr: false });
 const ChatWidget = dynamic(() => import('@/components/chat/ChatWidget'), { ssr: false });
-const WelcomePopup = dynamic(() => import('@/components/shared/WelcomePopup'), { ssr: false });
 const StorefrontPopups = dynamic(() => import('@/components/shared/StorefrontPopups'), { ssr: false });
 const CompareDock = dynamic(() => import('@/components/product/CompareDock'), { ssr: false });
 
@@ -66,7 +65,6 @@ export default function ShopShell({
         {mountSecondary ? (
           <>
             <CompareDock />
-            <WelcomePopup />
             <StorefrontPopups />
             <ChatWidget />
           </>

@@ -1,5 +1,5 @@
 /**
- * Checkout validation — orchestrates pricing, coupon, OB points, COD, and
+ * Checkout validation — orchestrates pricing, coupon, Bloom Points, COD, and
  * stock rules into a single pre-flight check.
  *
  * Pure logic — caller supplies all data, no DB calls.
@@ -178,7 +178,7 @@ export function validateCheckout(input: CheckoutInput): CheckoutResult {
     }
   }
 
-  // 6. OB points
+  // 6. Bloom Points
   const obRules = input.obRules ?? DEFAULT_OB_POINTS_RULES;
   let obDiscount = 0;
   if (input.obPointsToRedeem > 0) {
@@ -211,7 +211,7 @@ export function validateCheckout(input: CheckoutInput): CheckoutResult {
     errors.push(...codResult.reasons);
   }
 
-  // 9. OB points earned + tier upgrade preview
+  // 9. Bloom Points earned + tier upgrade preview
   const obPointsEarned = calculatePointsEarned(totals.total, obRules);
   const tierUpgrade = wouldUpgradeTier(input.lifetimeSpend, totals.total, obRules);
 

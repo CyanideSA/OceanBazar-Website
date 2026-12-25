@@ -117,7 +117,7 @@ export default function CheckoutPage() {
   const authHydrated = useAuthHydrated();
 
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cod');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [couponInput, setCouponInput] = useState('');

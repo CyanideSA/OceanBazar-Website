@@ -17,7 +17,7 @@ const prismaAny = prisma as any;
 
 /* ── helpers ──────────────────────────────────────────────────────────────── */
 
-function userMsg(text: string, senderId: string, senderName?: string, senderAvatar?: string | null) {
+function userMsg(text: string, senderId: string, senderName?: string, senderAvatar?: string | null, attachments?: string[]) {
   return {
     id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     sender: 'user' as const,
@@ -25,6 +25,7 @@ function userMsg(text: string, senderId: string, senderName?: string, senderAvat
     senderName: senderName || 'Customer',
     senderAvatar: senderAvatar || null,
     message: text,
+    attachments: Array.isArray(attachments) ? attachments.filter((u) => typeof u === 'string' && u.trim()).slice(0, 5) : [],
     timestamp: new Date().toISOString(),
     status: 'sent' as const,
     readAt: null as string | null,
@@ -190,7 +191,7 @@ router.post('/claim-visitor', requireAuth, async (req: Request, res: Response) =
 /* ── POST /api/chat/message ───────────────────────────────────────────────── */
 router.post('/message', optionalAuth, async (req: Request, res: Response) => {
   try {
-    let { sessionId, message, visitorId } = req.body;
+    let { sessionId, message, visitorId, attachments } = req.body;
     const userId: string = (req as any).user?.userId ?? visitorId;
     if (!userId || !message?.trim()) { res.status(400).json({ error: 'Missing fields' }); return; }
 
@@ -213,7 +214,7 @@ router.post('/message', optionalAuth, async (req: Request, res: Response) => {
       const u = await prisma.user.findUnique({ where: { id: userId }, select: { profileImage: true } });
       customerAvatar = u?.profileImage || null;
     }
-    const uMsg = userMsg(message.trim(), userId, session.customer_name, customerAvatar);
+    const uMsg = userMsg(message.trim(), userId, session.customer_name, customerAvatar, attachments);
     const toAdd: object[] = [uMsg];
     let botReply = null;
     let escalated = false;

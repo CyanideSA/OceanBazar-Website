@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Award, ChevronLeft, Coins, Gift, ShoppingBag, Star,
   Zap, Users, MessageSquare, Crown, Shield, Sparkles, TrendingUp,
@@ -29,10 +29,27 @@ export default function AccountPointsPage() {
   const tc = useTranslations('common');
   const { isAuthenticated } = useAuthStore();
 
+  const queryClient = useQueryClient();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['ob-points-balance'],
     queryFn: () => obPointsApi.balance().then((r) => r.data as { balance: number; tier: string; lifetimeSpend: number }),
     enabled: isAuthenticated,
+  });
+
+  const ledger = useQuery({
+    queryKey: ['ob-points-ledger'],
+    queryFn: () => obPointsApi.ledger().then((r) => r.data as {
+      entries: { id: string | number; type: string; points: number; note: string | null; createdAt: string }[];
+    }),
+    enabled: isAuthenticated,
+  });
+
+  const redeem = useMutation({
+    mutationFn: (points: number) => obPointsApi.redeem(points),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['ob-points-balance'] });
+      queryClient.invalidateQueries({ queryKey: ['ob-points-ledger'] });
+    },
   });
 
   if (!isAuthenticated) {
@@ -89,7 +106,7 @@ export default function AccountPointsPage() {
                   {t('balance')}
                 </div>
                 <p className="mt-3 text-4xl font-extrabold tabular-nums text-primary">{(data?.balance ?? 0).toLocaleString()}</p>
-                <p className="mt-1 text-xs text-muted-foreground">OB Points</p>
+                <p className="mt-1 text-xs text-muted-foreground">Bloom Points</p>
               </div>
             </div>
 
@@ -189,6 +206,47 @@ export default function AccountPointsPage() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          </section>
+
+          <section className="mb-10">
+            <h2 className="mb-4 text-lg font-bold text-foreground">{t('redeem')}</h2>
+            <div className="flex flex-wrap gap-2">
+              {[1000, 5000, 10000].map((points) => (
+                <button
+                  key={points}
+                  type="button"
+                  disabled={redeem.isPending || (data?.balance ?? 0) < points}
+                  onClick={() => redeem.mutate(points)}
+                  className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-40"
+                >
+                  {t(`package${points}` as 'package1000')}
+                </button>
+              ))}
+            </div>
+            {redeem.isError ? <p className="mt-2 text-sm text-destructive">{(redeem.error as Error)?.message || tc('error')}</p> : null}
+          </section>
+
+          <section className="mb-10">
+            <h2 className="mb-4 text-lg font-bold text-foreground">{t('history')}</h2>
+            <div className="overflow-hidden rounded-2xl border border-border bg-card">
+              {(ledger.data?.entries || []).length === 0 ? (
+                <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t('historyEmpty')}</p>
+              ) : (
+                <ul>
+                  {(ledger.data?.entries || []).map((entry) => (
+                    <li key={entry.id} className="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3 last:border-0">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">{entry.note || entry.type}</p>
+                        <p className="text-[11px] text-muted-foreground">{new Date(entry.createdAt).toLocaleString()}</p>
+                      </div>
+                      <span className={cn('shrink-0 text-sm font-bold tabular-nums', Number(entry.points) < 0 ? 'text-destructive' : 'text-primary')}>
+                        {Number(entry.points) > 0 ? '+' : ''}{Number(entry.points).toLocaleString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </section>
         </>

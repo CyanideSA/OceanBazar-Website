@@ -28,7 +28,6 @@ import useAdminBffSocket from "./hooks/useAdminBffSocket";
 import useTokenAutoRefresh from "./hooks/useTokenAutoRefresh";
 import { clearAdminRealtimeTokenCache } from "./lib/realtimeAuth";
 
-const InventoryPage = lazy(() => import("./pages/InventoryPage"));
 const ReturnsPage = lazy(() => import("./pages/ReturnsPage"));
 const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
 const CouponsPage = lazy(() => import("./pages/CouponsPage"));
@@ -51,7 +50,6 @@ const SeoCenterPage = lazy(() => import("./pages/SeoCenterPage"));
 const CrmIntelligencePage = lazy(() => import("./pages/CrmIntelligencePage"));
 const AnalyticsAiPage = lazy(() => import("./pages/AnalyticsAiPage"));
 const AiMarketingPage = lazy(() => import("./pages/AiMarketingPage"));
-const WarehousesPage = lazy(() => import("./pages/WarehousesPage"));
 const AdvertisingPage = lazy(() => import("./pages/AdvertisingPage"));
 const QaPage = lazy(() => import("./pages/QaPage"));
 const TagsPage = lazy(() => import("./pages/TagsPage"));
@@ -342,7 +340,6 @@ export default function App() {
       />
     ),
     catalog: <CatalogExplorerPage />,
-    inventory: <InventoryPage />,
     customers: (
       <CustomersPage
         initialCustomerId={customerDetailId}
@@ -435,7 +432,6 @@ export default function App() {
     crmIntelligence: <CrmIntelligencePage />,
     analyticsAi: <AnalyticsAiPage />,
     aiMarketing: <AiMarketingPage />,
-    warehouses: <WarehousesPage />,
     advertising: <AdvertisingPage />,
     qa: <QaPage />,
     tags: <TagsPage />,

@@ -282,8 +282,8 @@ export default function EmailInboxPage() {
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-xl bg-crm-primary-dim text-crm-primary"><FiMail size={24} /></div>
           <div>
-            <h2 className="text-2xl font-bold text-crm-text-bright">Email · Microsoft 365</h2>
-            <p className="text-crm-text-dim text-sm">Shared mailbox inbox, compose and full send log</p>
+            <h2 className="text-2xl font-bold text-crm-text-bright">Email · Brevo SMTP</h2>
+            <p className="text-crm-text-dim text-sm">Compose, templates and sent log via smtp-relay.brevo.com</p>
           </div>
         </div>
         {status?.mailboxes?.length > 0 && (
@@ -293,14 +293,24 @@ export default function EmailInboxPage() {
         )}
       </div>
 
-      {status && !status.graphConfigured && (
-        <div className="crm-card flex items-start gap-3 border-crm-warning text-crm-warning bg-crm-warning-dim/30">
-          <FiAlertTriangle className="mt-0.5 shrink-0" />
-          <div className="text-sm">
-            <strong>Microsoft 365 Graph is not configured.</strong> Set <code>MS_TENANT_ID</code>, <code>MS_CLIENT_ID</code>,
-            <code> MS_CLIENT_SECRET</code> and <code>MS_SENDER_ADDRESSES</code> to enable the shared-mailbox inbox.
-            {status.smtpConfigured ? " Outbound email is currently sent via SMTP fallback." : " No email provider is currently active (dev log only)."}
+      {status && (
+        <div className={`crm-card flex items-start justify-between gap-3 ${status.smtpConfigured ? "border-emerald-500/40" : "border-crm-warning"}`}>
+          <div className="text-sm text-crm-text">
+            <strong>Brevo SMTP</strong> · {status.host || "smtp-relay.brevo.com"}:{status.port || 587}
+            {status.smtpConfigured
+              ? " · credentials detected (BREVO_SMTP_USER / BREVO_SMTP_PASS or SMTP_USER / SMTP_PASS)."
+              : " · set BREVO_SMTP_USER and BREVO_SMTP_PASS to send live mail. Until then messages are logged only."}
           </div>
+          <button type="button" className="crm-btn text-xs shrink-0" onClick={async () => {
+            const to = window.prompt("Send a test email to");
+            if (!to) return;
+            try {
+              await adminApi.emailTest({ to });
+              toast.success("Test email sent");
+            } catch (err) {
+              toast.error(err?.response?.data?.error || "SMTP test failed");
+            }
+          }}>Test SMTP</button>
         </div>
       )}
 

@@ -283,7 +283,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
             Checkout as guest
           </h1>
           <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
-            No account needed — create one later to unlock OB Points and more.
+            No account needed — create one later to unlock Bloom Points and more.
           </p>
         </div>
         <button

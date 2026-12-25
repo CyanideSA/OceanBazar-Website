@@ -12,7 +12,7 @@ import { decorateChatSession, decorateChatSessions } from '../../lib/profileAvat
 const router = Router();
 const prismaAny = prisma as any;
 
-function agentMsg(text: string, agentId: number, agentName: string, senderAvatar?: string | null) {
+function agentMsg(text: string, agentId: number, agentName: string, senderAvatar?: string | null, attachments?: string[]) {
   return {
     id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     sender: 'agent' as const,
@@ -20,6 +20,7 @@ function agentMsg(text: string, agentId: number, agentName: string, senderAvatar
     senderName: agentName,
     senderAvatar: senderAvatar || null,
     message: text,
+    attachments: Array.isArray(attachments) ? attachments.filter((u) => typeof u === 'string' && u.trim()).slice(0, 5) : [],
     timestamp: new Date().toISOString(),
     status: 'sent' as const,
     readAt: null as string | null,
@@ -121,7 +122,8 @@ router.post('/sessions/:id/messages', requireAdmin, async (req: Request, res: Re
   if (String(session.agent_id) !== String(agentId)) { res.status(403).json({ error: 'Not the assigned agent' }); return; }
   const admin = await prisma.adminUser.findUnique({ where: { id: agentId } });
   const agentName = admin?.name || `Agent #${agentId}`;
-  const newMsg = agentMsg(req.body.message, agentId, agentName, admin?.profileImage);
+  const attachments = Array.isArray(req.body.attachments) ? req.body.attachments : [];
+  const newMsg = agentMsg(req.body.message || (attachments.length ? 'Attachment' : ''), agentId, agentName, admin?.profileImage, attachments);
   await pushMessages(sessionId, [newMsg]);
   emitToUser(session.user_id, 'chat:message', { sessionId, message: newMsg });
   emitToRoom('admin:chat', 'chat:message', { sessionId, message: newMsg });

@@ -459,30 +459,6 @@ router.post('/auth/login', async (req: Request, res: Response) => {
     return;
   }
 
-  // #region agent log
-  try {
-    const fs = await import('fs');
-    const flags = await getAdminSecurityFlags(admin.id);
-    fs.appendFileSync(
-      'debug-7c9155.log',
-      `${JSON.stringify({
-        sessionId: '7c9155',
-        runId: 'admin-2fa-reset',
-        hypothesisId: 'H3',
-        location: 'admin/index.ts:login',
-        message: 'Emergency login auth gate',
-        data: {
-          adminId: admin.id,
-          twoFaEnabled: flags.twoFaEnabled,
-          mustResetTwoFa: flags.mustResetTwoFa,
-          skipTotp: false,
-        },
-        timestamp: Date.now(),
-      })}\n`,
-    );
-  } catch { /* ignore */ }
-  // #endregion
-
   await respondWithAdminAuthGate(admin, req, res, { skipTotpChallenge: false });
 });
 
@@ -1182,7 +1158,7 @@ router.get('/overview', requireAdmin, async (_req, res: Response) => {
     }),
     prisma.user.count(),
     prisma.ticket.count({ where: { status: { in: ['open', 'in_progress'] } } }),
-    prisma.product.count(),
+    prisma.product.count({ where: { status: { in: ['active', 'published'] } } }),
   ]);
   res.json({
     totalOrders,
@@ -1190,6 +1166,7 @@ router.get('/overview', requireAdmin, async (_req, res: Response) => {
     totalUsers,
     pendingTickets,
     totalProducts,
+    publishedProducts: totalProducts,
   });
 });
 

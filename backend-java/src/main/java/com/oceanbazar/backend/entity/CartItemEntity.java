@@ -30,6 +30,6 @@ public class CartItemEntity {
     private BigDecimal unitPrice;
 
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "customer_type", nullable = false)
+    @Column(name = "customer_type", columnDefinition = "\"CustomerType\"", nullable = false)
     private CustomerType customerType;
 }

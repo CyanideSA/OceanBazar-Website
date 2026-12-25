@@ -2,34 +2,45 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../../lib/prisma';
 
 import { requireRole } from '../../middleware/auth';
-import { emailWrapper, sendMail } from '../../services/emailService';
-import {
-  isConfigured as graphConfigured,
-  configuredMailboxes,
-  defaultSender,
-  listGraphMessages,
-  getGraphMessage,
-  replyToGraphMessage,
-  listGraphFolders,
-  moveGraphMessage,
-  patchGraphMessageRead,
-  listGraphAttachments,
-  createGraphDraft,
-  STANDARD_FOLDERS,
-} from '../../services/microsoftGraphService';
+import { brevoSmtpConfig, emailWrapper, sendMail } from '../../services/emailService';
 import { v4 as uuidv4 } from 'uuid';
 import { logCommunication, resolveCustomerIdByEmail } from '../../services/communicationLogService';
 
 const router = Router();
 
-/** GET /api/admin/email/status — provider + configured mailboxes */
+function senderAddress() {
+  return process.env.EMAIL_FROM || 'Blooming Buy <noreply@bloomingbuy.com>';
+}
+
+/** GET /api/admin/email/status — Brevo SMTP */
 router.get('/status', (_req: Request, res: Response) => {
+  const cfg = brevoSmtpConfig();
   res.json({
-    graphConfigured: graphConfigured(),
-    smtpConfigured: Boolean(process.env.SMTP_USER),
-    mailboxes: configuredMailboxes(),
-    defaultSender: defaultSender(),
+    provider: 'brevo_smtp',
+    graphConfigured: false,
+    smtpConfigured: Boolean(cfg.user && cfg.pass),
+    host: cfg.host,
+    port: cfg.port,
+    user: cfg.user ? cfg.user.replace(/(.{2}).+(@.*)/, '$1***$2') : '',
+    mailboxes: [],
+    defaultSender: senderAddress(),
   });
+});
+
+/** POST /api/admin/email/test — send a Brevo SMTP probe */
+router.post('/test', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  const to = String(req.body?.to || '').trim();
+  if (!to) {
+    res.status(400).json({ error: 'to is required' });
+    return;
+  }
+  const ok = await sendMail(
+    to,
+    'Blooming Buy SMTP test',
+    emailWrapper('<p>This is a Brevo SMTP test from the Blooming Buy Admin CRM.</p>'),
+    'smtp_test',
+  );
+  res.status(ok ? 200 : 502).json({ ok, provider: 'brevo_smtp' });
 });
 
 /** GET /api/admin/email/logs — unified communication log (default: email channel) */
@@ -50,56 +61,19 @@ router.get('/logs', async (req: Request, res: Response) => {
   res.json({ logs });
 });
 
-/** GET /api/admin/email/inbox — list messages from a Microsoft 365 shared mailbox */
-router.get('/inbox', async (req: Request, res: Response) => {
-  if (!graphConfigured()) {
-    res.json({ configured: false, messages: [] });
-    return;
-  }
-  try {
-    const messages = await listGraphMessages({
-      mailbox: req.query.mailbox as string | undefined,
-      folder: (req.query.folder as string) || 'Inbox',
-      top: parseInt(String(req.query.top || '25')),
-      search: req.query.search as string | undefined,
-    });
-    res.json({ configured: true, messages });
-  } catch (err: any) {
-    res.status(502).json({ error: 'graph_inbox_failed', detail: err?.message });
-  }
+/** GET /api/admin/email/inbox — Brevo SMTP is outbound-only; the sent log is the mailbox. */
+router.get('/inbox', async (_req: Request, res: Response) => {
+  res.json({
+    configured: false,
+    provider: 'brevo_smtp',
+    messages: [],
+    note: 'Brevo SMTP sends mail. Inbound mailbox sync is not used. See Sent Log.',
+  });
 });
 
-/** GET /api/admin/email/message/:id — full message body */
-router.get('/message/:id', async (req: Request, res: Response) => {
-  if (!graphConfigured()) {
-    res.status(409).json({ error: 'graph_not_configured' });
-    return;
-  }
-  try {
-    const message = await getGraphMessage(req.query.mailbox as string | undefined, String(req.params.id));
-    if (!message) {
-      res.status(404).json({ error: 'not_found' });
-      return;
-    }
-    // Log inbound message read so it appears on the customer timeline.
-    const customerId = await resolveCustomerIdByEmail(message.from);
-    await logCommunication({
-      customerId,
-      channel: 'email',
-      direction: 'inbound',
-      subject: message.subject,
-      fromAddress: message.from,
-      status: 'read',
-      provider: 'microsoft_graph',
-      externalId: message.id,
-      refType: 'graph_message',
-      refId: message.conversationId,
-      adminId: req.admin?.adminId ?? null,
-    });
-    res.json({ message });
-  } catch (err: any) {
-    res.status(502).json({ error: 'graph_message_failed', detail: err?.message });
-  }
+/** GET /api/admin/email/message/:id — inbound Graph mailbox is not used with Brevo SMTP */
+router.get('/message/:id', async (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'not_found', detail: 'Brevo SMTP does not sync an inbound mailbox. Use Sent Log.' });
 });
 
 /** POST /api/admin/email/send — compose + send a new email */
@@ -123,9 +97,9 @@ router.post(
       subject: String(subject),
       body: String(body),
       toAddress: String(to),
-      fromAddress: from || defaultSender(),
+      fromAddress: from || senderAddress(),
       status: ok ? 'sent' : 'failed',
-      provider: graphConfigured() ? 'microsoft_graph' : 'smtp',
+      provider: 'brevo_smtp',
       refType: 'admin_compose',
       adminId: req.admin?.adminId ?? null,
     });
@@ -138,78 +112,47 @@ router.post(
   }
 );
 
-/** POST /api/admin/email/reply/:id — reply in-thread to a mailbox message */
+/** POST /api/admin/email/reply/:id — send a new Brevo message (no Graph thread) */
 router.post(
   '/reply/:id',
   requireRole('super_admin', 'admin', 'support', 'staff'),
   async (req: Request, res: Response) => {
-    if (!graphConfigured()) {
-      res.status(409).json({ error: 'graph_not_configured' });
-      return;
-    }
-    const { body, mailbox } = req.body || {};
-    if (!body) {
-      res.status(400).json({ error: 'body is required' });
+    const { body, to, subject } = req.body || {};
+    if (!body || !to) {
+      res.status(400).json({ error: 'to and body are required' });
       return;
     }
     const html = emailWrapper(`<div style="font-size:15px;color:#374151;line-height:1.6;">${body}</div>`);
-    const result = await replyToGraphMessage({ mailbox, messageId: String(req.params.id), html });
-    await logCommunication({
-      channel: 'email',
-      direction: 'outbound',
-      body: String(body),
-      fromAddress: result.sender,
-      status: result.ok ? 'sent' : 'failed',
-      provider: 'microsoft_graph',
-      externalId: String(req.params.id),
-      refType: 'graph_reply',
-      adminId: req.admin?.adminId ?? null,
-    });
-    if (!result.ok) {
-      res.status(502).json({ error: 'reply_failed', detail: result.error });
-      return;
-    }
-    res.json({ ok: true });
+    const ok = await sendMail(String(to), String(subject || 'Re: Blooming Buy'), html, 'admin_reply');
+    res.status(ok ? 200 : 502).json({ ok, provider: 'brevo_smtp' });
   }
 );
 
-/** GET /api/admin/email/folders */
-router.get('/folders', async (req: Request, res: Response) => {
-  if (!graphConfigured()) { res.json({ configured: false, folders: [] }); return; }
-  const folders = await listGraphFolders(req.query.mailbox as string | undefined);
-  res.json({ configured: true, folders, standardFolders: STANDARD_FOLDERS });
+router.get('/folders', async (_req: Request, res: Response) => {
+  res.json({ configured: false, folders: [], provider: 'brevo_smtp' });
 });
 
-/** POST /api/admin/email/message/:id/move — move to spam/inbox */
-router.post('/message/:id/move', async (req: Request, res: Response) => {
-  const { destinationFolderId, mailbox } = req.body || {};
-  if (!destinationFolderId) { res.status(400).json({ error: 'destinationFolderId required' }); return; }
-  const ok = await moveGraphMessage({ mailbox, messageId: String(req.params.id), destinationFolderId });
-  res.json({ ok });
+router.post('/message/:id/move', async (_req: Request, res: Response) => {
+  res.json({ ok: false, detail: 'Mailbox folders are not used with Brevo SMTP' });
 });
 
-/** PATCH /api/admin/email/message/:id/read */
-router.patch('/message/:id/read', async (req: Request, res: Response) => {
-  const { isRead = true, mailbox } = req.body || {};
-  const ok = await patchGraphMessageRead({ mailbox, messageId: String(req.params.id), isRead: Boolean(isRead) });
-  res.json({ ok });
+router.patch('/message/:id/read', async (_req: Request, res: Response) => {
+  res.json({ ok: true });
 });
 
-/** GET /api/admin/email/message/:id/attachments */
-router.get('/message/:id/attachments', async (req: Request, res: Response) => {
-  const attachments = await listGraphAttachments(req.query.mailbox as string | undefined, String(req.params.id));
-  res.json({ attachments });
+router.get('/message/:id/attachments', async (_req: Request, res: Response) => {
+  res.json({ attachments: [] });
 });
 
-/** POST /api/admin/email/draft — save local + Graph draft */
+/** POST /api/admin/email/draft — local draft only */
 router.post('/draft', async (req: Request, res: Response) => {
-  const { mailbox, to, subject, body, cc, bcc } = req.body || {};
+  const { to, subject, body, cc, bcc } = req.body || {};
   if (!to) { res.status(400).json({ error: 'to required' }); return; }
   const prismaAny = prisma as any;
   const local = await prismaAny.email_drafts.create({
     data: {
       id: uuidv4(),
-      mailbox: mailbox || defaultSender(),
+      mailbox: senderAddress(),
       to_address: String(to),
       cc: cc || null,
       bcc: bcc || null,
@@ -218,12 +161,7 @@ router.post('/draft', async (req: Request, res: Response) => {
       created_by: String(req.admin?.adminId || 'admin'),
     },
   });
-  let graphDraftId: string | undefined;
-  if (graphConfigured() && body) {
-    const r = await createGraphDraft({ mailbox, to: String(to), subject: String(subject || ''), html: String(body), cc });
-    graphDraftId = r.draftId;
-  }
-  res.status(201).json({ draft: local, graphDraftId });
+  res.status(201).json({ draft: local });
 });
 
 /** GET /api/admin/email/drafts — local draft cache */

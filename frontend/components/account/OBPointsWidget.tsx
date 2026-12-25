@@ -76,7 +76,7 @@ export default function OBPointsWidget({ compact = false }: Props) {
         <div>
           <p className="text-sm text-muted-foreground mb-1">{t('balance')}</p>
           <p className="text-4xl font-bold text-foreground">{info.balance.toLocaleString()}</p>
-          <p className="text-sm text-muted-foreground">OB Points</p>
+          <p className="text-sm text-muted-foreground">Bloom Points</p>
         </div>
 
         <div className="text-xs text-muted-foreground bg-background/60 rounded-lg px-3 py-2">

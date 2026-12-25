@@ -132,7 +132,6 @@ export async function issueRefreshSession(
     )
   `;
   // #region agent log
-  fetch('http://host.docker.internal:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'post-fix',hypothesisId:'R1',location:'backend/src/services/userSessionService.ts:issueRefreshSession',message:'Refresh session issued',data:{userId,verified:Boolean(options?.verified)},timestamp:Date.now()})}).catch(()=>{});
   // #endregion
   return token;
 }
@@ -153,7 +152,6 @@ export async function rotateRefreshSession(token: string, req: Request): Promise
     payload = jwt.verify(token, env.JWT_REFRESH_SECRET) as RefreshTokenPayload;
   } catch {
     // #region agent log
-    fetch('http://host.docker.internal:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'post-fix',hypothesisId:'R1',location:'backend/src/services/userSessionService.ts:rotate-token-invalid',message:'Refresh JWT verification failed',data:{tokenPresent:Boolean(token)},timestamp:Date.now()})}).catch(()=>{});
     // #endregion
     return null;
   }
@@ -168,7 +166,6 @@ export async function rotateRefreshSession(token: string, req: Request): Promise
   const revokedAgoMs = row?.revoked_at ? Date.now() - row.revoked_at.getTime() : null;
   const withinGrace = revokedAgoMs !== null && revokedAgoMs < ROTATION_REUSE_GRACE_MS;
   // #region agent log
-  fetch('http://host.docker.internal:7860/ingest/edcc0735-42b6-4958-a62f-412af4249672',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'7c9155'},body:JSON.stringify({sessionId:'7c9155',runId:'post-fix',hypothesisId:'R1',location:'backend/src/services/userSessionService.ts:rotate-session-state',message:'Refresh session lookup completed',data:{rowFound:Boolean(row),revoked:Boolean(row?.revoked_at),revokedAgoMs,withinGrace,expired:Boolean(row&&row.expires_at<=new Date()),hashMatches},timestamp:Date.now()})}).catch(()=>{});
   // #endregion
   if (!row) return null;
   if (row.expires_at <= new Date()) return null;

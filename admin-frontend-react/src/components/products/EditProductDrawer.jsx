@@ -436,6 +436,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         wholesaleCompareAt: wholesale?.compareAt ? Number(wholesale.compareAt) : "",
         wholesaleBands,
         descriptionEn: data?.descriptionEn || "",
+        descriptionBn: data?.descriptionBn || "",
         isFeatured: !!data?.isFeatured,
         isBestRated: !!data?.isBestRated,
         isTopTrending: !!(data?.tags || []).some(t => t?.tag?.slug === "ob_top_trending"),
@@ -487,6 +488,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
         isBestRated: form.isBestRated,
         pricingMode: form.pricingMode,
         descriptionEn: form.descriptionEn || null,
+        descriptionBn: form.descriptionBn || null,
         attributesExtra: attrsFilled.length ? JSON.stringify(attrsFilled) : null,
         specifications: specsFilled.length ? JSON.stringify(specsFilled) : null,
         ...(form.retailPrice && {
@@ -803,10 +805,17 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                 <div className="space-y-5">
                   <SectionHeader icon={FiTag} label="Content & Description" />
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-crm-text-dim uppercase">Product Description (English)</label>
+                    <label className="text-xs font-bold text-crm-text-dim uppercase">English Description</label>
                     <RichTextEditor
                       value={form.descriptionEn || ""}
                       onChange={v => set("descriptionEn", v)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-crm-text-dim uppercase">Bangla Description</label>
+                    <RichTextEditor
+                      value={form.descriptionBn || ""}
+                      onChange={v => set("descriptionBn", v)}
                     />
                   </div>
                 </div>

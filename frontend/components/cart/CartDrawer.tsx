@@ -43,7 +43,6 @@ export default function CartDrawer() {
         raf2 = requestAnimationFrame(() => setPanelOpen(true));
       });
       // #region agent log
-      fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'cart-anim',hypothesisId:'H1',location:'CartDrawer.tsx:open',message:'cart drawer open sequence',data:{isOpen:true,ios:isIosWebKit()},timestamp:Date.now()})}).catch(()=>{});
       // #endregion
       return () => {
         cancelAnimationFrame(raf1);
@@ -52,7 +51,6 @@ export default function CartDrawer() {
     }
     setPanelOpen(false);
     // #region agent log
-    fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'cart-anim',hypothesisId:'H1',location:'CartDrawer.tsx:close',message:'cart drawer close sequence',data:{isOpen:false},timestamp:Date.now()})}).catch(()=>{});
     // #endregion
     const id = window.setTimeout(() => setMounted(false), 320);
     return () => window.clearTimeout(id);
@@ -81,14 +79,12 @@ export default function CartDrawer() {
   const updateMutation = useMutation({
     mutationFn: async ({ productId, quantity, variantId }: { productId: string; quantity: number; variantId?: string | null }) => {
       // #region agent log
-      fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'pre-fix',hypothesisId:'H2',location:'CartDrawer.tsx:updateMutationFn',message:'cart qty update start',data:{productId,quantity,variantId:variantId??null,auth:isAuthenticated},timestamp:Date.now()})}).catch(()=>{});
       // #endregion
       if (!isAuthenticated) return updateLocalQty(productId, quantity, variantId);
       return cartApi.update(productId, quantity, variantId);
     },
     onSuccess: (data) => {
       // #region agent log
-      fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'post-fix',hypothesisId:'H2',location:'CartDrawer.tsx:updateOnSuccess',message:'cart qty update success',data:{itemCount:data?.itemCount??null,items:(data?.items||[]).slice(0,3).map((i)=>({productId:i.productId,variantId:i.variantId??null,qty:i.quantity,variantLabel:i.variantLabel??null}))},timestamp:Date.now()})}).catch(()=>{});
       // #endregion
       setCart(data);
     },
@@ -97,7 +93,6 @@ export default function CartDrawer() {
       const errVal = ax.response?.data?.error ?? ax.response?.data?.message ?? ax.response?.data?.detail ?? tc('error');
       const toastMsg = formatApiErrorMessage(errVal, tc('error'));
       // #region agent log
-      fetch('http://127.0.0.1:7896/ingest/89e60d83-694f-49b3-8a65-19c43e3fa97c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e24651'},body:JSON.stringify({sessionId:'e24651',runId:'post-fix',hypothesisId:'H1',location:'CartDrawer.tsx:updateOnError',message:'cart qty update error → toast',data:{status:ax.response?.status??null,errType:typeof errVal,errKeys:errVal&&typeof errVal==='object'?Object.keys(errVal as object).slice(0,8):[],toastMsg:toastMsg.slice(0,160)},timestamp:Date.now()})}).catch(()=>{});
       // #endregion
       toastError(toastMsg);
     },
