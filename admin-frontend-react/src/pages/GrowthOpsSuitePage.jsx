@@ -940,7 +940,24 @@ export default function GrowthOpsSuitePage({ initialTab = "orderOps", role = "AD
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="crm-card p-5 space-y-3">
             <h2 className="font-bold">Create No-Code Single-Product Landing Page</h2>
-            <select className="crm-input text-xs w-full" value={lpForm.productId} onChange={(e) => setLpForm({ ...lpForm, productId: e.target.value })}>
+            <select
+              className="crm-input text-xs w-full"
+              value={lpForm.productId}
+              onChange={(e) => {
+                const pid = e.target.value;
+                const prod = productList.find((p) => p.id === pid);
+                const autoSlug = prod?.titleEn
+                  ? prod.titleEn.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+                  : "";
+                setLpForm((prev) => ({
+                  ...prev,
+                  productId: pid,
+                  slug: prev.slug || autoSlug,
+                  titleEn: prod?.titleEn || prev.titleEn,
+                  titleBn: prod?.titleBn || prev.titleBn,
+                }));
+              }}
+            >
               <option value="">Select Product *</option>
               {productList.map((p) => <option key={p.id} value={p.id}>{p.titleEn}</option>)}
             </select>

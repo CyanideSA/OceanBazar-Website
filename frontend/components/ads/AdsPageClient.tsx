@@ -25,6 +25,7 @@ import { useCartStore } from '@/stores/cartStore';
 import { useUIStore } from '@/stores/uiStore';
 import LoginDialog from '@/components/auth/LoginDialog';
 import CartDrawer from '@/components/cart/CartDrawer';
+import ButterflyBackdrop from '@/components/shared/ButterflyBackdrop';
 
 export interface AdsCampaignProduct {
   id: string;
@@ -194,34 +195,8 @@ export default function AdsPageClient({ locale, adsPage, flashSale, products }: 
         background: 'linear-gradient(155deg, #FFFDF8 0%, #FFF0F7 36%, #FEF5E4 70%, #F7ECFF 100%)',
       }}
     >
-      <style>{`
-        @keyframes adsFloat1 {
-          0%, 100% { transform: translate3d(0,0,0) scale(1); }
-          50% { transform: translate3d(24px,-18px,0) scale(1.07); }
-        }
-        @keyframes adsFloat2 {
-          0%, 100% { transform: translate3d(0,0,0) scale(1); }
-          50% { transform: translate3d(-22px,20px,0) scale(1.06); }
-        }
-        .ads-orb-1 { animation: adsFloat1 12s ease-in-out infinite; }
-        .ads-orb-2 { animation: adsFloat2 14s ease-in-out infinite; }
-      `}</style>
-
-      {/* Cheerful Pastel-Luxury Ambient Background Orbs */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div
-          className="ads-orb-1 absolute -top-24 -left-20 h-[26rem] w-[26rem] rounded-full blur-3xl"
-          style={{ background: 'radial-gradient(circle, rgba(236,72,153,0.18) 0%, rgba(236,72,153,0) 70%)' }}
-        />
-        <div
-          className="ads-orb-2 absolute top-1/4 -right-24 h-[28rem] w-[28rem] rounded-full blur-3xl"
-          style={{ background: 'radial-gradient(circle, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0) 70%)' }}
-        />
-        <div
-          className="ads-orb-1 absolute bottom-0 left-1/3 h-96 w-96 rounded-full blur-3xl"
-          style={{ background: 'radial-gradient(circle, rgba(131,2,131,0.13) 0%, rgba(131,2,131,0) 70%)' }}
-        />
-      </div>
+      {/* Iconic Blooming Buy Scattered Butterfly Luxury Image Background + Ambient Orbs */}
+      <ButterflyBackdrop />
 
       {adsPage.metaPixelId && (
         <Script
@@ -325,7 +300,15 @@ export default function AdsPageClient({ locale, adsPage, flashSale, products }: 
             background: 'linear-gradient(135deg, #4B004B 0%, #830283 45%, #C8237D 78%, #F59E0B 100%)',
           }}
         >
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
+          {/* Subtle Blooming Buy Butterfly Watermark Accent inside Hero Banner */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/blooming-butterfly.png"
+            alt=""
+            aria-hidden
+            className="pointer-events-none absolute -right-4 -top-4 h-36 w-36 rotate-12 object-contain opacity-20 brightness-200 select-none sm:h-48 sm:w-48"
+          />
+          <div className="relative z-10 grid gap-6 lg:grid-cols-12 lg:items-center">
             <div className="text-white lg:col-span-7">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider backdrop-blur-sm">

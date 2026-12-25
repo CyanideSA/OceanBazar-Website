@@ -29,6 +29,7 @@ import { formatBdt, normalizeBdPhone } from '@bloomingbuy/shared-core';
 import { LuxuryButton, RADIUS, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
 import { storefrontApi, storeHttpClient } from '../../src/lib/api';
 import { useStoreApp } from '../../src/stores/useStoreApp';
+import ButterflyBackdrop from '../../src/components/ButterflyBackdrop';
 
 function useCountdownText(endsAt?: string | null) {
   const [tick, setTick] = useState(() => Date.now());
@@ -210,6 +211,11 @@ export default function MobileLandingPageScreen() {
   }
 
   const primaryImg = product.assets?.[0]?.url;
+  const heroProductTitle = product.titleEn || lp.titleEn;
+  const bnProductSub =
+    isBn && product.titleBn && product.titleBn.trim().toLowerCase() !== String(heroProductTitle).trim().toLowerCase()
+      ? product.titleBn.trim()
+      : '';
   const discPct = product.compareAt && product.compareAt > unitPrice
     ? Math.round(((product.compareAt - unitPrice) / product.compareAt) * 100)
     : flashSale?.discountPct || 0;
@@ -221,6 +227,7 @@ export default function MobileLandingPageScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <ButterflyBackdrop />
       {/* Flash Sale Banner */}
       {flashSale?.isLive && countdownText ? (
         <View style={styles.flashRibbon}>
@@ -234,7 +241,7 @@ export default function MobileLandingPageScreen() {
       {/* Header with Language Switcher */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={8}><ArrowLeft size={22} color="#FFFFFF" /></Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>{(isBn && lp.titleBn) || lp.titleEn}</Text>
+        <Text style={styles.headerTitle} numberOfLines={1}>{heroProductTitle}</Text>
         <Pressable
           onPress={() => setLocale(isBn ? 'en' : 'bn')}
           style={styles.langPill}
@@ -249,18 +256,27 @@ export default function MobileLandingPageScreen() {
         <View style={styles.heroCard}>
           <View style={styles.badgeRow}>
             <View style={styles.sparkleBadge}>
-              <Sparkles size={12} color="#9A742A" />
-              <Text style={styles.sparkleTxt}>{isBn ? 'বিশেষ অফার · COD' : 'Special Offer · COD'}</Text>
+              <Image
+                source={{ uri: 'https://bloomingbuy.shop/brand/blooming-butterfly.png' }}
+                style={{ width: 14, height: 14 }}
+                resizeMode="contain"
+              />
+              <Text style={styles.sparkleTxt}>
+                {product.brand ? `${product.brand} · Blooming Buy` : 'Blooming Buy Exclusive'}
+              </Text>
             </View>
             {discPct > 0 ? (
               <View style={styles.discountBadge}>
                 <Flame size={12} color="#FFFFFF" />
-                <Text style={styles.discountTxt}>-{discPct}% OFF</Text>
+                <Text style={styles.discountTxt}>SAVE {discPct}%</Text>
               </View>
             ) : null}
           </View>
           {primaryImg ? <Image source={{ uri: primaryImg }} style={styles.heroImg} resizeMode="contain" /> : null}
-          <Text style={styles.title}>{(isBn && lp.titleBn) || lp.titleEn}</Text>
+          <Text style={styles.title}>{heroProductTitle}</Text>
+          {bnProductSub ? (
+            <Text style={{ fontSize: 15, fontWeight: '700', color: '#830283', marginTop: 2 }}>{bnProductSub}</Text>
+          ) : null}
           {(isBn ? lp.subtitleBn || lp.subtitleEn : lp.subtitleEn) ? (
             <Text style={styles.subtitle}>{isBn ? lp.subtitleBn || lp.subtitleEn : lp.subtitleEn}</Text>
           ) : null}

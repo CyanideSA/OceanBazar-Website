@@ -31,6 +31,7 @@ import { useUIStore } from '@/stores/uiStore';
 import { rememberGuestOrderAccess } from '@/lib/guestOrder';
 import LoginDialog from '@/components/auth/LoginDialog';
 import CartDrawer from '@/components/cart/CartDrawer';
+import ButterflyBackdrop from '@/components/shared/ButterflyBackdrop';
 import type { SavedAddress } from '@/types';
 
 interface FlashSaleInfo {
@@ -270,8 +271,34 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
     : flashSale?.discountPct || 0;
   const estimatedPoints = Math.floor(total);
 
-  const title = (isBn && lp.titleBn) || lp.titleEn || (isBn && product.titleBn) || product.titleEn;
+  const GENERIC_CTA_RE = /^(buy\s*now|order\s*now|shop\s*now|kinun\s*ekhoni|অর্ডার\s*করুন|কিনুন)$/i;
+  // Always lead with the authentic English Product Title as the luxury display headline
+  const heroProductTitle = product.titleEn || lp.titleEn;
+  const rawLpHeadline = ((isBn && lp.titleBn) || lp.titleEn || '').trim();
+  const customCampaignKicker =
+    rawLpHeadline &&
+    !GENERIC_CTA_RE.test(rawLpHeadline) &&
+    rawLpHeadline.toLowerCase() !== (product.titleEn || '').trim().toLowerCase() &&
+    rawLpHeadline.toLowerCase() !== (product.titleBn || '').trim().toLowerCase()
+      ? rawLpHeadline
+      : '';
+  const bnProductSubtitle =
+    isBn && product.titleBn && product.titleBn.trim().toLowerCase() !== heroProductTitle.trim().toLowerCase()
+      ? product.titleBn.trim()
+      : '';
   const subtitle = (isBn && lp.subtitleBn) || lp.subtitleEn || '';
+  const cleanDescriptionText = useMemo(() => {
+    const raw = (isBn && product.descriptionBn) || product.descriptionEn || '';
+    if (!raw) return '';
+    return raw
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/div>|<\/p>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }, [isBn, product.descriptionBn, product.descriptionEn]);
   const benefits: string[] = Array.isArray(mods.benefits) && mods.benefits.length > 0
     ? mods.benefits
     : isBn
@@ -446,22 +473,12 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
       className="relative min-h-screen overflow-x-hidden text-[#1E1326] pb-24 sm:pb-12"
       style={{ background: pal.pageBg }}
     >
-      {/* Inline Cheerful Ambient Keyframes */}
+      {/* Inline CTA Shimmer & Luxury Display Styling */}
       <style>{`
-        @keyframes bbFloatSlow {
-          0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-          50% { transform: translate3d(18px, -22px, 0) scale(1.06); }
-        }
-        @keyframes bbFloatAlt {
-          0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-          50% { transform: translate3d(-20px, 16px, 0) scale(1.08); }
-        }
         @keyframes bbShimmer {
           0% { background-position: -200% center; }
           100% { background-position: 200% center; }
         }
-        .bb-orb-1 { animation: bbFloatSlow 11s ease-in-out infinite; }
-        .bb-orb-2 { animation: bbFloatAlt 13s ease-in-out infinite; }
         .bb-shimmer-cta {
           background-size: 220% auto;
           transition: transform 0.2s ease, box-shadow 0.25s ease, filter 0.2s ease;
@@ -469,12 +486,8 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
         .bb-shimmer-cta:hover { transform: translateY(-2px); filter: brightness(1.06); }
       `}</style>
 
-      {/* Cheerful Drifting Ambient Glow Orbs */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="bb-orb-1 absolute -top-24 -left-24 h-96 w-96 rounded-full blur-3xl" style={{ background: pal.orb1 }} />
-        <div className="bb-orb-2 absolute top-1/3 -right-28 h-[28rem] w-[28rem] rounded-full blur-3xl" style={{ background: pal.orb2 }} />
-        <div className="bb-orb-1 absolute bottom-0 left-1/4 h-80 w-80 rounded-full blur-3xl" style={{ background: pal.orb3 }} />
-      </div>
+      {/* Iconic Blooming Buy Scattered Butterfly Luxury Image Background + Ambient Glow Orbs */}
+      <ButterflyBackdrop orb1={pal.orb1} orb2={pal.orb2} orb3={pal.orb3} />
 
       {lp.metaPixelId && (
         <Script
@@ -586,52 +599,77 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
       </header>
 
       <main className="relative z-10 mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-12">
-        {/* Celebratory Hero Section */}
-        <div className="mx-auto max-w-3xl text-center">
+        {/* High-Conversion High-Premium Editorial Hero Title Showcase */}
+        <div className="mx-auto max-w-4xl text-center">
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5C992] px-4 py-1.5 text-xs font-extrabold text-[#4B004B] shadow-sm"
+              className="inline-flex items-center gap-2 rounded-full border border-[#E2C285] px-4 py-1.5 text-xs font-extrabold tracking-wide text-[#4B004B] shadow-sm backdrop-blur-sm"
               style={{ background: pal.badgeBg }}
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
-              {isBn ? 'ক্যাশ অন ডেলিভারি · সারা বাংলাদেশে হোম ডেলিভারি' : 'Cash on Delivery · Nationwide Bangladesh'}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/blooming-butterfly.png" alt="" className="h-4 w-4 object-contain" />
+              <span>{product.brand ? `${product.brand} · Blooming Buy Exclusive` : 'Blooming Buy Signature Edition'}</span>
             </span>
+            {customCampaignKicker && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D8B4E2] bg-white/85 px-3.5 py-1.5 text-xs font-extrabold text-[#830283] shadow-sm">
+                <Sparkles className="h-3.5 w-3.5 text-[#C9A86A]" />
+                {customCampaignKicker}
+              </span>
+            )}
             {discountPct > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#E11D48] to-[#F97316] px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm">
+              <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#E11D48] via-[#D9266E] to-[#F59E0B] px-3.5 py-1.5 text-xs font-black tracking-wide text-white shadow-md">
                 <Flame className="h-3.5 w-3.5" />
-                {isBn ? `${discountPct}% বিশেষ ছাড়!` : `${discountPct}% OFF TODAY`}
+                {isBn ? `${discountPct}% বিশেষ ছাড়!` : `SAVE ${discountPct}% TODAY`}
               </span>
             )}
           </div>
 
-          <h1 className="mt-4 bg-gradient-to-r from-[#4B004B] via-[#8E0B7B] to-[#C8237D] bg-clip-text font-serif text-3xl font-extrabold leading-tight text-transparent sm:text-5xl sm:leading-[1.15]">
-            {title}
-          </h1>
+          {/* Luxury Glassmorphic Title Frame */}
+          <div className="relative mx-auto mt-5 rounded-[30px] border border-white/90 bg-white/70 px-5 py-6 shadow-[0_20px_55px_-22px_rgba(75,0,75,0.22)] backdrop-blur-md sm:px-10 sm:py-8">
+            <div className="mx-auto mb-3 flex items-center justify-center gap-3">
+              <span className="h-px w-10 bg-gradient-to-r from-transparent via-[#C9A86A] to-[#C9A86A] sm:w-16" />
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-[#9A742A]">
+                {isBn ? 'ক্যাশ অন ডেলিভারি · সারা বাংলাদেশ' : 'Authentic Luxury · Cash on Delivery'}
+              </span>
+              <span className="h-px w-10 bg-gradient-to-l from-transparent via-[#C9A86A] to-[#C9A86A] sm:w-16" />
+            </div>
 
-          {subtitle && (
-            <p className="mt-3 text-base leading-relaxed text-[#4C3A57] sm:text-lg">{subtitle}</p>
-          )}
+            <h1 className="bg-gradient-to-r from-[#3A003A] via-[#7A096C] via-60% to-[#C8237D] bg-clip-text font-serif text-3xl font-black tracking-tight text-transparent drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)] sm:text-5xl sm:leading-[1.12]">
+              {heroProductTitle}
+            </h1>
 
-          {/* Social Proof Strip */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-[#5A4766]">
-            <span className="inline-flex items-center gap-1">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-              <strong className="text-[#1E1326]">{product.ratingAvg.toFixed(1)}</strong> ({Math.max(product.reviewCount, product.reviews.length)} {isBn ? 'রিভিউ' : 'reviews'})
-            </span>
-            <span>•</span>
-            <span className="inline-flex items-center gap-1 text-emerald-700">
-              <ShieldCheck className="h-4 w-4" />
-              {isBn ? '১০০% আসল পণ্যের গ্যারান্টি' : '100% Authentic Guarantee'}
-            </span>
-            {product.stock > 0 && product.stock <= 25 && (
-              <>
-                <span>•</span>
-                <span className="inline-flex items-center gap-1 text-rose-600">
+            {bnProductSubtitle && (
+              <p className="mt-2 font-sans text-base font-bold leading-relaxed text-[#6E216E] sm:text-xl">
+                {bnProductSubtitle}
+              </p>
+            )}
+
+            {subtitle && (
+              <p className="mx-auto mt-2.5 max-w-2xl text-sm leading-relaxed text-[#4C3A57] sm:text-base">{subtitle}</p>
+            )}
+
+            {/* Golden Ornamental Butterfly Flourish + Live Trust Strip */}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-[#EFE1C6] pt-4 text-xs font-semibold text-[#5A4766]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50/90 px-3 py-1 border border-amber-200/80">
+                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                <strong className="text-[#1E1326]">{product.ratingAvg.toFixed(1)}</strong>
+                <span>({Math.max(product.reviewCount, product.reviews.length)} {isBn ? 'রিভিউ' : 'reviews'})</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-3 py-1 text-emerald-800 border border-emerald-200/80">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {isBn ? '১০০% আসল পণ্যের গ্যারান্টি' : '100% Authentic Guarantee'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-50/90 px-3 py-1 text-[#4B004B] border border-purple-200/80">
+                <Truck className="h-3.5 w-3.5" />
+                {isBn ? 'হাতে পেয়ে টাকা দিন' : 'Inspect & Pay on Delivery'}
+              </span>
+              {product.stock > 0 && product.stock <= 25 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1 font-bold text-rose-700 border border-rose-200/80">
                   <Clock className="h-3.5 w-3.5" />
                   {isBn ? `মাত্র ${product.stock}টি স্টকে আছে!` : `Only ${product.stock} left in stock!`}
                 </span>
-              </>
-            )}
+              )}
+            </div>
           </div>
         </div>
 
@@ -848,6 +886,22 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
             </div>
           </div>
         </div>
+
+        {/* Product Story & Highlights Card */}
+        {cleanDescriptionText && (
+          <section className="mt-10 rounded-[28px] border border-white/90 bg-white/88 p-6 shadow-[0_18px_45px_-20px_rgba(75,0,75,0.16)] backdrop-blur-md sm:p-8">
+            <div className="flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/blooming-butterfly.png" alt="" className="h-6 w-6 object-contain" />
+              <h2 className="font-serif text-xl font-extrabold text-[#4B004B] sm:text-2xl">
+                {isBn ? 'কেন এটি আপনার পছন্দ হবে' : `About ${heroProductTitle}`}
+              </h2>
+            </div>
+            <p className="mt-3 whitespace-pre-line text-sm leading-[1.75] text-[#3A2945] sm:text-base">
+              {cleanDescriptionText}
+            </p>
+          </section>
+        )}
 
         {/* Verified Reviews */}
         {mods.showReviews !== false && product.reviews.length > 0 && (

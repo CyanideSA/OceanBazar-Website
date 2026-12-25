@@ -7,6 +7,7 @@ import { formatBdt } from '@bloomingbuy/shared-core';
 import { RADIUS, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
 import { storeHttpClient } from '../../src/lib/api';
 import { useStoreApp } from '../../src/stores/useStoreApp';
+import ButterflyBackdrop from '../../src/components/ButterflyBackdrop';
 
 function useCountdownText(endsAt?: string | null) {
   const [tick, setTick] = useState(() => Date.now());
@@ -89,6 +90,7 @@ export default function MobileAdsPageScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <ButterflyBackdrop />
       {flashSale?.isLive && countdownText ? (
         <View style={styles.flashRibbon}>
           <Zap size={14} color="#FDE047" />
