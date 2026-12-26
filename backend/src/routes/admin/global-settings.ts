@@ -239,9 +239,9 @@ router.put('/', requireRole('super_admin', 'admin'), async (req: Request, res: R
       const redis = await getRedisClient();
       if (redis) {
         await redis.del('storefront:settings');
-        const productCacheKeys = await redis.keys('bff:products:*').catch(() => []);
+        const productCacheKeys = await redis.keys('bff:products:*').catch(() => [] as string[]);
         if (productCacheKeys.length > 0) {
-          await redis.del(...productCacheKeys).catch(() => {});
+          await redis.del(productCacheKeys).catch(() => {});
         }
       }
     } catch {
