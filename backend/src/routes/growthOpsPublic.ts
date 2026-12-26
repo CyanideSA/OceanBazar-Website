@@ -16,6 +16,7 @@ import { getActiveTaxPolicy, buildOrderTaxSnapshot, persistOrderTaxSnapshot } fr
 import { ensureFlashSaleSchema, validateFlashQuantity } from '../lib/flashSalesService';
 import { generateEntityId, formatOrderNumber } from '../utils/hexId';
 import { emitAdminEvent } from '../lib/adminEvents';
+import { applyDisplayOrderBoost } from '../lib/displayOrderBoost';
 
 const router = Router();
 
@@ -256,7 +257,7 @@ router.get('/landing-pages/:slug', async (req: Request, res: Response) => {
     const basePrice = retail ? Number(retail.price) : 0;
     const baseCompareAt = retail?.compareAt ? Number(retail.compareAt) : null;
 
-    const [pixels, flashSale, qaItems, productBanners, siteSettingsRow] = await Promise.all([
+    const [pixels, flashSale, qaItems, productBanners, siteSettingsRow, realProductOrderAgg] = await Promise.all([
       getPublicPixelsConfig(),
       resolveFlashSaleForProduct(lp.product.id, lp.flashSaleId),
       prisma
@@ -272,16 +273,25 @@ router.get('/landing-pages/:slug', async (req: Request, res: Response) => {
         .catch(() => []),
       prisma.productBanner
         .findMany({
-          where: { productId: lp.product.id, active: true },
+          where: { productId: lp.product.id, enabled: true },
           orderBy: { sortOrder: 'asc' },
         })
         .catch(() => []),
       prisma.site_settings
-        .findFirst({ where: { id: 'default' }, select: { show_product_reviews: true } })
+        .findFirst({ where: { id: 'default' }, select: { show_product_reviews: true, use_display_order_boost: true } })
+        .catch(() => null),
+      prisma.orderItem
+        .aggregate({ where: { productId: lp.product.id }, _sum: { quantity: true } })
         .catch(() => null),
     ]);
 
     const showProductReviews = Boolean((siteSettingsRow as any)?.show_product_reviews);
+    const useDisplayOrderBoost = (siteSettingsRow as any)?.use_display_order_boost !== false;
+    const realOrdersTotal = Math.max(
+      Number(realProductOrderAgg?._sum?.quantity ?? 0),
+      Number(lp.ordersCount ?? 0),
+    );
+    const displayOrdersCount = applyDisplayOrderBoost(lp.product.id, realOrdersTotal, useDisplayOrderBoost);
     const bannerAssets = lp.product.productAssets
       .filter((a) => String(a.assetType || '').toLowerCase() === 'banner')
       .map((a) => ({ id: `asset-${a.id}`, imageUrl: a.url, title: null as string | null, linkUrl: null as string | null }));
@@ -324,12 +334,14 @@ router.get('/landing-pages/:slug', async (req: Request, res: Response) => {
         flashSaleId: lp.flashSaleId || flashSale?.id || null,
         ga4MeasurementId: pixels.ga4MeasurementId,
         views: lp.views + 1,
-        ordersCount: lp.ordersCount,
+        ordersCount: displayOrdersCount,
       },
       showProductReviews,
+      useDisplayOrderBoost,
       flashSale,
       product: {
         id: lp.product.id,
+        orderCount: displayOrdersCount,
         titleEn: lp.product.titleEn,
         titleBn: lp.product.titleBn,
         descriptionEn: lp.product.descriptionEn,

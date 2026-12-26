@@ -73,6 +73,7 @@ interface LandingPageProps {
     flashSale?: FlashSaleInfo | null;
     product: {
       id: string;
+      orderCount?: number;
       titleEn: string;
       titleBn?: string | null;
       descriptionEn?: string | null;
@@ -316,7 +317,11 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
       .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
       .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
       .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/javascript:/gi, '');
+      .replace(/javascript:/gi, '')
+      .replace(
+        /(<(?:img|video|source)\b[^>]*?\bsrc\s*=\s*)(["'])(\/(?:uploads|api\/uploads)\/[^"']+)\2/gi,
+        (_m, prefix, quote, relPath) => `${prefix}${quote}${getMediaUrl(relPath)}${quote}`,
+      );
     // If the description is plain text (no block/media HTML tags), preserve line breaks
     if (!/<(p|div|br|img|video|ul|ol|li|h[1-6]|table|blockquote)\b/i.test(sanitized)) {
       return sanitized.replace(/\n/g, '<br />');
@@ -697,6 +702,12 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
                   <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
                   <strong className="text-[#1E1326]">{product.ratingAvg.toFixed(1)}</strong>
                   <span>({Math.max(product.reviewCount, product.reviews.length)} {isBn ? 'রিভিউ' : 'reviews'})</span>
+                </span>
+              )}
+              {Number(product.orderCount ?? lp.ordersCount ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50/95 px-3 py-1 font-bold text-[#7C4A03] border border-amber-200/90">
+                  <ShoppingBag className="h-3.5 w-3.5 text-[#B45309]" />
+                  {Number(product.orderCount ?? lp.ordersCount ?? 0).toLocaleString()}+ {isBn ? 'অর্ডার সম্পন্ন' : 'Orders'}
                 </span>
               )}
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-3 py-1 text-emerald-800 border border-emerald-200/80">

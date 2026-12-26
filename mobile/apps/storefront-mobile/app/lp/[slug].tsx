@@ -305,6 +305,16 @@ export default function MobileLandingPageScreen() {
               <Text style={styles.compareAt}>{formatBdt(product.compareAt, locale)}</Text>
             ) : null}
           </View>
+          {Number(product.orderCount ?? lp.ordersCount ?? 0) > 0 ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+                <CheckCircle2 size={13} color="#B45309" />
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#7C4A03' }}>
+                  {Number(product.orderCount ?? lp.ordersCount ?? 0).toLocaleString()}+ {isBn ? 'অর্ডার সম্পন্ন' : 'Orders'}
+                </Text>
+              </View>
+            </View>
+          ) : null}
 
           {product.variants?.length > 0 ? (
             <View style={styles.variantRow}>

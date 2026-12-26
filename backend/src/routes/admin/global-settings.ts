@@ -96,6 +96,7 @@ const ALLOWED = [
   'default_banner_rotation_ms',
   'testimonial_carousel_ms',
   'show_product_reviews',
+  'use_display_order_boost',
   'default_hero_animation',
   'sslcommerz_store_id',
   'sslcommerz_store_password',
@@ -117,11 +118,11 @@ const ALLOWED = [
 function coerceValue(key: string, raw: unknown): { ok: true; value: unknown } | { ok: false; error: string } {
   if (raw === null || raw === undefined) return { ok: true, value: raw };
 
-  if (key === 'show_product_reviews') {
+  if (key === 'show_product_reviews' || key === 'use_display_order_boost') {
     if (typeof raw === 'boolean') return { ok: true, value: raw };
     if (raw === 'true' || raw === 1 || raw === '1') return { ok: true, value: true };
     if (raw === 'false' || raw === 0 || raw === '0') return { ok: true, value: false };
-    return { ok: false, error: 'show_product_reviews must be a boolean' };
+    return { ok: false, error: `${key} must be a boolean` };
   }
 
   if (key === 'default_banner_rotation_ms' || key === 'testimonial_carousel_ms') {
@@ -236,7 +237,13 @@ router.put('/', requireRole('super_admin', 'admin'), async (req: Request, res: R
     try {
       const { getRedisClient } = await import('../../cache/redisClient');
       const redis = await getRedisClient();
-      if (redis) await redis.del('storefront:settings');
+      if (redis) {
+        await redis.del('storefront:settings');
+        const productCacheKeys = await redis.keys('bff:products:*').catch(() => []);
+        if (productCacheKeys.length > 0) {
+          await redis.del(...productCacheKeys).catch(() => {});
+        }
+      }
     } catch {
       /* non-fatal */
     }

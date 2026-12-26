@@ -98,7 +98,8 @@ export default function GlobalSettingsPage() {
     supportEmail: "", supportPhone: "", facebookUrl: "", 
     twitterUrl: "", instagramUrl: "", youtubeUrl: "",
     logoDarkUrl: "", logoLightUrl: "",
-    showProductReviews: false
+    showProductReviews: false,
+    useDisplayOrderBoost: true
   });
   const [logoUploading, setLogoUploading] = useState(null);
   const [sf, setSf] = useState({
@@ -122,7 +123,8 @@ export default function GlobalSettingsPage() {
         facebookUrl: d.facebookUrl || "", twitterUrl: d.twitterUrl || "",
         instagramUrl: d.instagramUrl || "", youtubeUrl: d.youtubeUrl || "",
         logoDarkUrl: d.logoDarkUrl || "", logoLightUrl: d.logoLightUrl || "",
-        showProductReviews: Boolean(d.showProductReviews ?? d.show_product_reviews ?? false)
+        showProductReviews: Boolean(d.showProductReviews ?? d.show_product_reviews ?? false),
+        useDisplayOrderBoost: (d.useDisplayOrderBoost ?? d.use_display_order_boost) !== false
       });
       setSf({
         heroSlidesJson: JSON.stringify(d.heroSlides || [], null, 2),
@@ -424,6 +426,46 @@ export default function GlobalSettingsPage() {
                     <span
                       className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-md transition-transform ${
                         form.showProductReviews ? "translate-x-7" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Storefront Randomized Order Count Social-Proof Toggle */}
+                <div className="rounded-xl border border-crm-border bg-crm-bg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <FiZap className="text-amber-500" />
+                      <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-wider">
+                        Storefront Product Order Count Display
+                      </h3>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          form.useDisplayOrderBoost
+                            ? "bg-amber-500/15 text-amber-600"
+                            : "bg-emerald-500/15 text-emerald-600"
+                        }`}
+                      >
+                        {form.useDisplayOrderBoost ? "RANDOMIZED SOCIAL PROOF" : "REAL ACTUAL ORDERS"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-crm-text-dim max-w-2xl">
+                      When ON, every storefront product page &amp; landing page (Web &amp; Mobile) shows a consistent, realistic boosted order count (48–279 + actual sales) to help new shoppers trust the store. Turn OFF anytime and click Save Changes to immediately switch to real actual database order counts. Admin CRM analytics &amp; P&amp;L always show real orders.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(form.useDisplayOrderBoost)}
+                    disabled={!canEdit}
+                    onClick={() => setForm((f) => ({ ...f, useDisplayOrderBoost: !f.useDisplayOrderBoost }))}
+                    className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 ${
+                      form.useDisplayOrderBoost ? "bg-amber-500" : "bg-crm-border-strong"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-md transition-transform ${
+                        form.useDisplayOrderBoost ? "translate-x-7" : "translate-x-1"
                       }`}
                     />
                   </button>

@@ -1072,6 +1072,7 @@ model site_settings {
   default_banner_rotation_ms Int?     @default(6000)
   testimonial_carousel_ms    Int?
   show_product_reviews       Boolean  @default(false)
+  use_display_order_boost    Boolean  @default(true)
   sslcommerz_store_id        String?  @db.VarChar(255)
   sslcommerz_store_password  String?  @db.VarChar(255)
   pathao_client_id           String?  @db.VarChar(255)

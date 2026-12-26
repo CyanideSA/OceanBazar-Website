@@ -560,6 +560,7 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
   const [steadfastKey, setSteadfastKey] = useState('');
   const [redxKey, setRedxKey] = useState('');
   const [showProductReviews, setShowProductReviews] = useState(false);
+  const [useDisplayOrderBoost, setUseDisplayOrderBoost] = useState(true);
 
   const q = useQuery({
     queryKey: ['admin-global-settings-full'],
@@ -585,6 +586,7 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
         setBannerMs(String(obj.defaultBannerRotationMs || 5000));
         setTestiMs(String(obj.testimonialCarouselMs || 6000));
         setShowProductReviews(Boolean(obj.showProductReviews ?? obj.show_product_reviews ?? false));
+        setUseDisplayOrderBoost((obj.useDisplayOrderBoost ?? obj.use_display_order_boost) !== false);
         setLoaded(true);
       }
       return obj;
@@ -608,6 +610,7 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
         defaultBannerRotationMs: Math.max(2500, Number(bannerMs) || 5000),
         testimonialCarouselMs: Math.max(2500, Number(testiMs) || 6000),
         showProductReviews,
+        useDisplayOrderBoost,
         ...(pathaoId.trim() ? { pathaoClientId: pathaoId.trim() } : {}),
         ...(steadfastKey.trim() ? { steadfastApiKey: steadfastKey.trim() } : {}),
         ...(redxKey.trim() ? { redxApiKey: redxKey.trim() } : {}),
@@ -687,6 +690,33 @@ export function SettingsModule({ palette }: { palette: AdminPalette }) {
               </Text>
             </View>
             <BadgePill label={showProductReviews ? 'ON' : 'OFF'} tone={showProductReviews ? 'success' : 'plum'} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => setUseDisplayOrderBoost((v) => !v)}
+            style={[
+              adminUiStyles.rowBetween,
+              {
+                padding: 12,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: useDisplayOrderBoost ? '#D97706' : palette.border,
+                backgroundColor: useDisplayOrderBoost ? '#FFFBEB' : palette.canvas,
+                marginBottom: 8,
+              },
+            ]}
+          >
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={[adminUiStyles.cardTitle, { color: palette.textPrimary }]}>
+                Boosted Storefront Order Counts
+              </Text>
+              <Text style={{ fontSize: 11.5, color: palette.textSecondary, marginTop: 2 }}>
+                {useDisplayOrderBoost
+                  ? 'RANDOMIZED social-proof order counts ON (48–279 + real sales)'
+                  : 'REAL actual order counts from database'}
+              </Text>
+            </View>
+            <BadgePill label={useDisplayOrderBoost ? 'BOOST' : 'REAL'} tone={useDisplayOrderBoost ? 'gold' : 'success'} />
           </Pressable>
 
           <MiniActionBtn

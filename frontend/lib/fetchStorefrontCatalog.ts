@@ -134,6 +134,7 @@ export type StorefrontPublicSettings = {
   defaultBannerRotationMs?: number;
   testimonialCarouselMs?: number;
   showProductReviews?: boolean;
+  useDisplayOrderBoost?: boolean;
   testimonialStatsLabel?: string;
   supportEmail?: string;
   supportPhone?: string;

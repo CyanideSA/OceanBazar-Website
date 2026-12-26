@@ -5,6 +5,7 @@ import { routeParam } from '../utils/params';
 import { cacheResponse } from '../cache/cacheMiddleware';
 import { emitAdminEvent } from '../lib/adminEvents';
 import { prisma } from '../lib/prisma';
+import { applyDisplayOrderBoost, isDisplayOrderBoostEnabled } from '../lib/displayOrderBoost';
 
 const router = Router();
 const productCache = cacheResponse({ ttlSeconds: 300, keyPrefix: 'bff:products' });
@@ -505,7 +506,28 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     prismaAny.product.count({ where }),
   ]);
 
-  let formatted = (products as ProductPayload[]).map((p: ProductPayload) => formatProduct(p, lang));
+  const [boostEnabled, orderAggRows] = await Promise.all([
+    isDisplayOrderBoostEnabled(),
+    products.length > 0
+      ? prisma.orderItem
+          .groupBy({
+            by: ['productId'],
+            where: { productId: { in: (products as ProductPayload[]).map((p) => p.id) } },
+            _sum: { quantity: true },
+          })
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const realOrderMap = new Map<string, number>();
+  for (const row of orderAggRows as Array<{ productId: string; _sum?: { quantity?: number | null } }>) {
+    realOrderMap.set(row.productId, Number(row._sum?.quantity ?? 0));
+  }
+
+  let formatted = (products as ProductPayload[]).map((p: ProductPayload) =>
+    formatProduct(p, lang, {
+      orderCount: applyDisplayOrderBoost(p.id, realOrderMap.get(p.id) ?? 0, boostEnabled),
+    }),
+  );
   if (needsPriceSort) {
     formatted.sort((a: any, b: any) => {
       const pa = Number(a.retailPrice ?? a.pricing?.retail?.price ?? 0);
@@ -753,7 +775,14 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
     res.status(404).json({ error: 'Product not found' });
     return;
   }
-  const orderCount = (await prisma.orderItem.aggregate({ where: { productId: product.id }, _sum: { quantity: true } }))._sum?.quantity ?? 0;
+  const [realOrderCount, boostEnabled] = await Promise.all([
+    prisma.orderItem
+      .aggregate({ where: { productId: product.id }, _sum: { quantity: true } })
+      .then((r) => r._sum?.quantity ?? 0)
+      .catch(() => 0),
+    isDisplayOrderBoostEnabled(),
+  ]);
+  const orderCount = applyDisplayOrderBoost(product.id, realOrderCount, boostEnabled);
   const banners = await prisma.productBanner.findMany({
     where: { productId: product.id, enabled: true },
     orderBy: { sortOrder: 'asc' },
