@@ -9,6 +9,7 @@
  * Install: npm install web-push @types/web-push
  */
 import { prisma } from '../lib/prisma';
+import { sendMobilePushToUser, broadcastMobilePush } from './fcmPushService';
 
 import webpush from 'web-push';
 
@@ -36,8 +37,15 @@ export interface PushPayload {
   tag?: string;
 }
 
-/** Send a push notification to a single user (all their active subscriptions). */
+/** Send a push notification to a single user (all their active web + mobile subscriptions). */
 export async function sendToUser(userId: string, payload: PushPayload): Promise<void> {
+  void sendMobilePushToUser(userId, {
+    title: payload.title,
+    body: payload.body,
+    url: payload.url,
+    channelId: 'orders',
+  }).catch(() => {});
+
   if (!vapidConfigured) return;
 
   const subs = await prisma.push_subscriptions.findMany({ where: { userId } });
@@ -71,7 +79,14 @@ export async function sendToUser(userId: string, payload: PushPayload): Promise<
 
 /** Broadcast to all subscribed users (use sparingly — admin only). */
 export async function broadcast(payload: PushPayload, limit = 500): Promise<{ sent: number; failed: number }> {
-  if (!vapidConfigured) return { sent: 0, failed: 0 };
+  const mobileRes = await broadcastMobilePush('store', {
+    title: payload.title,
+    body: payload.body,
+    url: payload.url,
+    channelId: 'deals',
+  }, limit).catch(() => ({ sent: 0, failed: 0 }));
+
+  if (!vapidConfigured) return mobileRes;
 
   const subs = await prisma.push_subscriptions.findMany({ take: limit });
   const payloadStr = JSON.stringify(payload);
@@ -98,5 +113,5 @@ export async function broadcast(payload: PushPayload, limit = 500): Promise<{ se
     await prisma.push_subscriptions.deleteMany({ where: { id: { in: stale } } });
   }
 
-  return { sent, failed };
+  return { sent: sent + mobileRes.sent, failed: failed + mobileRes.failed };
 }

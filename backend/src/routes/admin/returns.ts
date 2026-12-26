@@ -410,7 +410,19 @@ router.post('/:id/refund-confirm', requireAdminReauth(), async (req: Request, re
     data: { status: 'refunded', refund_amount: refundAmount, refund_method: method || 'bank_transfer', timeline, updated_at: new Date() },
   });
 
-  await prisma.order.update({ where: { id: rr.order_id }, data: { paymentStatus: 'refunded' } });
+  await prisma.order.update({
+    where: { id: rr.order_id },
+    data: { status: 'returned', paymentStatus: 'refunded' },
+  });
+  await prisma.orderTimeline.create({
+    data: {
+      orderId: rr.order_id,
+      status: 'returned',
+      note: `Return & refund completed (৳${refundAmount})`,
+      actorType: 'admin',
+      actorId: String(req.admin!.adminId),
+    },
+  }).catch(() => {});
 
   try {
     const { trackEvent } = await import('../../middleware/analytics');
@@ -494,10 +506,10 @@ router.post('/:id/refund', requireAdminReauth(), async (req: Request, res: Respo
     created_by: String(req.admin!.adminId),
   });
 
-  // Update the order payment status
+  // Update the order status & payment status so revenue & reports immediately reflect the return
   await prisma.order.updateMany({
     where: { id: rr.order_id },
-    data: { paymentStatus: 'refunded' },
+    data: { status: 'returned', paymentStatus: 'refunded' },
   });
 
   const order = await prisma.order.findUnique({ where: { id: rr.order_id } });

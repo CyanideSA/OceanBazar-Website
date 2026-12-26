@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import Logo from '@/components/shared/Logo';
 import type { User } from '@/types';
 import { normalizePhoneTarget } from '@/lib/phoneNormalize';
-import { signInWithGoogle } from '@/lib/firebase';
+import { signInWithGoogle, formatFirebaseAuthError } from '@/lib/firebase';
 import { loadRecaptchaScript, executeRecaptcha } from '@/lib/recaptcha';
 
 type Step = 'method' | 'otp';
@@ -144,6 +144,7 @@ export default function LoginDialog() {
     setError('');
     try {
       const idToken = await signInWithGoogle();
+      if (!idToken) return; // Redirect fallback initiated
       const { data } = await authApi.firebaseLogin(idToken);
       onSuccess(data);
     } catch (e: unknown) {
@@ -152,7 +153,8 @@ export default function LoginDialog() {
         setSocialLoading(null);
         return;
       }
-      setError(extractError(e));
+      const fbMsg = formatFirebaseAuthError(e);
+      setError(fbMsg || extractError(e));
     } finally {
       setSocialLoading(null);
     }

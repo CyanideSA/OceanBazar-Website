@@ -4,8 +4,9 @@
  * pages can fall back to their default metadata.
  */
 import { shouldSkipLoopbackBffDuringBuild } from '@/lib/shouldSkipLoopbackBffDuringBuild';
+import { STOREFRONT_API_URL } from '@/lib/fetchStorefrontCatalog';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL = STOREFRONT_API_URL;
 
 export interface SeoMeta {
   metaTitle: string | null;

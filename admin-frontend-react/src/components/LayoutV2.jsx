@@ -8,11 +8,12 @@ import {
   FiChevronRight, FiSearch, FiVolume2, FiVolumeX, FiLogOut,
   FiActivity, FiStar, FiFileText, FiHelpCircle, FiImage,
   FiChevronDown, FiCommand, FiClock, FiCheck, FiSun, FiMoon, FiLock,
-  FiMail, FiTrendingUp, FiZap, FiTarget, FiCpu, FiLink
+  FiMail, FiTrendingUp, FiZap, FiTarget, FiCpu, FiLink, FiAward, FiBookOpen, FiEdit2, FiUser
 } from "react-icons/fi";
 import { getAccessibleModules } from "../auth/permissionMatrix";
 import { adminApi } from "../lib/api";
 import AdminProfileAvatar from "./AdminProfileAvatar";
+import AdminAccountModal from "./AdminAccountModal";
 
 /* ─── NAV definition ─── */
 const NAV_GROUPS = [
@@ -24,15 +25,22 @@ const NAV_GROUPS = [
   { title: "Catalog", items: [
     { key: "products", label: "Products", icon: FiBox, badgeKey: "products" },
     { key: "catalog", label: "Explorer", icon: FiFolder },
+    { key: "brands", label: "Brands", icon: FiAward },
     { key: "tags", label: "Tags", icon: FiTag },
+    { key: "trustBadges", label: "Trust Badges", icon: FiShield },
+    { key: "blog", label: "Blooming Blog", icon: FiBookOpen },
     { key: "searchAnalytics", label: "Search Analytics", icon: FiSearch },
   ]},
   { title: "Commerce", items: [
     { key: "orders", label: "Orders", icon: FiFileText, badgeKey: "orders" },
+    { key: "orderOps", label: "Order Pipeline & Fraud", icon: FiZap },
+    { key: "incompleteOrders", label: "Incomplete Orders", icon: FiClock },
     { key: "delivery", label: "Delivery", icon: FiTruck },
     { key: "returns", label: "Returns", icon: FiCornerUpLeft },
     { key: "payments", label: "Payments", icon: FiCreditCard },
     { key: "financeVat", label: "Finance & VAT", icon: FiBarChart2 },
+    { key: "netPnl", label: "Net P&L & Expenses", icon: FiTrendingUp },
+    { key: "stockForecast", label: "Predictive Stock", icon: FiBox },
     { key: "coupons", label: "Coupons", icon: FiTag },
     { key: "obPoints", label: "Bloom Points", icon: FiStar },
     { key: "flashSales", label: "Flash Sales", icon: FiActivity },
@@ -55,6 +63,8 @@ const NAV_GROUPS = [
     { key: "engagement", label: "Engagement", icon: FiImage },
   ]},
   { title: "Intelligence", items: [
+    { key: "landingPages", label: "Landing Pages (/lp)", icon: FiFilePlus },
+    { key: "adsPages", label: "Ads Pages (/ads)", icon: FiTarget },
     { key: "crmIntelligence", label: "CRM Intelligence", icon: FiCpu },
     { key: "analyticsAi", label: "AI Analytics", icon: FiTrendingUp },
     { key: "aiMarketing", label: "AI Marketing", icon: FiZap },
@@ -65,12 +75,14 @@ const NAV_GROUPS = [
     { key: "applications", label: "Applications", icon: FiBriefcase },
   ]},
   { title: "Admin", items: [
+    { key: "growthOps", label: "Telegram, SMS & Fraud", icon: FiBell },
     { key: "adminUsers", label: "Team", icon: FiShield },
     { key: "pendingApprovals", label: "Verification", icon: FiCheck },
     { key: "rolePermissions", label: "Permissions", icon: FiShield },
     { key: "audit", label: "Audit Logs", icon: FiActivity },
     { key: "security", label: "Security Center", icon: FiLock },
     { key: "settings", label: "Settings", icon: FiSettings },
+    { key: "helpGuide", label: "Help Guide", icon: FiHelpCircle },
   ]},
 ];
 
@@ -145,6 +157,12 @@ function NotificationDropdown({ isOpen, onClose, onNavigate, containerRef }) {
             </div>
           ))
         )}
+        <AdminAccountModal
+          open={accountOpen}
+          onClose={() => setAccountOpen(false)}
+          admin={admin}
+          onAdminUpdate={onAdminUpdate}
+        />
       </div>
     </div>
   );
@@ -243,6 +261,7 @@ export default function Layout({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const notifRef = useRef(null);
 
   const accessibleNavKeys = useMemo(() => new Set(getAccessibleModules(admin?.role)), [admin?.role]);
@@ -347,18 +366,35 @@ export default function Layout({
         </nav>
 
         <div className="p-3 border-t border-crm-border mt-auto">
-          <div className={`flex items-center ${collapsed ? "justify-center" : "gap-3"}`}>
+          <div className={`flex items-center ${collapsed ? "justify-center" : "gap-2.5"}`}>
             <AdminProfileAvatar admin={admin} collapsed={collapsed} onUpdated={onAdminUpdate} />
             {!collapsed && (
-              <div className="flex-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => setAccountOpen(true)}
+                title="Edit my account & username"
+                className="flex-1 min-w-0 text-left rounded-lg px-1.5 py-1 hover:bg-crm-bg-hover transition-colors"
+              >
                 <p className="text-sm font-semibold truncate text-crm-text-bright">{admin?.name}</p>
-                <p className="text-[10px] text-crm-text-dim uppercase tracking-wider">{admin?.roleLabel || admin?.role}</p>
-              </div>
+                <p className="text-[10px] text-crm-text-dim truncate">
+                  @{admin?.username || "account"} · <span className="uppercase tracking-wider">{admin?.roleLabel || admin?.role}</span>
+                </p>
+              </button>
             )}
             {!collapsed && (
-              <button onClick={onLogout} className="p-1.5 rounded-md text-crm-text-dim hover:text-crm-danger hover:bg-crm-danger-dim transition-colors" title="Logout">
-                <FiLogOut size={16} />
-              </button>
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAccountOpen(true)}
+                  className="p-1.5 rounded-md text-crm-primary hover:bg-crm-bg-hover transition-colors"
+                  title="Edit my account & username"
+                >
+                  <FiEdit2 size={15} />
+                </button>
+                <button onClick={onLogout} className="p-1.5 rounded-md text-crm-text-dim hover:text-crm-danger hover:bg-crm-danger-dim transition-colors" title="Logout">
+                  <FiLogOut size={16} />
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -391,12 +427,24 @@ export default function Layout({
                 ))}
               </nav>
               <div className="p-4 border-t border-crm-border">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                   <AdminProfileAvatar admin={admin} onUpdated={onAdminUpdate} />
-                  <div className="flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => { setMobileNavOpen(false); setAccountOpen(true); }}
+                    className="flex-1 min-w-0 text-left"
+                  >
                     <p className="text-sm font-semibold truncate text-crm-text-bright">{admin?.name}</p>
-                    <p className="text-[10px] text-crm-text-dim uppercase tracking-wider">{admin?.roleLabel || admin?.role}</p>
-                  </div>
+                    <p className="text-[10px] text-crm-text-dim truncate">@{admin?.username} · Edit Account</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMobileNavOpen(false); setAccountOpen(true); }}
+                    className="p-1.5 text-crm-primary"
+                    title="Edit My Account"
+                  >
+                    <FiEdit2 size={16} />
+                  </button>
                   <button onClick={onLogout} className="p-1.5 text-crm-primary hover:text-crm-danger"><FiLogOut size={16} /></button>
                 </div>
               </div>
@@ -439,6 +487,16 @@ export default function Layout({
                 <span className="text-sm font-bold text-crm-primary tabular-nums">{displayCount(liveCounters?.customers)}</span>
               </div>
             </div>
+
+            {/* Quick My Account button in Topbar (visible to ALL members) */}
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors"
+              title="My Account & Username"
+            >
+              <FiUser size={18} />
+            </button>
 
             {/* Sound toggle */}
             <button onClick={onToggleSound}

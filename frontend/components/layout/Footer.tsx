@@ -2,19 +2,14 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { newsletterApi, storefrontApi } from '@/lib/api';
+import { newsletterApi } from '@/lib/api';
 import { useLocale, useTranslations } from 'next-intl';
 import LanguageSelect from '@/components/shared/LanguageSelect';
-import PaymentLogos from '@/components/layout/PaymentLogos';
 import Logo from '@/components/shared/Logo';
 import LiveChatLink from '@/components/chat/LiveChatLink';
 import { ThreadsIcon } from '@/components/shared/ThreadsIcon';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
-import {
-  STOREFRONT_SETTINGS_QUERY_KEY,
-  coalesceStorefrontSettings,
-} from '@/lib/storefrontSettings';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import {
   Facebook,
   Twitter,
@@ -38,17 +33,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterState, setNewsletterState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
 
-  const { data: remoteSettings } = useQuery({
-    queryKey: STOREFRONT_SETTINGS_QUERY_KEY,
-    queryFn: () => storefrontApi.settings().then((r) => r.data),
-    staleTime: 5 * 60 * 1000,
-    initialData: initialSettings,
-  });
-
-  const siteSettings = useMemo(
-    () => coalesceStorefrontSettings(remoteSettings, initialSettings),
-    [remoteSettings, initialSettings]
-  );
+  const { settings: siteSettings } = useStorefrontSettings(initialSettings);
 
   const supportEmail = String(siteSettings?.supportEmail || '').trim();
   const supportPhone = String(siteSettings?.supportPhone || '').trim();
@@ -64,7 +49,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
     if (supportEmail) items.push({ icon: Mail, href: `mailto:${supportEmail}`, label: 'Email' });
     const visible = items.filter((s) => s.href && s.href !== '#');
     return visible;
-  }, [siteSettings, supportEmail, supportPhone, initialSettings, remoteSettings]);
+  }, [siteSettings, supportEmail, supportPhone]);
 
   return (
     <footer
@@ -154,6 +139,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             <div>
               <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-[#4c1d95]">{t('business')}</h4>
               <ul className="space-y-1.5 text-sm text-[#3d2a48]">
+                <li><Link href={`/${locale}/blog`} className="block py-1 font-semibold text-[#4B004B] transition-colors hover:text-[#830283]">{t('bloomingBlog')}</Link></li>
                 <li><Link href={`/${locale}/marketing`} className="block py-1 transition-colors hover:text-[#5b21b6]">{t('whyOceanBazar')}</Link></li>
                 <li><Link href={`/${locale}/contact`} className="block py-1 transition-colors hover:text-[#5b21b6]">{t('contactUs')}</Link></li>
                 <li><Link href={`/${locale}/business-inquiries`} className="block py-1 transition-colors hover:text-[#5b21b6]">{t('businessInquiries')}</Link></li>
@@ -162,14 +148,6 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                 <li><Link href={`/${locale}/policies/refunds`} className="block py-1 transition-colors hover:text-[#5b21b6]">{tPolicy('refundPolicy')}</Link></li>
                 <li><Link href={`/${locale}/policies/terms`} className="block py-1 transition-colors hover:text-[#5b21b6]">{tPolicy('termsConditions')}</Link></li>
                 <li><Link href={`/${locale}/policies/shipping`} className="block py-1 transition-colors hover:text-[#5b21b6]">{tPolicy('shippingPolicy')}</Link></li>
-                <li>
-                  <a
-                    href={`${(process.env.NEXT_PUBLIC_LITE_SITE_URL || 'https://oceanbazar.com.bd/lite').replace(/\/$/, '')}/prefer?view=lite&next=${encodeURIComponent(`/${locale}`)}`}
-                    className="block py-1 transition-colors hover:text-[#5b21b6]"
-                  >
-                    Lite site (লাইট)
-                  </a>
-                </li>
               </ul>
             </div>
           </div>
@@ -223,10 +201,6 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             </div>
             {newsletterState === 'done' && <p className="mt-2 text-xs font-medium text-[#047857]">Subscribed successfully.</p>}
             {newsletterState === 'error' && <p className="mt-2 text-xs font-medium text-[#be123c]">Could not subscribe right now.</p>}
-          </div>
-
-          <div className="-mx-4 mb-8 w-[calc(100%+2rem)] sm:-mx-6 sm:w-[calc(100%+3rem)] lg:-mx-[0.5in] lg:w-[calc(100%+1in)]">
-            <PaymentLogos />
           </div>
 
           {(siteSettings?.registeredAddress || siteSettings?.tradeLicenseNo || siteSettings?.tinNumber) && (

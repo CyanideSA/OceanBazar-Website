@@ -11,6 +11,7 @@ import {
   confirmPhoneSignIn,
   resetPhoneSignIn,
   signInWithGoogle,
+  formatFirebaseAuthError,
 } from '@/lib/firebase';
 import Logo from '@/components/shared/Logo';
 import { loadRecaptchaScript, executeRecaptcha } from '@/lib/recaptcha';
@@ -126,22 +127,26 @@ export default function LoginPage() {
     setSocialLoading(provider); setError('');
     try {
       const idToken = await signInWithGoogle();
+      if (!idToken) return; // Redirect fallback initiated
       const { data } = await authApi.firebaseLogin(idToken);
       const token = data.token || data.access;
       setUser(data.user as User, token);
       goAfterLogin();
     } catch (e: unknown) {
-      const err = e as { response?: { data?: { error?: { message?: string }; message?: string; detail?: string } } };
+      const err = e as { response?: { data?: { error?: { message?: string }; message?: string; detail?: string } }; message?: string };
       // Firebase popup closed by user is not a real error
       const code = (e as any)?.code;
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setSocialLoading(null);
         return;
       }
-      const msg = err.response?.data?.error?.message
+      const fbMsg = formatFirebaseAuthError(e);
+      const msg = fbMsg
+        ?? err.response?.data?.error?.message
         ?? err.response?.data?.detail
         ?? err.response?.data?.message
         ?? (err.response?.data as any)?.error
+        ?? err.message
         ?? tc('error');
       setError(msg);
     } finally { setSocialLoading(null); }

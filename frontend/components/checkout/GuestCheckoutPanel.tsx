@@ -7,10 +7,12 @@ import { useMutation } from '@tanstack/react-query';
 import { Loader2, Package } from 'lucide-react';
 import PathaoVerifiedAddressForm, { type PathaoAddressValue } from '@/components/address/PathaoVerifiedAddressForm';
 import PaymentMethodSelector from '@/components/checkout/PaymentMethodSelector';
+import CheckoutCouponSlider from '@/components/checkout/CheckoutCouponSlider';
 import SslCommerzPopup from '@/components/checkout/SslCommerzPopup';
-import { deliveryApi, ordersApi } from '@/lib/api';
+import { deliveryApi, ordersApi, storefrontApi } from '@/lib/api';
 import { normalizeSslGatewayUrl } from '@/lib/sslGatewayUrl';
 import { previewOrderTotals, checkoutMeta, formatVatPercent } from '@/lib/checkoutTotals';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { COD_LIMIT, isCodAllowed } from '@/lib/pricing';
 import { getMediaUrl } from '@/lib/mediaUrl';
 import { useCartStore } from '@/stores/cartStore';
@@ -24,6 +26,9 @@ const emptyAddress: PathaoAddressValue = {
   label: 'Guest',
   line1: '',
   line2: '',
+  city: '',
+  district: '',
+  area: '',
   postalCode: '',
   isDefault: false,
   pathaoCityId: null,
@@ -44,25 +49,54 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const locale = useLocale();
   const router = useShopRouter();
   const clearCart = useCartStore((s) => s.clearCart);
+  const appliedCoupon = useCartStore((s) => s.appliedCoupon);
+  const setAppliedCoupon = useCartStore((s) => s.setAppliedCoupon);
+  const { settings } = useStorefrontSettings();
+  const liveVatRate = settings.taxPolicy?.vatRate ?? checkoutMeta.gstRate;
+  const livePriceInclusive = settings.taxPolicy?.priceInclusive ?? true;
+  const showVatOnCheckout = Boolean(settings.taxPolicy?.showVatOnCheckout);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState<PathaoAddressValue>(emptyAddress);
   const [pathaoNames, setPathaoNames] = useState({ city: '', zone: '', area: '' });
-  const [paymentMethod, setPaymentMethod] = useState('sslcommerz');
+  const [paymentMethod, setPaymentMethod] = useState('cod');
   const [policiesAgreed, setPoliciesAgreed] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [courierShippingFee, setCourierShippingFee] = useState<number | null>(null);
+  const [courierLabel, setCourierLabel] = useState<string>('');
+  const [courierEta, setCourierEta] = useState<string>('');
   const [courierQuoteLoading, setCourierQuoteLoading] = useState(false);
   const [sslGatewayUrl, setSslGatewayUrl] = useState<string | null>(null);
   const [sslOrderId, setSslOrderId] = useState<string | null>(null);
   const [sslGuestToken, setSslGuestToken] = useState<string | null>(null);
 
+  const couponMutation = useMutation({
+    mutationFn: (code: string) =>
+      storefrontApi
+        .validateCoupon(code, cart.subtotal, { email: email.trim() || undefined, phone: phone.trim() || undefined })
+        .then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number; minOrder?: number } }),
+    onSuccess: (data) => {
+      setAppliedCoupon(data.coupon);
+      setCouponInput('');
+      setCouponError('');
+      setError('');
+    },
+    onError: (e: unknown) => {
+      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setCouponError(msg || 'Invalid coupon code.');
+    },
+  });
+
   const totalsPreview = useMemo(() => {
-    const base = previewOrderTotals(cart.subtotal, null, 0, {
+    const base = previewOrderTotals(cart.subtotal, appliedCoupon, 0, {
       retailQuantityOrder: cart.retailQuantityOrder,
+      vatRate: liveVatRate,
+      priceInclusive: livePriceInclusive,
     });
     if (courierShippingFee == null || base.shippingFee === 0) return base;
     const delta = courierShippingFee - base.shippingFee;
@@ -71,11 +105,43 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
       shippingFee: courierShippingFee,
       total: Math.max(0, base.total + delta),
     };
-  }, [cart.subtotal, cart.retailQuantityOrder, courierShippingFee]);
+  }, [cart.subtotal, cart.retailQuantityOrder, appliedCoupon, courierShippingFee, liveVatRate, livePriceInclusive]);
 
   const orderTotal = totalsPreview.total;
   const codOk = isCodAllowed(orderTotal);
   const needsPolicyAgreement = Boolean(paymentMethod);
+
+  // Automatic Incomplete Order Capture as soon as visitor enters a valid 11-digit BD phone
+  useEffect(() => {
+    const digits = phone.replace(/\D/g, '');
+    const norm = digits.startsWith('8801') ? digits.slice(2) : digits;
+    if (!/^01\d{9}$/.test(norm) || !cart.items?.length) return;
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+    const timer = setTimeout(() => {
+      fetch(`${apiBase}/api/checkout/incomplete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: norm,
+          customerName: name.trim(),
+          email: email.trim(),
+          address: [address.line1, address.line2].filter(Boolean).join(', '),
+          district: address.district || pathaoNames.zone,
+          thana: address.city || pathaoNames.city,
+          source: 'storefront_guest',
+          subtotal: cart.subtotal,
+          items: cart.items.map((i) => ({
+            productId: i.productId,
+            variantId: i.variantId || undefined,
+            title: i.title,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+          })),
+        }),
+      }).catch(() => {});
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [phone, name, email, address.line1, address.line2, address.district, address.city, pathaoNames.zone, pathaoNames.city, cart.items, cart.subtotal]);
 
   useEffect(() => {
     const value = orderTotal;
@@ -99,45 +165,59 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!address.pathaoCityId || !address.pathaoZoneId) {
+    const hasGeoIds = Boolean(address.pathaoCityId && address.pathaoZoneId);
+    const hasTextGeo = Boolean((address.city || '').trim().length >= 3 && (address.district || '').trim().length >= 3);
+    if (!hasGeoIds && !hasTextGeo) {
       setCourierShippingFee(null);
       return;
     }
     let cancelled = false;
-    setCourierQuoteLoading(true);
-    deliveryApi
-      .pathaoQuoteGeo({
-        pathaoCityId: address.pathaoCityId,
-        pathaoZoneId: address.pathaoZoneId,
-        itemCount: cart.itemCount ?? cart.items.length,
-      })
-      .then((r) => {
-        if (cancelled) return;
-        const price = Number(r.data?.quote?.price);
-        setCourierShippingFee(Number.isFinite(price) ? price : null);
-      })
-      .catch(() => {
-        if (!cancelled) setCourierShippingFee(null);
-      })
-      .finally(() => {
-        if (!cancelled) setCourierQuoteLoading(false);
-      });
+    const timer = setTimeout(() => {
+      setCourierQuoteLoading(true);
+      deliveryApi
+        .pathaoQuoteGeo({
+          pathaoCityId: address.pathaoCityId,
+          pathaoZoneId: address.pathaoZoneId,
+          city: address.city,
+          district: address.district,
+          area: address.area,
+          itemCount: cart.itemCount ?? cart.items.length,
+        })
+        .then((r) => {
+          if (cancelled) return;
+          const q = r.data?.quote;
+          const price = Number(q?.price);
+          setCourierShippingFee(Number.isFinite(price) && price > 0 ? price : null);
+          setCourierLabel(q?.providerLabel ? String(q.providerLabel) : '');
+          setCourierEta(q?.estimatedDays ? String(q.estimatedDays) : '');
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setCourierShippingFee(null);
+            setCourierLabel('');
+            setCourierEta('');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setCourierQuoteLoading(false);
+        });
+    }, hasGeoIds ? 0 : 450);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [address.pathaoCityId, address.pathaoZoneId, cart.itemCount, cart.items.length]);
-
-  useEffect(() => {
-    if (!codOk && paymentMethod === 'cod') setPaymentMethod('sslcommerz');
-  }, [codOk, paymentMethod]);
+  }, [address.pathaoCityId, address.pathaoZoneId, address.city, address.district, address.area, cart.itemCount, cart.items.length]);
 
   const placeMutation = useMutation({
     mutationFn: async () => {
       if (!name.trim() || !email.trim() || !phone.trim()) {
         throw new Error('Please enter your name, email, and phone.');
       }
-      if (!address.line1.trim() || !address.pathaoCityId || !address.pathaoZoneId) {
-        throw new Error('Please complete a verified Blooming Buy shipping address.');
+      const resolvedCity = (address.city || pathaoNames.city || '').trim();
+      const resolvedDistrict = (address.district || pathaoNames.zone || '').trim();
+      const resolvedArea = (address.area || pathaoNames.area || '').trim();
+      if (!address.line1.trim() || !resolvedCity || !resolvedDistrict) {
+        throw new Error('Please enter your street address, city, and district.');
       }
       if (!policiesAgreed) {
         throw new Error(tExtra('agreePoliciesRequired'));
@@ -151,21 +231,23 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
         email: email.trim(),
         phone: phone.trim(),
         paymentMethod,
+        couponCode: appliedCoupon?.code || undefined,
+        couponId: appliedCoupon?.id || undefined,
         policiesAgreed: true,
         notes: notes.trim() || undefined,
         ...getMetaBrowserCookies(),
         shippingAddress: {
           line1: address.line1.trim(),
           line2: address.line2?.trim() || undefined,
-          city: pathaoNames.city || 'Dhaka',
-          district: pathaoNames.zone || 'Dhaka',
+          city: resolvedCity,
+          district: resolvedDistrict,
           postalCode: address.postalCode || undefined,
-          pathaoCityId: address.pathaoCityId,
-          pathaoZoneId: address.pathaoZoneId,
+          pathaoCityId: address.pathaoCityId || undefined,
+          pathaoZoneId: address.pathaoZoneId || undefined,
           pathaoAreaId: address.pathaoAreaId || undefined,
-          pathaoCityName: pathaoNames.city || undefined,
-          pathaoZoneName: pathaoNames.zone || undefined,
-          pathaoAreaName: pathaoNames.area || undefined,
+          pathaoCityName: resolvedCity,
+          pathaoZoneName: resolvedDistrict,
+          pathaoAreaName: resolvedArea || undefined,
         },
         items: cart.items.map((i) => ({
           productId: i.productId,
@@ -348,11 +430,11 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               value={address}
               onChange={setAddress}
               onResolvedNames={(names) =>
-                setPathaoNames({
-                  city: names.cityName || '',
-                  zone: names.zoneName || '',
-                  area: names.areaName || '',
-                })
+                setPathaoNames((prev) => ({
+                  city: names.cityName ?? prev.city,
+                  zone: names.zoneName ?? prev.zone,
+                  area: names.areaName ?? prev.area,
+                }))
               }
               hideDefaultToggle
               hideLabelField
@@ -385,34 +467,40 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                   <input
                     type="checkbox"
                     required
+                    aria-required="true"
                     checked={policiesAgreed}
                     onChange={(e) => setPoliciesAgreed(e.target.checked)}
                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
                   />
                   <span>
                     I have read and agree to the{' '}
-                    <Link href={`/${locale}/policies/terms`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/terms`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('termsConditions')}
                     </Link>
                     {', '}
-                    <Link href={`/${locale}/policies/privacy`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/privacy`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('privacyPolicy')}
                     </Link>
                     {', '}
-                    <Link href={`/${locale}/policies/returns`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/returns`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('returnPolicy')}
                     </Link>
                     {', '}
-                    <Link href={`/${locale}/policies/refunds`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/refunds`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('refundPolicy')}
                     </Link>
                     {' & '}
-                    <Link href={`/${locale}/policies/shipping`} className={policyLinkClass}>
+                    <Link href={`/${locale}/policies/shipping`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
                       {tPolicy('shippingPolicy')}
                     </Link>
                     .
                   </span>
                 </label>
+                {!policiesAgreed && (
+                  <p className="mt-1.5 pl-6 text-[11px] font-medium text-amber-700">
+                    Required before placing your order.
+                  </p>
+                )}
               </div>
             ) : null}
             <label className="mt-4 block text-sm">
@@ -426,6 +514,15 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               />
             </label>
           </section>
+
+          <CheckoutCouponSlider
+            appliedCode={appliedCoupon?.code}
+            onPickCode={(code) => {
+              setCouponInput(code);
+              setCouponError('');
+              couponMutation.mutate(code);
+            }}
+          />
         </div>
 
         <aside className="space-y-4 lg:col-span-5">
@@ -454,12 +551,51 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
             </ul>
             <div className="space-y-1.5 border-t border-border pt-3 text-xs sm:space-y-2 sm:pt-4 sm:text-sm">
               <div className="flex justify-between text-muted-foreground">
-                <span>{t('lineMerchandise')}</span>
+                <span>{locale === 'bn' ? 'পণ্যের মূল্য' : 'Product subtotal'}</span>
                 <span className="font-medium text-foreground">
                   {tc('taka')}
-                  {(totalsPreview.taxableAmount ?? cart.subtotal).toLocaleString()}
+                  {cart.subtotal.toLocaleString()}
                 </span>
               </div>
+              {totalsPreview.discount > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>{t('lineCoupon')}</span>
+                  <span>
+                    −{tc('taka')}
+                    {totalsPreview.discount.toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {showVatOnCheckout && (totalsPreview.gst ?? 0) > 0 && totalsPreview.vatInclusive && (
+                <div className="flex justify-between text-[11px] text-muted-foreground">
+                  <span>
+                    {locale === 'bn'
+                      ? `মূল্যের মধ্যে ভ্যাট অন্তর্ভুক্ত (${formatVatPercent(totalsPreview.vatRate)}%)`
+                      : `Includes VAT (${formatVatPercent(totalsPreview.vatRate)}%)`}
+                  </span>
+                  <span>
+                    {tc('taka')}
+                    {(totalsPreview.gst ?? 0).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {(totalsPreview.gst ?? 0) > 0 && !totalsPreview.vatInclusive && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>
+                    {t('lineVat')} ({formatVatPercent(totalsPreview.vatRate)}%)
+                  </span>
+                  <span className="font-medium text-foreground">
+                    +{tc('taka')}
+                    {(totalsPreview.gst ?? 0).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {showVatOnCheckout && (totalsPreview.gst ?? 0) === 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>{t('lineVat')}</span>
+                  <span className="font-medium text-emerald-600">{t('vatWaived')}</span>
+                </div>
+              )}
               <div className="flex justify-between text-muted-foreground">
                 <span>{t('lineShipping')}</span>
                 <span className="font-medium text-foreground">
@@ -468,12 +604,18 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                       <Loader2 className="h-3 w-3 animate-spin" /> Verifying delivery…
                     </span>
                   ) : (totalsPreview.shippingFee ?? 0) === 0 ? (
-                    <span className="text-emerald-600 dark:text-emerald-400">{t('freeShipping')}</span>
+                    <span className="text-emerald-600">{t('freeShipping')}</span>
                   ) : (
                     `${tc('taka')}${(totalsPreview.shippingFee ?? 0).toLocaleString()}`
                   )}
                 </span>
               </div>
+              {courierLabel ? (
+                <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                  <span>✓ {courierLabel}</span>
+                  {courierEta ? <span>Est. {courierEta}</span> : null}
+                </div>
+              ) : null}
               {(() => {
                 const subtotal = Number(cart.subtotal ?? 0);
                 const threshold = checkoutMeta.freeFeesThreshold;
@@ -492,24 +634,6 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               {paymentMethod === 'cod' ? (
                 <p className="rounded-lg bg-emerald-500/10 px-2 py-1.5 text-xs text-foreground">{t('payLaterSub')}</p>
               ) : null}
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t('lineVat')}</span>
-                <span className="font-medium text-foreground">
-                  {(totalsPreview.gst ?? 0) === 0 ? (
-                    <span className="text-emerald-600 dark:text-emerald-400">{t('vatWaived')}</span>
-                  ) : (
-                    <>
-                      {tc('taka')}
-                      {(totalsPreview.gst ?? 0).toLocaleString()}
-                    </>
-                  )}
-                </span>
-              </div>
-              {(totalsPreview.gst ?? 0) > 0 && (
-                <div className="flex justify-between text-xs text-muted-foreground/80">
-                  <span>{t('lineVatHint', { pct: formatVatPercent(checkoutMeta.gstRate) })}</span>
-                </div>
-              )}
               <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-foreground sm:pt-3 sm:text-base">
                 <span>{t('totalDue')}</span>
                 <span className="text-primary">
@@ -521,6 +645,62 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
                 Guest checkout does not earn or redeem Bloom Points.
               </p>
             </div>
+            <div className="mt-4 border-t border-border pt-3">
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {t('couponBox')}
+              </p>
+              <div className="flex gap-2">
+                <input
+                  value={couponInput}
+                  onChange={(e) => {
+                    setCouponInput(e.target.value.toUpperCase());
+                    setCouponError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && couponInput.trim() && !couponMutation.isPending) {
+                      e.preventDefault();
+                      couponMutation.mutate(couponInput.trim());
+                    }
+                  }}
+                  placeholder={t('couponPlaceholder')}
+                  className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm uppercase"
+                />
+                <button
+                  type="button"
+                  disabled={!couponInput.trim() || couponMutation.isPending}
+                  onClick={() => couponMutation.mutate(couponInput.trim())}
+                  className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50 sm:px-4"
+                >
+                  {couponMutation.isPending ? '…' : t('applyCoupon')}
+                </button>
+              </div>
+              {couponError ? (
+                <p className="mt-1.5 text-xs font-medium text-destructive">{couponError}</p>
+              ) : null}
+              {appliedCoupon && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs">
+                  <span className="font-semibold text-emerald-800">
+                    {appliedCoupon.type === 'free_shipping'
+                      ? `✓ ${appliedCoupon.code} applied (Free Shipping)`
+                      : appliedCoupon.type === 'free_fees'
+                        ? `✓ ${appliedCoupon.code} applied (All Fees Waived)`
+                        : appliedCoupon.type === 'free_vat'
+                          ? `✓ ${appliedCoupon.code} applied (VAT Waived)`
+                          : `✓ ${appliedCoupon.code} applied${totalsPreview.discount > 0 ? ` (−${tc('taka')}${totalsPreview.discount.toLocaleString()})` : ''}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponError('');
+                    }}
+                    className="shrink-0 font-medium text-destructive hover:underline"
+                  >
+                    {t('removeCoupon')}
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               type="button"
               disabled={placeMutation.isPending || !policiesAgreed || (paymentMethod === 'cod' && !codOk)}
@@ -531,7 +711,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
               className="mt-4 flex w-full min-h-12 items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ob-btn-brand-orange hover:brightness-105"
             >
               {placeMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {paymentMethod === 'sslcommerz' ? t('payNow') : t('placeOrder')}
+              {t('placeOrder')} · {tc('taka')}{orderTotal.toLocaleString()}
             </button>
           </div>
         </aside>

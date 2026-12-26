@@ -6,7 +6,16 @@ import { GtmHeadScript, GtmNoscript } from '@/components/analytics/GtmSnippet';
 import AdsSession from '@/components/analytics/AdsSession';
 import './globals.css';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://bloomingbuy.shop';
+const GA_MEASUREMENT_ID = (() => {
+  const raw = (process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || '').trim();
+  return /^G-[A-Z0-9]+$/.test(raw) ? raw : '';
+})();
+const META_PIXEL_ID = (() => {
+  const raw = (process.env.NEXT_PUBLIC_META_PIXEL_ID || '').trim();
+  return /^\d{5,25}$/.test(raw) ? raw : '';
+})();
+const GSC_VERIFICATION = (process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '').trim();
 
 const poppins = Poppins({
   subsets: ['latin'],
@@ -36,6 +45,7 @@ export const metadata: Metadata = {
   description:
     'Blooming Buy is a Bangladesh shop for genuine personal and household goods — press-on nails, women’s tops, and Korean sheet masks. Prices in Taka. Quality & Integrity.',
   robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
+  ...(GSC_VERIFICATION ? { verification: { google: GSC_VERIFICATION } } : {}),
   icons: {
     icon: [
       { url: '/brand/favicon.png', type: 'image/png', sizes: '32x32' },
@@ -140,6 +150,32 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
         <GtmHeadScript />
+        {GA_MEASUREMENT_ID ? (
+          <>
+            <script
+              async
+              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_MEASUREMENT_ID)}`}
+            />
+            <script
+              id="ga4-gtag-init"
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+window.gtag = gtag;
+gtag('js', new Date());
+gtag('config', '${GA_MEASUREMENT_ID}', { send_page_view: true });`,
+              }}
+            />
+          </>
+        ) : null}
+        {META_PIXEL_ID ? (
+          <script
+            id="meta-pixel-head"
+            dangerouslySetInnerHTML={{
+              __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');window.__bbMetaPixelIds=window.__bbMetaPixelIds||{};window.__bbMetaPixelIds[${JSON.stringify(META_PIXEL_ID)}]=true;fbq('init',${JSON.stringify(META_PIXEL_ID)});fbq('track','PageView');`,
+            }}
+          />
+        ) : null}
         <script dangerouslySetInnerHTML={{ __html: LITE_DEVICE_HINT }} />
         {/* #region agent log */}
         <script dangerouslySetInnerHTML={{ __html: EARLY_ERROR_CAPTURE }} />

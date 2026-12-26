@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { authApi, referralApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { validatePassword, getPasswordStrength } from '@/lib/passwordRules';
-import { signInWithGoogle } from '@/lib/firebase';
+import { signInWithGoogle, formatFirebaseAuthError } from '@/lib/firebase';
 import Logo from '@/components/shared/Logo';
 import { loadRecaptchaScript, executeRecaptcha } from '@/lib/recaptcha';
 import { useRecaptchaBadge } from '@/lib/useRecaptchaBadge';
@@ -47,8 +47,9 @@ function RegisterPageInner() {
   const locale = params.locale as string;
   const { setUser } = useAuthStore();
 
-  /* ── referral code from URL (?ref=CODE) ─────────────────────────── */
+  /* ── referral code from URL (?ref=CODE) or manual input ───────── */
   const [referralCode, setReferralCode] = useState('');
+  const [refCheck, setRefCheck] = useState<{ status: 'idle' | 'valid' | 'invalid'; referrerName?: string; welcomeBonusPoints?: number }>({ status: 'idle' });
 
   /* ── form state ────────────────────────────────────────────────── */
   const [firstName, setFirstName]         = useState('');
@@ -108,6 +109,34 @@ function RegisterPageInner() {
       referralApi.trackClick(ref).catch(() => {});
     }
   }, [searchParams]);
+
+  // Live referral code validation when typed or pre-filled
+  useEffect(() => {
+    const clean = referralCode.trim().toUpperCase();
+    if (clean.length < 3) {
+      setRefCheck({ status: 'idle' });
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await referralApi.validate(clean);
+        if (cancelled) return;
+        if (data?.valid) {
+          setRefCheck({
+            status: 'valid',
+            referrerName: data.referrerName,
+            welcomeBonusPoints: data.welcomeBonusPoints ?? 100,
+          });
+        } else {
+          setRefCheck({ status: 'invalid' });
+        }
+      } catch {
+        if (!cancelled) setRefCheck({ status: 'idle' });
+      }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [referralCode]);
 
   /* ── cooldown ticker ───────────────────────────────────────────── */
   const startCooldown = useCallback((type: 'email' | 'phone') => {
@@ -229,13 +258,22 @@ function RegisterPageInner() {
         setError('Security check failed to load. Disable blockers for Google reCAPTCHA and try again.');
         return;
       }
-      const { data } = await authApi.register({ name, email, phone: normalizedPhone, password, userType: 'retail', recaptchaToken });
+      const cleanRef = referralCode.trim().toUpperCase();
+      const { data } = await authApi.register({
+        name,
+        email,
+        phone: normalizedPhone,
+        password,
+        userType: 'retail',
+        recaptchaToken,
+        ...(cleanRef ? { referralCode: cleanRef } : {}),
+      });
       const token = data.token || data.access;
       setUser(data.user as User, token);
 
-      // Claim referral code if present — non-blocking, silently ignores errors
-      if (referralCode) {
-        referralApi.claim(referralCode).catch(() => {});
+      // Fallback claim if backend didn't already apply it
+      if (cleanRef && !data?.referralApplied?.applied) {
+        referralApi.claim(cleanRef).catch(() => {});
       }
 
       router.push(resolveAuthNextPath(locale));
@@ -267,8 +305,13 @@ function RegisterPageInner() {
     setSocialLoading(provider); setError('');
     try {
       const idToken = await signInWithGoogle();
-      const { data } = await authApi.firebaseLogin(idToken);
+      if (!idToken) return; // Redirect fallback initiated
+      const cleanRef = referralCode.trim().toUpperCase();
+      const { data } = await authApi.firebaseLogin(idToken, cleanRef || undefined);
       setUser(data.user as User, data.token || data.access);
+      if (cleanRef && !data?.referralApplied?.applied) {
+        referralApi.claim(cleanRef).catch(() => {});
+      }
       router.push(resolveAuthNextPath(locale));
     } catch (e: unknown) {
       const code = (e as any)?.code;
@@ -276,8 +319,9 @@ function RegisterPageInner() {
         setSocialLoading(null);
         return;
       }
-      const err = e as { response?: { data?: { error?: string; message?: string } } };
-      setError(err.response?.data?.error || err.response?.data?.message || tc('error'));
+      const fbMsg = formatFirebaseAuthError(e);
+      const err = e as { response?: { data?: { error?: string; message?: string } }; message?: string };
+      setError(fbMsg || err.response?.data?.error || err.response?.data?.message || err.message || tc('error'));
     } finally { setSocialLoading(null); }
   }
 
@@ -543,6 +587,37 @@ function RegisterPageInner() {
               {pwMismatch && (
                 <p className="mt-1 text-xs text-destructive animate-in fade-in duration-200">
                   {t('passwordMismatch')}
+                </p>
+              )}
+            </div>
+
+            {/* ── Referral Code (Optional) ─────────────────────── */}
+            <div>
+              <div className="relative">
+                <Gift className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder={locale === 'bn' ? 'রেফারেল কোড (ঐচ্ছিক — বোনাস ব্লুম পয়েন্ট পান)' : 'Referral Code (Optional — earn bonus Bloom Points)'}
+                  value={referralCode}
+                  onChange={(e) => setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12))}
+                  className={cn(
+                    INPUT_CLS,
+                    'pl-10 font-mono uppercase tracking-wider',
+                    refCheck.status === 'valid' && 'border-emerald-500/60 bg-emerald-500/5',
+                    refCheck.status === 'invalid' && 'border-amber-500/60',
+                  )}
+                />
+              </div>
+              {refCheck.status === 'valid' && (
+                <p className="mt-1 text-xs font-medium text-emerald-700">
+                  {locale === 'bn'
+                    ? `✓ ${refCheck.referrerName || 'সদস্যের'} রেফারেল কোড গৃহীত — +${refCheck.welcomeBonusPoints ?? 100} বোনাস ব্লুম পয়েন্ট!`
+                    : `✓ Referred by ${refCheck.referrerName || 'a member'} — you’ll get +${refCheck.welcomeBonusPoints ?? 100} bonus Bloom Points!`}
+                </p>
+              )}
+              {refCheck.status === 'invalid' && (
+                <p className="mt-1 text-xs text-amber-700">
+                  {locale === 'bn' ? 'এই রেফারেল কোডটি পাওয়া যায়নি (ঐচ্ছিক, খালি রেখেও এগোতে পারেন)।' : 'Referral code not found (optional — you can still register without one).'}
                 </p>
               )}
             </div>

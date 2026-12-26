@@ -147,7 +147,7 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
   const guestFlag = searchParams.get('guest') === '1';
   const guestToken = (searchParams.get('token') || '').trim();
   const { user, isAuthenticated } = useAuthStore();
-  const isGuestMode = !isAuthenticated && guestFlag && Boolean(guestToken);
+  const isGuestMode = guestFlag && Boolean(guestToken);
   const [liveTrackingNote, setLiveTrackingNote] = useState<string | null>(null);
   const [surveyOpen, setSurveyOpen] = useState(false);
 
@@ -289,10 +289,10 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
       <div className="mx-auto max-w-4xl px-4 py-16 text-center sm:px-6 lg:px-8">
         {paymentFlag === 'success' ? (
           <>
-            <p className="text-base font-medium text-foreground">Payment received</p>
+            <p className="text-base font-medium text-foreground">Order received</p>
             <p className="mt-2 text-sm text-muted-foreground">
-              Your payment completed, but this browser session is not signed in as the account that placed the order.
-              Sign in with that account to view the order details.
+              Your order has been placed, but this browser session is not signed in as the account that placed the order.
+              Sign in with that account or use the Track Order page with your order number to view full details.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -325,10 +325,8 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
   }
 
   const canCancel = order.status === 'pending' || order.status === 'confirmed';
-  const canRetryPayment =
-    ['unpaid', 'under_verification', 'failed'].includes(String(order.paymentStatus || '').toLowerCase()) &&
-    !['cancelled', 'returned'].includes(order.status) &&
-    (canRetryOnlinePayment(order.paymentMethod) || String(order.paymentMethod || '').toLowerCase() === 'cod');
+  // Cash on Delivery only right now — disable online payment retry button on order detail
+  const canRetryPayment = false;
   const dateLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
 
   const latestShipment = order?.shipments?.[order.shipments.length - 1] ?? null;
@@ -423,12 +421,16 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
               {t('fulfillment')}: {t(order.status)}
             </span>
             <Link
-              href={`/${locale}/account/orders/${orderId}/invoice`}
+              href={
+                isGuestMode
+                  ? `/${locale}/account/orders/${orderId}/invoice?guest=1&token=${encodeURIComponent(guestToken)}`
+                  : `/${locale}/account/orders/${orderId}/invoice`
+              }
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-border px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
             >
-              🖨️ Invoice
+              Invoice
             </Link>
             {canRetryPayment ? (
               <button
@@ -549,24 +551,18 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
                 </dd>
               </div>
             </dl>
-            {canRetryPayment ? (
-              <div className="mt-4 border-t border-border pt-4">
-                <p className="text-sm font-semibold text-foreground">{t('paymentStillPending')}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{t('paymentRetryFromOrderHint')}</p>
-                <button
-                  type="button"
-                  disabled={retryPaymentMut.isPending}
-                  onClick={() => retryPaymentMut.mutate()}
-                  className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground transition-opacity hover:opacity-95 disabled:opacity-60"
-                >
-                  <CreditCard className="h-4 w-4" />
-                  {retryPaymentMut.isPending ? t('paymentRetrying') : t('payNow')}
-                </button>
-                {retryPaymentMut.isError ? (
-                  <p className="mt-2 text-xs font-medium text-destructive">
-                    {retryPaymentMut.error instanceof Error ? retryPaymentMut.error.message : t('paymentRetryUnavailable')}
-                  </p>
-                ) : null}
+            {String(order.paymentMethod || '').toLowerCase() === 'cod' &&
+            order.paymentStatus !== 'paid' &&
+            !['cancelled', 'returned'].includes(order.status) ? (
+              <div className="mt-4 rounded-xl border border-[#C9A86A]/40 bg-[#FAF8F4] p-3.5 text-xs text-[#4B004B]">
+                <p className="font-semibold">
+                  {locale === 'bn' ? 'ক্যাশ অন ডেলিভারি (COD)' : 'Cash on Delivery (COD)'}
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  {locale === 'bn'
+                    ? 'অর্ডার হাতে পেয়ে ডেলিভারি ম্যানের কাছে ক্যাশ পরিশোধ করুন। অনলাইন পেমেন্ট বর্তমানে বন্ধ রয়েছে।'
+                    : 'Pay in cash when your order arrives at your doorstep. Online payment is currently disabled.'}
+                </p>
               </div>
             ) : null}
             <div className="mt-4 border-t border-border pt-4">

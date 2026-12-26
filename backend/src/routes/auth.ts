@@ -24,6 +24,7 @@ import {
   getLoginVerificationDecision,
 } from '../services/userSessionService';
 import { buildGoogleHandoffHtml, googleHandoffContentSecurityPolicy } from '../lib/googleHandoff';
+import { applyReferralCodeForNewUser } from './referral';
 
 const router = Router();
 
@@ -173,7 +174,10 @@ router.post(
     }
     try {
       const recaptchaToken = (req.body as { recaptchaToken?: string }).recaptchaToken;
-      const captcha = await verifyRecaptchaToken(recaptchaToken || '', 'register');
+      const captcha = await verifyRecaptchaToken(recaptchaToken || '', 'register', {
+        isMobile: isMobileClient(req),
+        deviceId: String(req.headers['x-device-id'] || ''),
+      });
       if (!captcha.ok) {
         res.status(403).json({ error: 'reCAPTCHA verification failed', reason: captcha.reason });
         return;
@@ -181,6 +185,8 @@ router.post(
       console.log(`[AUTH] Register attempt for email: ${req.body.email}, phone: ${req.body.phone}`);
       const user = await registerUser(req.body);
       console.log(`[AUTH] Register successful for user: ${user.id}, email: ${user.email}, phone: ${user.phone}`);
+      const referralCode = (req.body as { referralCode?: string }).referralCode;
+      const referralResult = referralCode ? await applyReferralCodeForNewUser(user.id, referralCode) : null;
       try { emitAdminEvent('admin:user:new', { userId: user.id, userType: user.userType }); } catch { /* non-fatal */ }
       try {
         const { enrollAccountForCatalogNewsletter } = await import('../services/catalogNewsletter');
@@ -193,7 +199,10 @@ router.post(
       const access = issueAccessToken(user.id, user.userType);
       const refresh = await issueRefreshSession(user.id, req);
       setSharedSessionCookies(res, access, refresh);
-      res.json(authTokenPayload(req, access, refresh, { user: sanitizeUser(user) }));
+      res.json(authTokenPayload(req, access, refresh, {
+        user: sanitizeUser(user),
+        ...(referralResult?.applied ? { referralApplied: referralResult } : {}),
+      }));
     } catch (e: unknown) {
       const err = e as Error & { status?: number };
       console.error(`[AUTH] Register failed for email: ${req.body.email}, phone: ${req.body.phone}, error: ${err.message}`);
@@ -214,7 +223,7 @@ router.post('/send-otp', otpLimiter, async (req: Request, res: Response) => {
 // ─── POST /api/auth/verify-otp ────────────────────────────────────────────────
 
 router.post('/verify-otp', authLimiter, async (req: Request, res: Response) => {
-  const { target, code, type = 'login' } = req.body as { target: string; code: string; type?: string };
+  const { target, code, type = 'login', referralCode } = req.body as { target: string; code: string; type?: string; referralCode?: string };
   if (!target || !code) { res.status(400).json({ error: 'target and code required' }); return; }
 
   const otpType = (type === 'verify_email' ? 'verify_email' : 'login') as 'login' | 'verify_email';
@@ -240,10 +249,15 @@ router.post('/verify-otp', authLimiter, async (req: Request, res: Response) => {
     ? await findOrCreateUserByEmail(target)
     : await findOrCreateUserByPhone(target);
 
+  const referralResult = referralCode ? await applyReferralCodeForNewUser(user.id, referralCode) : null;
+
   const access = issueAccessToken(user.id, user.userType);
   const refresh = await issueRefreshSession(user.id, req, { verified: true });
   setSharedSessionCookies(res, access, refresh);
-  res.json(authTokenPayload(req, access, refresh, { user: sanitizeUser(user) }));
+  res.json(authTokenPayload(req, access, refresh, {
+    user: sanitizeUser(user),
+    ...(referralResult?.applied ? { referralApplied: referralResult } : {}),
+  }));
 });
 
 // ─── POST /api/auth/login (password) ─────────────────────────────────────────
@@ -255,7 +269,10 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
     return;
   }
   try {
-    const captcha = await verifyRecaptchaToken(recaptchaToken || '', 'login');
+    const captcha = await verifyRecaptchaToken(recaptchaToken || '', 'login', {
+      isMobile: isMobileClient(req),
+      deviceId: String(req.headers['x-device-id'] || ''),
+    });
     if (!captcha.ok) {
       res.status(403).json({ error: 'reCAPTCHA verification failed' });
       return;
@@ -399,6 +416,8 @@ router.get('/google-handoff', (req: Request, res: Response) => {
   }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Content-Security-Policy', googleHandoffContentSecurityPolicy());
   res.send(html);
 });
@@ -406,14 +425,20 @@ router.get('/google-handoff', (req: Request, res: Response) => {
 // ─── POST /api/auth/firebase — verify Firebase ID token and issue JWT ────────
 
 router.post('/firebase', async (req: Request, res: Response) => {
-  const { idToken } = req.body as { idToken: string };
+  const { idToken, referralCode } = req.body as { idToken: string; referralCode?: string };
   if (!idToken) { res.status(400).json({ error: 'idToken required' }); return; }
 
   try {
     const fbUser = await verifyFirebaseToken(idToken);
-    if (!fbUser) { res.status(401).json({ error: 'Invalid Firebase token' }); return; }
+    if (!fbUser) { res.status(401).json({ error: 'Invalid or expired Google sign-in token. Please try again.' }); return; }
 
-    let provider: 'google' | 'facebook' | 'phone';
+    // Facebook sign-in is coming soon — enforce Google-only social login for now
+    if (fbUser.provider === 'facebook.com') {
+      res.status(400).json({ error: 'Facebook login is coming soon. Please continue with Google.' });
+      return;
+    }
+
+    let provider: 'google' | 'phone';
     let user;
 
     if (fbUser.provider === 'phone') {
@@ -424,15 +449,23 @@ router.post('/firebase', async (req: Request, res: Response) => {
       provider = 'phone';
       user = await findOrCreateUserByPhone(fbUser.phone);
     } else {
-      provider = fbUser.provider === 'facebook.com' ? 'facebook' : 'google';
+      provider = 'google';
       user = await upsertSocialUser({
-        provider,
+        provider: 'google',
         providerId: fbUser.uid,
-        name: fbUser.name || 'User',
+        name: fbUser.name || (fbUser.email ? fbUser.email.split('@')[0] : 'Customer'),
         email: fbUser.email,
         accessToken: idToken,
       });
+      if (fbUser.emailVerified && !user.emailVerified) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { emailVerified: true },
+        });
+      }
     }
+
+    const referralResult = referralCode ? await applyReferralCodeForNewUser(user.id, referralCode) : null;
 
     const access = issueAccessToken(user.id, user.userType);
     const refresh = await issueRefreshSession(user.id, req);
@@ -440,11 +473,14 @@ router.post('/firebase', async (req: Request, res: Response) => {
     console.log(`[AUTH] Firebase login for uid: ${fbUser.uid}, provider: ${provider}, user: ${user.id}`);
 
     setSharedSessionCookies(res, access, refresh);
-    res.json(authTokenPayload(req, access, refresh, { user: sanitizeUser(user) }));
+    res.json(authTokenPayload(req, access, refresh, {
+      user: sanitizeUser(user),
+      ...(referralResult?.applied ? { referralApplied: referralResult } : {}),
+    }));
   } catch (e: unknown) {
     const err = e as Error;
     console.error('[AUTH] Firebase auth error:', err.message);
-    res.status(500).json({ error: 'Firebase authentication failed' });
+    res.status(500).json({ error: 'Google sign-in failed. Please try again.' });
   }
 });
 

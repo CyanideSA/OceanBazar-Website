@@ -5,11 +5,29 @@ import { routeParam } from '../utils/params';
 import { cacheResponse } from '../cache/cacheMiddleware';
 import { emitAdminEvent } from '../lib/adminEvents';
 import { prisma } from '../lib/prisma';
+import { applyDisplayOrderBoost, isDisplayOrderBoostEnabled } from '../lib/displayOrderBoost';
 
 const router = Router();
 const productCache = cacheResponse({ ttlSeconds: 300, keyPrefix: 'bff:products' });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const prismaAny = prisma as any;
+
+/** Includes ProductOption. Cast: generated client may lag the schema until `prisma generate`. */
+const productDetailInclude = {
+  productAssets: true,
+  pricing: true,
+  variants: true,
+  options: { orderBy: { sortOrder: 'asc' }, include: { values: { orderBy: { sortOrder: 'asc' } } } },
+  productCategories: { include: { category: true } },
+  brandRelation: true,
+  productTags: { include: { tags: true } },
+  trustBadges: {
+    orderBy: { sortOrder: 'asc' },
+    include: { badge: true },
+  },
+  metrics: true,
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+} as any;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ProductPayload = any;
@@ -49,10 +67,26 @@ function normalizeCollection(raw: string | undefined): CollectionKey | null {
   return allowed.includes(c as CollectionKey) ? (c as CollectionKey) : null;
 }
 
-/** Return categoryId plus all descendant IDs (breadth-first, max depth 3) */
-async function getCategoryDescendants(categoryId: string): Promise<string[]> {
-  const all: string[] = [categoryId];
-  const queue: string[] = [categoryId];
+/** Resolve category by ID, slug, or name and return its ID plus all descendant IDs. */
+async function getCategoryDescendants(rawCategory: string): Promise<string[]> {
+  const key = String(rawCategory ?? '').trim();
+  if (!key) return [];
+
+  const matched = await prisma.category.findFirst({
+    where: {
+      OR: [
+        { id: key },
+        { slug: { equals: key, mode: 'insensitive' } },
+        { nameEn: { equals: key, mode: 'insensitive' } },
+      ],
+    },
+    select: { id: true },
+  });
+
+  const rootId = matched?.id ?? key;
+  const all: string[] = [rootId];
+  const seen = new Set<string>([rootId]);
+  const queue: string[] = [rootId];
   while (queue.length > 0) {
     const parentId = queue.shift()!;
     const children = await prisma.category.findMany({
@@ -60,8 +94,11 @@ async function getCategoryDescendants(categoryId: string): Promise<string[]> {
       select: { id: true },
     });
     for (const child of children) {
-      all.push(child.id);
-      queue.push(child.id);
+      if (!seen.has(child.id)) {
+        seen.add(child.id);
+        all.push(child.id);
+        queue.push(child.id);
+      }
     }
   }
   return all;
@@ -272,6 +309,7 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     minPrice,
     maxPrice,
     rating,
+    trustBadge,
   } = req.query as Record<string, string>;
 
   // Accept both ?search= and ?q= (header search historically used either).
@@ -319,6 +357,19 @@ router.get('/', productCache, async (req: Request, res: Response) => {
   const extraAnd: Record<string, any>[] = [];
   if (priceProductIds !== null) extraAnd.push({ id: { in: priceProductIds } });
   if (ratingMin) extraAnd.push({ ratingAvg: { gte: ratingMin } });
+  const trustBadgeKey = String(trustBadge || '').trim();
+  if (trustBadgeKey) {
+    extraAnd.push({
+      trustBadges: {
+        some: {
+          badge: {
+            active: true,
+            OR: [{ slug: trustBadgeKey }, { id: trustBadgeKey }],
+          },
+        },
+      },
+    });
+  }
 
   const searchWhere = search
     ? {
@@ -332,6 +383,19 @@ router.get('/', productCache, async (req: Request, res: Response) => {
           { brandRelation: { nameEn: { contains: search, mode: 'insensitive' as const } } },
           { brandRelation: { nameBn: { contains: search, mode: 'insensitive' as const } } },
           { brandRelation: { slug: { contains: search, mode: 'insensitive' as const } } },
+          {
+            productTags: {
+              some: {
+                tags: {
+                  OR: [
+                    { name_en: { contains: search, mode: 'insensitive' as const } },
+                    { name_bn: { contains: search, mode: 'insensitive' as const } },
+                    { slug: { contains: search, mode: 'insensitive' as const } },
+                  ],
+                },
+              },
+            },
+          },
         ],
       }
     : {};
@@ -419,6 +483,7 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     ...(extraAnd.length ? { AND: extraAnd } : {}),
   };
 
+  const needsPriceSort = sort === 'price_asc' || sort === 'price_desc';
   const [products, total] = await Promise.all([
     prismaAny.product.findMany({
       where,
@@ -430,18 +495,47 @@ router.get('/', productCache, async (req: Request, res: Response) => {
         productTags: { include: { tags: true } },
         metrics: true,
       },
-      skip,
-      take,
-      orderBy: sort === 'price_asc'
-        ? undefined
-        : sort === 'createdAt_desc'
-        ? { createdAt: 'desc' }
+      skip: needsPriceSort ? 0 : skip,
+      take: needsPriceSort ? 300 : take,
+      orderBy: sort === 'rating_desc'
+        ? [{ ratingAvg: 'desc' }, { reviewCount: 'desc' }]
+        : sort === 'popular'
+        ? [{ reviewCount: 'desc' }, { createdAt: 'desc' }]
         : { createdAt: 'desc' },
     }),
     prismaAny.product.count({ where }),
   ]);
 
-  const formatted = (products as ProductPayload[]).map((p: ProductPayload) => formatProduct(p, lang));
+  const [boostEnabled, orderAggRows] = await Promise.all([
+    isDisplayOrderBoostEnabled(),
+    products.length > 0
+      ? prisma.orderItem
+          .groupBy({
+            by: ['productId'],
+            where: { productId: { in: (products as ProductPayload[]).map((p) => p.id) } },
+            _sum: { quantity: true },
+          })
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const realOrderMap = new Map<string, number>();
+  for (const row of orderAggRows as Array<{ productId: string; _sum?: { quantity?: number | null } }>) {
+    realOrderMap.set(row.productId, Number(row._sum?.quantity ?? 0));
+  }
+
+  let formatted = (products as ProductPayload[]).map((p: ProductPayload) =>
+    formatProduct(p, lang, {
+      orderCount: applyDisplayOrderBoost(p.id, realOrderMap.get(p.id) ?? 0, boostEnabled),
+    }),
+  );
+  if (needsPriceSort) {
+    formatted.sort((a: any, b: any) => {
+      const pa = Number(a.retailPrice ?? a.pricing?.retail?.price ?? 0);
+      const pb = Number(b.retailPrice ?? b.pricing?.retail?.price ?? 0);
+      return sort === 'price_asc' ? pa - pb : pb - pa;
+    });
+    formatted = formatted.slice(skip, skip + take);
+  }
 
   res.json({
     products: formatted,
@@ -622,7 +716,7 @@ router.get('/compare', cacheResponse({ ttlSeconds: 300, keyPrefix: 'bff:product-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const products = await (prisma as any).product.findMany({
     where: { id: { in: ids } },
-    include: { productAssets: true, pricing: true, variants: true, productCategories: { include: { category: true } }, brandRelation: true, productTags: { include: { tags: true } }, metrics: true },
+    include: productDetailInclude,
   });
   res.json({ products: (products as ProductPayload[]).map((p) => formatProduct(p, lang)) });
 });
@@ -659,7 +753,7 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
   }
   const productById = await prisma.product.findFirst({
     where: { id: resolvedId, status: { in: ['active', 'published'] } },
-    include: { productAssets: true, pricing: true, variants: true, productCategories: { include: { category: true } }, brandRelation: true, productTags: { include: { tags: true } }, metrics: true },
+    include: productDetailInclude,
   });
   let product = productById;
   if (!product) {
@@ -670,7 +764,7 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
       if (slugRow[0]?.id) {
         product = await prisma.product.findFirst({
           where: { id: slugRow[0].id, status: { in: ['active', 'published'] } },
-          include: { productAssets: true, pricing: true, variants: true, productCategories: { include: { category: true } }, brandRelation: true, productTags: { include: { tags: true } }, metrics: true },
+          include: productDetailInclude,
         });
       }
     } catch {
@@ -681,14 +775,83 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
     res.status(404).json({ error: 'Product not found' });
     return;
   }
-  const orderCount = (await prisma.orderItem.aggregate({ where: { productId: product.id }, _sum: { quantity: true } }))._sum?.quantity ?? 0;
+  const [realOrderCount, boostEnabled] = await Promise.all([
+    prisma.orderItem
+      .aggregate({ where: { productId: product.id }, _sum: { quantity: true } })
+      .then((r) => r._sum?.quantity ?? 0)
+      .catch(() => 0),
+    isDisplayOrderBoostEnabled(),
+  ]);
+  const orderCount = applyDisplayOrderBoost(product.id, realOrderCount, boostEnabled);
   const banners = await prisma.productBanner.findMany({
     where: { productId: product.id, enabled: true },
     orderBy: { sortOrder: 'asc' },
     select: { id: true, imageUrl: true, linkUrl: true, title: true, sortOrder: true },
   }).catch(() => []);
+  const now = new Date();
+  const blogLinks = await (prisma as any).blogPostProduct.findMany({
+    where: {
+      productId: product.id,
+      post: {
+        status: 'published',
+        OR: [{ publishedAt: null }, { publishedAt: { lte: now } }],
+      },
+    },
+    orderBy: [{ post: { isPinned: 'desc' } }, { post: { publishedAt: 'desc' } }],
+    take: 6,
+    include: {
+      post: {
+        select: {
+          id: true,
+          slug: true,
+          titleEn: true,
+          titleBn: true,
+          excerptEn: true,
+          excerptBn: true,
+          coverImageUrl: true,
+          isPinned: true,
+          readingTimeMin: true,
+          videoCount: true,
+          publishedAt: true,
+          createdAt: true,
+          groups: {
+            orderBy: { sortOrder: 'asc' },
+            include: { group: { select: { id: true, slug: true, nameEn: true, nameBn: true, color: true } } },
+          },
+        },
+      },
+    },
+  }).catch(() => []);
+  const blogPosts = (blogLinks as any[])
+    .map((l) => {
+      const p = l?.post;
+      if (!p) return null;
+      return {
+        id: p.id,
+        slug: p.slug,
+        title: lang === 'bn' ? (p.titleBn || p.titleEn) : (p.titleEn || p.titleBn),
+        titleEn: p.titleEn,
+        titleBn: p.titleBn || '',
+        excerpt: lang === 'bn' ? (p.excerptBn || p.excerptEn || '') : (p.excerptEn || p.excerptBn || ''),
+        coverImageUrl: p.coverImageUrl || null,
+        isPinned: Boolean(p.isPinned),
+        readingTimeMin: Number(p.readingTimeMin ?? 1),
+        videoCount: Number(p.videoCount ?? 0),
+        publishedAt: p.publishedAt || p.createdAt,
+        groups: (p.groups || [])
+          .map((g: any) => g?.group)
+          .filter(Boolean)
+          .map((g: any) => ({
+            id: g.id,
+            slug: g.slug,
+            name: lang === 'bn' ? (g.nameBn || g.nameEn) : (g.nameEn || g.nameBn),
+            color: g.color || '#4B004B',
+          })),
+      };
+    })
+    .filter(Boolean);
   const formatted = formatProduct(product as ProductPayload, lang, { orderCount });
-  res.json({ product: { ...formatted, banners } });
+  res.json({ product: { ...formatted, banners, blogPosts } });
 });
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
@@ -737,12 +900,21 @@ function formatVariants(
               Object.entries(raw as Record<string, unknown>).map(([k, val]) => [k, String(val ?? '')])
             )
           : {};
+      const extra = v as {
+        compareAtPrice?: unknown;
+        optionValueIds?: unknown;
+        assetIds?: unknown;
+      };
+      const jsonIds = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
       return {
         id: v.id,
         sku: v.sku,
         name: lang === 'bn' ? v.nameBn : v.nameEn,
         stock: v.stock,
         priceOverride: v.priceOverride != null ? Number(v.priceOverride) : null,
+        compareAtPrice: extra.compareAtPrice != null ? Number(extra.compareAtPrice) : null,
+        optionValueIds: jsonIds(extra.optionValueIds).map((id) => String(id)),
+        assetIds: jsonIds(extra.assetIds),
         attributes,
       };
     });
@@ -773,13 +945,73 @@ function parseReviewsSnapshot(raw: unknown): Array<{
     }>;
 }
 
+function formatTrustBadges(p: ProductPayload, lang: string) {
+  const links = Array.isArray(p?.trustBadges) ? p.trustBadges : [];
+  return links
+    .map((link: any) => {
+      const badge = link?.badge || link;
+      if (!badge || badge.active === false || !badge.slug) return null;
+      return {
+        id: badge.id,
+        slug: String(badge.slug),
+        nameEn: String(badge.nameEn || ''),
+        nameBn: String(badge.nameBn || ''),
+        icon: String(badge.iconKey || badge.icon || 'shield'),
+        iconKey: String(badge.iconKey || badge.icon || 'shield'),
+        iconType: String(badge.iconType || 'lucide'),
+        iconUrl: badge.iconUrl || null,
+        color: badge.color || null,
+        descriptionEn: String(badge.descriptionEn || ''),
+        descriptionBn: String(badge.descriptionBn || ''),
+        description: lang === 'bn'
+          ? String(badge.descriptionBn || badge.descriptionEn || '')
+          : String(badge.descriptionEn || badge.descriptionBn || ''),
+      };
+    })
+    .filter(Boolean);
+}
+
+function formatOptions(p: ProductPayload, lang: string) {
+  const raw = (p as { options?: Array<Record<string, unknown>> }).options;
+  if (!Array.isArray(raw)) return [];
+  return [...raw]
+    .sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
+    .map((opt) => {
+      const valuesRaw = Array.isArray(opt.values) ? (opt.values as Array<Record<string, unknown>>) : [];
+      const kind = opt.kind === 'color' || opt.kind === 'image' ? opt.kind : 'text';
+      return {
+        id: String(opt.id),
+        nameEn: String(opt.nameEn ?? ''),
+        nameBn: opt.nameBn != null ? String(opt.nameBn) : null,
+        name: lang === 'bn' ? String(opt.nameBn || opt.nameEn || '') : String(opt.nameEn ?? ''),
+        kind,
+        sortOrder: Number(opt.sortOrder ?? 0),
+        values: [...valuesRaw]
+          .sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
+          .map((val) => ({
+            id: String(val.id),
+            valueEn: String(val.valueEn ?? ''),
+            valueBn: val.valueBn != null ? String(val.valueBn) : null,
+            label: lang === 'bn' ? String(val.valueBn || val.valueEn || '') : String(val.valueEn ?? ''),
+            hex: val.hex != null ? String(val.hex) : null,
+            assetIds: Array.isArray(val.assetIds) ? val.assetIds : [],
+            sortOrder: Number(val.sortOrder ?? 0),
+          })),
+      };
+    })
+    .filter((opt) => opt.nameEn && opt.values.length);
+}
+
 export function formatProduct(p: ProductPayload, lang: string, opts?: { orderCount?: number }) {
   const title = lang === 'bn' ? p.titleBn : p.titleEn;
   const description = lang === 'bn'
     ? (p.descriptionBn || p.descriptionEn)
     : (p.descriptionEn || p.descriptionBn);
   const sortedImages = [...p.productAssets].sort((a, b) => a.sortOrder - b.sortOrder);
-  const primaryImage = sortedImages.find((i) => i.isPrimary) ?? sortedImages[0];
+  const primaryImage =
+    sortedImages.find((i) => i.isPrimary && i.assetType !== 'video') ??
+    sortedImages.find((i) => i.assetType !== 'video') ??
+    sortedImages[0];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const retailPricing = p.pricing.find((pr: any) => pr.customerType === 'retail');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -820,6 +1052,7 @@ export function formatProduct(p: ProductPayload, lang: string, opts?: { orderCou
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const tags = (p.productTags ?? []).map((pt: any) => pt.tags?.slug ?? '') as string[];
+  const trustBadges = formatTrustBadges(p, lang);
 
   return {
     id: p.id,
@@ -835,6 +1068,7 @@ export function formatProduct(p: ProductPayload, lang: string, opts?: { orderCou
     moq: p.moq,
     stock: p.stock,
     tags,
+    trustBadges,
     primaryImage: primaryImage?.url ?? null,
     images: sortedImages.map((img) => ({
       id: img.id,
@@ -860,6 +1094,7 @@ export function formatProduct(p: ProductPayload, lang: string, opts?: { orderCou
     weightUnit: (p as { weightUnit?: string | null }).weightUnit ?? null,
     category,
     variants,
+    options: formatOptions(p, lang),
     orderCount: opts?.orderCount ?? 0,
     specifications,
     attributes: attributesExtra,

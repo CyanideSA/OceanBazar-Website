@@ -22,6 +22,7 @@ export default async function ProductsPage({ params, searchParams }: Props) {
   const search = (first(sp.search) || first(sp.q)).trim();
   const category = first(sp.category).trim();
   const brand = first(sp.brand).trim();
+  const trustBadge = first(sp.trustBadge).trim();
 
   const [initialData, initialFiltersData] = await Promise.all([
     fetchProductList({
@@ -31,6 +32,7 @@ export default async function ProductsPage({ params, searchParams }: Props) {
       search: search || undefined,
       category: category || undefined,
       brands: brand || undefined,
+      trustBadge: trustBadge || undefined,
       sort: 'createdAt_desc',
     }),
     fetchStorefrontJson<FiltersData>(`${STOREFRONT_API_URL}/api/products/filters?lang=${encodeURIComponent(locale)}`),

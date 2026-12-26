@@ -1,0 +1,928 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import {
+  CheckCircle2,
+  CheckSquare,
+  Gift,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Truck,
+  UserCheck,
+} from 'lucide-react-native';
+import {
+  calculateDynamicCheckoutTotals,
+  COD_LIMIT_DEFAULT,
+  formatBdt,
+  normalizeBdPhone,
+} from '@bloomingbuy/shared-core';
+import { BadgePill, LuxuryButton, RADIUS, STOREFRONT_COLORS } from '@bloomingbuy/design-system';
+import { storefrontApi, storeHttpClient } from '../src/lib/api';
+import { useStoreApp } from '../src/stores/useStoreApp';
+import {
+  PathaoAddressPicker,
+  type VerifiedAddressSelection,
+} from '../src/components/PathaoAddressPicker';
+
+export default function CheckoutScreen() {
+  const { locale, user, cart, bootstrap, clearCart } = useStoreApp();
+  const isBn = locale === 'bn';
+
+  // Guests see a high-conversion Member vs Guest gate first
+  const [guestConfirmed, setGuestConfirmed] = useState(Boolean(user));
+  const [name, setName] = useState(user?.name || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [email, setEmail] = useState(user?.email || '');
+
+  // Logged-in saved addresses
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
+  const [useNewAddress, setUseNewAddress] = useState(!user);
+
+  // Pathao-verified address state (for guest or adding new saved address)
+  const [addr, setAddr] = useState<VerifiedAddressSelection>({
+    line1: '',
+    city: '',
+    district: '',
+    area: '',
+    pathaoCityId: null,
+    pathaoZoneId: null,
+    pathaoAreaId: null,
+  });
+
+  // Live Courier Quote state
+  const [courierFee, setCourierFee] = useState<number | null>(null);
+  const [courierLabel, setCourierLabel] = useState('Steadfast Courier');
+  const [courierEta, setCourierEta] = useState('1–3 days');
+  const [courierVerified, setCourierVerified] = useState(false);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
+
+  // Coupon & Bloom Points
+  const [couponCode, setCouponCode] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    id: number;
+    code: string;
+    type: string;
+    value: number;
+    minOrder: number;
+    freeShipping: boolean;
+    freeService: boolean;
+    freeVat: boolean;
+  } | null>(null);
+  const [redeemPoints, setRedeemPoints] = useState('0');
+  const [policyAccepted, setPolicyAccepted] = useState(false);
+  const [placing, setPlacing] = useState(false);
+
+  const couponsQ = useQuery({
+    queryKey: ['storefront-coupons'],
+    queryFn: () => storefrontApi.coupons(),
+    staleTime: 60_000,
+  });
+  const availableCoupons = couponsQ.data?.coupons || [];
+
+  const addressesQ = useQuery({
+    queryKey: ['my-addresses'],
+    queryFn: () => storefrontApi.addresses(),
+    enabled: Boolean(user),
+  });
+
+  const pointsQ = useQuery({
+    queryKey: ['my-ob-points'],
+    queryFn: () => storefrontApi.obPointsBalance(),
+    enabled: Boolean(user),
+  });
+
+  const savedAddresses: any[] = useMemo(() => {
+    const raw = addressesQ.data;
+    return Array.isArray(raw) ? raw : raw?.addresses || [];
+  }, [addressesQ.data]);
+
+  useEffect(() => {
+    if (user) {
+      setGuestConfirmed(true);
+      if (!name) setName(user.name || '');
+      if (!email) setEmail(user.email || '');
+      if (!phone) setPhone(user.phone || '');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user && savedAddresses.length > 0 && selectedAddressId == null && !useNewAddress) {
+      const def = savedAddresses.find((a) => a.isDefault) || savedAddresses[0];
+      setSelectedAddressId(Number(def.id));
+    }
+  }, [savedAddresses, selectedAddressId, useNewAddress, user]);
+
+  const itemCount = cart.reduce((s, l) => s + l.qty, 0);
+
+  // Automatic Incomplete Order Capture as soon as customer types a valid 11-digit BD phone
+  useEffect(() => {
+    const norm = normalizeBdPhone(phone).replace(/\D/g, '');
+    const bd11 = norm.startsWith('8801') ? norm.slice(2) : norm;
+    if (!/^01\d{9}$/.test(bd11) || cart.length === 0) return;
+    const t = setTimeout(() => {
+      const subtotal = cart.reduce((sum, l) => sum + Number(l.unitPrice || 0) * l.qty, 0);
+      storeHttpClient
+        .post('/checkout/incomplete', {
+          phone: bd11,
+          customerName: name.trim(),
+          email: email.trim(),
+          address: addr.line1.trim(),
+          district: addr.district,
+          thana: addr.city,
+          source: 'mobile_app',
+          subtotal,
+          items: cart.map((c) => ({
+            productId: c.productId,
+            variantId: c.variantId || undefined,
+            title: c.titleEn || c.titleBn,
+            quantity: c.qty,
+            unitPrice: c.unitPrice,
+          })),
+        })
+        .catch(() => {});
+    }, 700);
+    return () => clearTimeout(t);
+  }, [phone, name, email, addr.line1, addr.district, addr.city, cart]);
+
+  // Live Courier API Delivery Fee Quote (works for BOTH Logged-In and Guest Checkout!)
+  useEffect(() => {
+    if (!guestConfirmed) return;
+
+    const usingSaved = Boolean(user && selectedAddressId && !useNewAddress);
+    const hasGeoIds = Boolean(addr.pathaoCityId && addr.pathaoZoneId);
+    const hasTextGeo = Boolean(addr.city.trim().length >= 3 && addr.district.trim().length >= 3);
+
+    if (!usingSaved && !hasGeoIds && !hasTextGeo) {
+      setCourierFee(null);
+      setCourierVerified(false);
+      setQuoteError('');
+      return;
+    }
+
+    let cancelled = false;
+    const delay = usingSaved || hasGeoIds ? 0 : 450;
+    const timer = setTimeout(() => {
+      setQuoteLoading(true);
+      setQuoteError('');
+      storefrontApi
+        .quoteDelivery(
+          usingSaved
+            ? { shippingAddressId: selectedAddressId!, itemCount }
+            : {
+                pathaoCityId: addr.pathaoCityId,
+                pathaoZoneId: addr.pathaoZoneId,
+                city: addr.city,
+                district: addr.district,
+                area: addr.area,
+                itemCount,
+              },
+        )
+        .then((res) => {
+          if (cancelled) return;
+          const q = res?.quote;
+          if (q && Number.isFinite(q.price) && q.price > 0) {
+            setCourierFee(Math.round(q.price));
+            setCourierLabel(q.providerLabel || 'Steadfast Courier');
+            if (q.estimatedDays) setCourierEta(String(q.estimatedDays));
+            setCourierVerified(true);
+          } else {
+            setCourierFee(null);
+            setCourierVerified(false);
+          }
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setCourierFee(null);
+          setCourierVerified(false);
+          setQuoteError(
+            err?.response?.data?.error ||
+              (isBn ? 'লাইভ কুরিয়ার চার্জ যাচাই হয়নি, স্ট্যান্ডার্ড চার্জ প্রযোজ্য।' : 'Live courier quote unavailable; standard delivery applies.'),
+          );
+        })
+        .finally(() => {
+          if (!cancelled) setQuoteLoading(false);
+        });
+    }, delay);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    addr.area,
+    addr.city,
+    addr.district,
+    addr.pathaoCityId,
+    addr.pathaoZoneId,
+    guestConfirmed,
+    isBn,
+    itemCount,
+    selectedAddressId,
+    useNewAddress,
+    user,
+  ]);
+
+  const subtotal = cart.reduce((s, l) => s + l.unitPrice * l.qty, 0);
+  const couponEligible = Boolean(
+    appliedCoupon && (!appliedCoupon.minOrder || subtotal >= appliedCoupon.minOrder),
+  );
+  const activeCouponDiscount = useMemo(() => {
+    if (!appliedCoupon || !couponEligible) return 0;
+    if (appliedCoupon.type === 'percent') {
+      const pct = Math.min(100, Math.max(0, Number(appliedCoupon.value) || 0));
+      return Math.min(subtotal, Math.round(((subtotal * pct) / 100) * 100) / 100);
+    }
+    if (appliedCoupon.type === 'fixed') {
+      return Math.min(subtotal, Math.max(0, Number(appliedCoupon.value) || 0));
+    }
+    return 0;
+  }, [appliedCoupon, couponEligible, subtotal]);
+
+  const taxPolicy = bootstrap?.checkout?.taxPolicy || {
+    vatRate: 0.075,
+    vatRatePercent: 7.5,
+    priceInclusive: true,
+    showVatOnCheckout: false,
+    taxType: 'vat',
+  };
+  const showVatOnCheckout = Boolean(taxPolicy.showVatOnCheckout);
+  const totals = calculateDynamicCheckoutTotals({
+    merchandiseSubtotal: subtotal,
+    couponDiscount: activeCouponDiscount,
+    pointsDiscount: user ? Math.min(Number(redeemPoints) || 0, Number(pointsQ.data?.balance || 0)) : 0,
+    couponFreeShipping: Boolean(couponEligible && appliedCoupon?.freeShipping),
+    couponFreeVat: Boolean(couponEligible && appliedCoupon?.freeVat),
+    shippingFeeOverride: courierFee,
+    taxPolicy,
+  });
+
+  const effectiveShipping = totals.shippingFee;
+  const finalTotal = totals.grandTotal;
+
+  const handleApplyCoupon = async (overrideCode?: string) => {
+    const codeToUse = (overrideCode ?? couponCode).trim().toUpperCase();
+    if (!codeToUse || applyingCoupon) return;
+    setApplyingCoupon(true);
+    setCouponError('');
+    try {
+      const res = await storefrontApi.validateCoupon(codeToUse, subtotal, {
+        email: email.trim() || user?.email || undefined,
+        phone: phone.trim() || user?.phone || undefined,
+      });
+      const c = res?.coupon;
+      if (c) {
+        const freeShip = Boolean(res?.freeShipping || c.type === 'free_shipping' || c.type === 'free_fees');
+        const freeSvc = Boolean(res?.freeService || c.type === 'free_service' || c.type === 'free_fees');
+        const freeVat = Boolean(res?.freeVat || c.type === 'free_vat' || c.type === 'free_fees');
+        const disc = Number(res?.discountAmount ?? 0);
+        setAppliedCoupon({
+          id: Number(c.id),
+          code: String(c.code),
+          type: String(c.type),
+          value: Number(c.value || 0),
+          minOrder: Number(c.minOrder || 0),
+          freeShipping: freeShip,
+          freeService: freeSvc,
+          freeVat,
+        });
+        setCouponCode('');
+        Alert.alert(
+          isBn ? 'কুপন প্রয়োগ হয়েছে' : 'Coupon Applied',
+          freeShip && disc <= 0
+            ? `${c.code} (${isBn ? 'ফ্রি ডেলিভারি' : 'Free Delivery'})`
+            : `${c.code} (-${formatBdt(disc, locale)})`,
+        );
+      }
+    } catch (err: any) {
+      const msg = err?.response?.data?.error || (isBn ? 'কুপন কোডটি সঠিক নয়।' : 'Could not apply coupon.');
+      setCouponError(msg);
+      Alert.alert(isBn ? 'কুপন প্রযোজ্য নয়' : 'Coupon Not Applicable', msg);
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
+
+  const handlePlaceOrder = async () => {
+    if (cart.length === 0) {
+      Alert.alert('Empty Cart', 'Add items to your cart first.');
+      return;
+    }
+    if (!policyAccepted) {
+      Alert.alert(
+        isBn ? 'নীতিমালা সম্মতি প্রয়োজন' : 'Policy Agreement Required',
+        isBn
+          ? 'অর্ডার করার আগে শর্তাবলী, রিটার্ন, রিফান্ড ও শিপিং নীতিমালায় সম্মতি দিন।'
+          : 'Please agree to Terms & Conditions, Return, Refund & Shipping policies.',
+      );
+      return;
+    }
+    if (finalTotal > COD_LIMIT_DEFAULT) {
+      Alert.alert('COD Limit', `Cash on Delivery is available up to ${formatBdt(COD_LIMIT_DEFAULT, locale)}.`);
+      return;
+    }
+
+    setPlacing(true);
+    try {
+      if (user) {
+        // Logged-in checkout: ensure saved address exists & sync cart to server
+        let addressIdToUse = !useNewAddress ? selectedAddressId : null;
+        if (!addressIdToUse) {
+          if (!addr.line1.trim() || !addr.city.trim() || !addr.district.trim()) {
+            Alert.alert('Address Required', 'Please fill your street address, city, and zone.');
+            setPlacing(false);
+            return;
+          }
+          const createdAddr = await storefrontApi.addAddress({
+            label: 'Home',
+            line1: addr.line1.trim(),
+            city: addr.city.trim(),
+            district: addr.district.trim(),
+            pathaoCityId: addr.pathaoCityId,
+            pathaoZoneId: addr.pathaoZoneId,
+            pathaoAreaId: addr.pathaoAreaId,
+            pathaoCityName: addr.city.trim(),
+            pathaoZoneName: addr.district.trim(),
+            pathaoAreaName: addr.area || undefined,
+            isDefault: savedAddresses.length === 0,
+          });
+          addressIdToUse = Number(createdAddr?.address?.id || createdAddr?.id);
+        }
+
+        // Sync mobile local cart lines to server cart before placing order
+        for (const line of cart) {
+          await storefrontApi.cartAdd(line.productId, line.qty, line.variantId);
+        }
+
+        const res = await storefrontApi.placeOrder({
+          shippingAddressId: addressIdToUse,
+          paymentMethod: 'cod',
+          policiesAgreed: true,
+          couponId: couponEligible ? appliedCoupon?.id : undefined,
+          couponCode: couponEligible ? appliedCoupon?.code : undefined,
+          obPointsToRedeem: Number(redeemPoints) || 0,
+        });
+
+        const orderNum = res?.order?.orderNumber || res?.orderNumber || res?.orderId || '';
+        clearCart();
+        Alert.alert(
+          isBn ? 'অর্ডার গ্রহণ করা হয়েছে!' : 'Order Received!',
+          isBn
+            ? `আপনার অর্ডার #${orderNum} সফলভাবে গ্রহণ করা হয়েছে। ডেলিভারির সময় ক্যাশ পেমেন্ট করুন।`
+            : `Your Cash on Delivery order #${orderNum} has been received. Full invoice & tracking are now in My Orders.`,
+          [{ text: isBn ? 'অর্ডার দেখুন' : 'View My Orders', onPress: () => router.replace('/orders') }],
+        );
+      } else {
+        // Guest Checkout
+        if (!name.trim() || !phone.trim() || !email.trim() || !addr.line1.trim() || !addr.city.trim() || !addr.district.trim()) {
+          Alert.alert(
+            isBn ? 'তথ্য অসম্পূর্ণ' : 'Missing Details',
+            isBn ? 'নাম, ইমেইল, ফোন ও সম্পূর্ণ ঠিকানা দিন।' : 'Enter your name, email, phone, and complete address.',
+          );
+          setPlacing(false);
+          return;
+        }
+        const res = await storefrontApi.placeGuestOrder({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          phone: normalizeBdPhone(phone),
+          paymentMethod: 'cod',
+          policiesAgreed: true,
+          couponId: couponEligible ? appliedCoupon?.id : undefined,
+          couponCode: couponEligible ? appliedCoupon?.code : undefined,
+          shippingAddress: {
+            line1: addr.line1.trim(),
+            city: addr.city.trim(),
+            district: addr.district.trim(),
+            pathaoCityId: addr.pathaoCityId || undefined,
+            pathaoZoneId: addr.pathaoZoneId || undefined,
+            pathaoAreaId: addr.pathaoAreaId || undefined,
+            pathaoCityName: addr.city.trim(),
+            pathaoZoneName: addr.district.trim(),
+            pathaoAreaName: addr.area || undefined,
+          },
+          items: cart.map((l) => ({
+            productId: l.productId,
+            quantity: l.qty,
+            variantId: l.variantId || undefined,
+          })),
+        });
+
+        const orderNum = res?.order?.orderNumber || res?.orderNumber || '';
+        clearCart();
+        Alert.alert(
+          isBn ? 'অর্ডার গ্রহণ করা হয়েছে!' : 'Order Received!',
+          isBn
+            ? `গেস্ট অর্ডার #${orderNum} সফলভাবে গ্রহণ করা হয়েছে! ইমেইলে অর্ডার সামারি পাঠানো হয়েছে।`
+            : `Order #${orderNum} received! An order summary has been emailed to ${email.trim()}. Track anytime with your order number.`,
+          [
+            {
+              text: isBn ? 'অর্ডার ট্র্যাক করুন' : 'Track Order',
+              onPress: () => router.replace({ pathname: '/track', params: { orderNumber: orderNum, phone } }),
+            },
+          ],
+        );
+      }
+    } catch (err: any) {
+      Alert.alert('Checkout Failed', err?.response?.data?.error || err?.message || 'Could not place order.');
+    } finally {
+      setPlacing(false);
+    }
+  };
+
+  // High-Conversion Member vs Guest Gate (for unauthenticated shoppers)
+  if (!user && !guestConfirmed) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['bottom']}>
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={styles.memberCard}>
+            <BadgePill label={isBn ? 'সুপারিশকৃত · মেম্বার সুবিধা' : 'RECOMMENDED · MEMBER PERKS'} tone="plum" />
+            <Text style={styles.gateTitle}>
+              {isBn ? 'সাইন ইন করে চেকআউট করুন' : 'Sign In & Unlock Member Rewards'}
+            </Text>
+            <View style={styles.perkList}>
+              <Text style={styles.perkItem}>• {isBn ? 'প্রতি অর্ডারে ব্লুম পয়েন্ট অর্জন ও রিডিম' : 'Earn & redeem Bloom Points for instant discounts'}</Text>
+              <Text style={styles.perkItem}>• {isBn ? '১-ট্যাপে সেভড ঠিকানা ও রিটার্ন ম্যানেজমেন্ট' : 'Saved addresses, order history & 1-tap returns'}</Text>
+              <Text style={styles.perkItem}>• {isBn ? 'আগের গেস্ট অর্ডার ইমেইল দিয়ে অটো-লিঙ্ক হবে' : 'Past guest orders auto-link by email address'}</Text>
+            </View>
+            <LuxuryButton
+              label={isBn ? 'সাইন ইন / অ্যাকাউন্ট খুলুন' : 'Sign In / Create Account'}
+              onPress={() => router.push('/auth')}
+              icon={<UserCheck size={16} color="#FFFFFF" />}
+              locale={locale}
+            />
+          </View>
+
+          <View style={styles.guestCard}>
+            <BadgePill label={isBn ? 'দ্রুত অর্ডার' : 'EXPRESS OPTION'} tone="gold" />
+            <Text style={styles.gateTitle}>
+              {isBn ? 'গেস্ট হিসেবে অর্ডার করুন' : 'Continue as Guest'}
+            </Text>
+            <Text style={styles.muted}>
+              {isBn
+                ? 'পাসওয়ার্ড ছাড়াই ১ মিনিটে ক্যাশ অন ডেলিভারি অর্ডার করুন। ইমেইলে সম্পূর্ণ অর্ডার সামারি পাবেন।'
+                : 'Fast 1-minute Cash on Delivery checkout without creating an account. Full summary emailed immediately.'}
+            </Text>
+            <LuxuryButton
+              label={isBn ? 'গেস্ট হিসেবে চালিয়ে যান' : 'Continue as Guest'}
+              variant="outline"
+              onPress={() => setGuestConfirmed(true)}
+              locale={locale}
+            />
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* Step 1: Delivery Contact & Verified Pathao Address */}
+        <View style={styles.card}>
+          <Text style={styles.heading}>
+            {isBn ? '১. ডেলিভারি ঠিকানা ও কুরিয়ার যাচাই' : '1. Delivery Address & Courier Verification'}
+          </Text>
+
+          {!user ? (
+            <>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder={isBn ? 'পূর্ণ নাম *' : 'Full Name *'}
+                placeholderTextColor={STOREFRONT_COLORS.textMuted}
+                style={styles.input}
+              />
+              <TextInput
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+                placeholder="01XXXXXXXXX *"
+                placeholderTextColor={STOREFRONT_COLORS.textMuted}
+                style={styles.input}
+              />
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder={isBn ? 'ইমেইল ঠিকানা (অর্ডার সামারির জন্য) *' : 'Email (for order summary & tracking) *'}
+                placeholderTextColor={STOREFRONT_COLORS.textMuted}
+                style={styles.input}
+              />
+              <PathaoAddressPicker value={addr} onChange={setAddr} locale={locale} />
+            </>
+          ) : (
+            <>
+              {savedAddresses.length > 0 && !useNewAddress ? (
+                <View style={{ gap: 8 }}>
+                  {savedAddresses.map((sa: any) => {
+                    const active = selectedAddressId === Number(sa.id);
+                    return (
+                      <Pressable
+                        key={sa.id}
+                        onPress={() => setSelectedAddressId(Number(sa.id))}
+                        style={[styles.savedAddrCard, active && styles.savedAddrActive]}
+                      >
+                        <MapPin size={16} color={active ? STOREFRONT_COLORS.cta : STOREFRONT_COLORS.textMuted} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.savedAddrTitle}>
+                            {sa.label || 'Address'} {sa.isDefault ? '· Default' : ''}
+                          </Text>
+                          <Text style={styles.savedAddrLine}>
+                            {sa.line1}, {sa.district}, {sa.city}
+                          </Text>
+                        </View>
+                        {active && <CheckCircle2 size={18} color={STOREFRONT_COLORS.cta} />}
+                      </Pressable>
+                    );
+                  })}
+                  <Pressable onPress={() => setUseNewAddress(true)} style={styles.addAddrToggle}>
+                    <Text style={styles.addAddrToggleText}>
+                      + {isBn ? 'নতুন কুরিয়ার-ভেরিফায়েড ঠিকানা যোগ করুন' : 'Use a new courier-verified address'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <>
+                  <PathaoAddressPicker value={addr} onChange={setAddr} locale={locale} />
+                  {savedAddresses.length > 0 && (
+                    <Pressable onPress={() => setUseNewAddress(false)} style={styles.addAddrToggle}>
+                      <Text style={styles.addAddrToggleText}>
+                        ← {isBn ? 'সেভড ঠিকানা থেকে বাছুন' : 'Choose from saved addresses'}
+                      </Text>
+                    </Pressable>
+                  )}
+                </>
+              )}
+            </>
+          )}
+
+          {/* Live Courier Quote Status Pill */}
+          <View style={styles.courierBox}>
+            <Truck size={18} color={STOREFRONT_COLORS.plum} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.courierTitle}>
+                {quoteLoading
+                  ? isBn ? 'লাইভ কুরিয়ার চার্জ যাচাই হচ্ছে…' : 'Calculating live courier fee…'
+                  : courierVerified && courierFee != null
+                  ? isBn
+                    ? `${courierLabel}: ${formatBdt(effectiveShipping, locale)} (${courierEta})`
+                    : `${courierLabel}: ${formatBdt(effectiveShipping, locale)} · Est. ${courierEta}`
+                  : isBn
+                  ? 'জেলা ও থানা নির্বাচন করলে Steadfast ডেলিভারি চার্জ অটো দেখাবে'
+                  : 'Select District & Police Station to auto-calculate Steadfast delivery fee'}
+              </Text>
+              {quoteError ? <Text style={styles.quoteErr}>{quoteError}</Text> : null}
+            </View>
+            {quoteLoading && <ActivityIndicator size="small" color={STOREFRONT_COLORS.plum} />}
+          </View>
+        </View>
+
+        {/* Step 2: Coupon & Bloom Points */}
+        <View style={styles.card}>
+          <Text style={styles.heading}>{isBn ? '২. কুপন ও ব্লুম পয়েন্ট' : '2. Coupon & Bloom Points'}</Text>
+          {availableCoupons.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+              {availableCoupons.map((c) => {
+                const isSelected = appliedCoupon?.code === c.code;
+                const offerLabel =
+                  c.type === 'percent'
+                    ? `${c.value}% OFF`
+                    : c.type === 'fixed'
+                      ? `${formatBdt(c.value, locale)} OFF`
+                      : c.type === 'free_shipping'
+                        ? (isBn ? 'ফ্রি ডেলিভারি' : 'Free Shipping')
+                        : (isBn ? 'ফি মওকুফ' : 'Fees Waived');
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => void handleApplyCoupon(c.code)}
+                    style={[
+                      styles.couponChip,
+                      isSelected && styles.couponChipActive,
+                    ]}
+                  >
+                    <Text style={styles.couponChipCode}>{c.code}</Text>
+                    <Text style={styles.couponChipOffer}>{offerLabel}</Text>
+                    {c.minOrder > 0 ? (
+                      <Text style={styles.couponChipMin}>Min {formatBdt(c.minOrder, locale)}</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+          <View style={styles.couponRow}>
+            <TextInput
+              value={couponCode}
+              onChangeText={(txt) => {
+                setCouponCode(txt.toUpperCase());
+                if (couponError) setCouponError('');
+              }}
+              autoCapitalize="characters"
+              placeholder={isBn ? 'কুপন কোড লিখুন' : 'Enter coupon code'}
+              placeholderTextColor={STOREFRONT_COLORS.textMuted}
+              style={[styles.input, { flex: 1 }]}
+            />
+            <LuxuryButton
+              label={isBn ? 'প্রয়োগ' : 'Apply'}
+              variant="outline"
+              loading={applyingCoupon}
+              onPress={() => void handleApplyCoupon()}
+              locale={locale}
+              style={{ minWidth: 92 }}
+            />
+          </View>
+          {couponError ? <Text style={styles.couponErr}>{couponError}</Text> : null}
+          {appliedCoupon ? (
+            <View style={styles.appliedCouponBar}>
+              <BadgePill
+                label={
+                  !couponEligible
+                    ? `${appliedCoupon.code} (Min ${formatBdt(appliedCoupon.minOrder, locale)})`
+                    : appliedCoupon.freeShipping && activeCouponDiscount <= 0
+                      ? `✓ ${appliedCoupon.code} (${isBn ? 'ফ্রি ডেলিভারি' : 'Free Delivery'})`
+                      : `✓ ${appliedCoupon.code} (-${formatBdt(activeCouponDiscount, locale)})`
+                }
+                tone={couponEligible ? 'success' : 'gold'}
+              />
+              <Pressable onPress={() => { setAppliedCoupon(null); setCouponError(''); }} style={{ padding: 6 }}>
+                <Text style={styles.removeCouponText}>{isBn ? 'সরান' : 'Remove'}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {user && Number(pointsQ.data?.balance || 0) > 0 ? (
+            <View style={styles.pointsRow}>
+              <Gift size={16} color={STOREFRONT_COLORS.goldInk} />
+              <Text style={styles.pointsText}>
+                {isBn
+                  ? `ব্লুম পয়েন্ট ব্যালেন্স: ${pointsQ.data.balance}`
+                  : `Bloom Points available: ${pointsQ.data.balance}`}
+              </Text>
+              <TextInput
+                value={redeemPoints}
+                onChangeText={setRedeemPoints}
+                keyboardType="number-pad"
+                style={styles.pointsInput}
+              />
+            </View>
+          ) : null}
+        </View>
+
+        {/* Step 3: Payment Method (COD Only — Zero SSLCommerz Banners) */}
+        <View style={styles.card}>
+          <Text style={styles.heading}>{isBn ? '৩. পেমেন্ট পদ্ধতি' : '3. Payment Method'}</Text>
+          <View style={styles.codBox}>
+            <Truck size={20} color={STOREFRONT_COLORS.plum} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.codTitle}>{isBn ? 'ক্যাশ অন ডেলিভারি (COD)' : 'Cash on Delivery (COD)'}</Text>
+              <Text style={styles.codSub}>
+                {isBn
+                  ? 'পণ্য হাতে পেয়ে নিশ্চিন্তে পেমেন্ট করুন।'
+                  : 'Pay conveniently in cash when your parcel arrives.'}
+              </Text>
+            </View>
+            <BadgePill label={isBn ? 'সক্রিয়' : 'Active'} tone="success" />
+          </View>
+          <View style={styles.onlineDisabled}>
+            <Text style={styles.onlineDisabledText}>
+              {isBn ? 'অনলাইন পেমেন্ট (শীঘ্রই আসছে)' : 'Online Payment (Coming Soon)'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Step 4: Live Order & Dynamic VAT Breakdown */}
+        <View style={styles.card}>
+          <Text style={styles.heading}>{isBn ? 'অর্ডার সামারি' : 'Order Summary'}</Text>
+          <View style={styles.row}>
+            <Text style={styles.muted}>{isBn ? `সাবটোটাল (${itemCount}টি)` : `Subtotal (${itemCount} items)`}</Text>
+            <Text style={styles.val}>{formatBdt(totals.merchandiseSubtotal, locale)}</Text>
+          </View>
+          {totals.couponDiscount + totals.pointsDiscount > 0 ? (
+            <View style={styles.row}>
+              <Text style={styles.muted}>{isBn ? 'ডিসকাউন্ট' : 'Discount'}</Text>
+              <Text style={[styles.val, { color: STOREFRONT_COLORS.success }]}>
+                -{formatBdt(totals.couponDiscount + totals.pointsDiscount, locale)}
+              </Text>
+            </View>
+          ) : null}
+          <View style={styles.row}>
+            <Text style={styles.muted}>
+              {isBn ? `ডেলিভারি (${courierVerified ? courierLabel : 'স্ট্যান্ডার্ড'})` : `Delivery (${courierVerified ? courierLabel : 'Standard'})`}
+            </Text>
+            <Text style={styles.val}>
+              {effectiveShipping === 0 ? (isBn ? 'ফ্রি' : 'FREE') : formatBdt(effectiveShipping, locale)}
+            </Text>
+          </View>
+          {(showVatOnCheckout || !taxPolicy.priceInclusive) ? (
+            <View style={styles.row}>
+              <Text style={styles.muted}>
+                {taxPolicy.priceInclusive
+                  ? isBn
+                    ? `ভ্যাট (${taxPolicy.vatRatePercent}% মূল্যের অন্তর্ভুক্ত)`
+                    : `Includes VAT (${taxPolicy.vatRatePercent}%)`
+                  : isBn
+                  ? `ভ্যাট (${taxPolicy.vatRatePercent}%)`
+                  : `VAT (${taxPolicy.vatRatePercent}%)`}
+              </Text>
+              <Text style={styles.val}>{formatBdt(totals.vatAmount, locale)}</Text>
+            </View>
+          ) : null}
+          <View style={[styles.row, styles.totalRow]}>
+            <Text style={styles.totalLabel}>{isBn ? 'সর্বমোট প্রদেয়' : 'Total Payable'}</Text>
+            <Text style={styles.totalVal}>{formatBdt(finalTotal, locale)}</Text>
+          </View>
+        </View>
+
+        {/* Mandatory Policy Consent */}
+        <Pressable onPress={() => setPolicyAccepted((p) => !p)} style={styles.consentRow}>
+          {policyAccepted ? (
+            <CheckSquare size={22} color={STOREFRONT_COLORS.cta} />
+          ) : (
+            <Square size={22} color={STOREFRONT_COLORS.textMuted} />
+          )}
+          <Text style={styles.consentText}>
+            {isBn
+              ? 'আমি ব্লুমিং বাই-এর শর্তাবলী, রিটার্ন নীতিমালা, রিফান্ড নীতিমালা এবং শিপিং নীতিমালায় সম্মত।'
+              : 'I agree to the Blooming Buy Terms & Conditions, Return Policy, Refund Policy, and Shipping Policy.'}
+          </Text>
+        </Pressable>
+
+        <LuxuryButton
+          label={isBn ? `ক্যাশ অন ডেলিভারি অর্ডার করুন · ${formatBdt(finalTotal, locale)}` : `Place COD Order · ${formatBdt(finalTotal, locale)}`}
+          loading={placing}
+          onPress={handlePlaceOrder}
+          icon={<Sparkles size={16} color="#FFFFFF" />}
+          locale={locale}
+        />
+
+        <View style={styles.trustFoot}>
+          <ShieldCheck size={15} color={STOREFRONT_COLORS.success} />
+          <Text style={styles.trustFootText}>
+            {isBn ? 'নিরাপদ অর্ডার · ১০০% অরিজিনাল পণ্য গ্যারান্টি' : 'Protected Checkout · 100% Authentic Product Guarantee'}
+          </Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: STOREFRONT_COLORS.canvas },
+  scroll: { padding: 16, gap: 14, paddingBottom: 42 },
+  memberCard: {
+    borderRadius: RADIUS.xl,
+    borderWidth: 2,
+    borderColor: STOREFRONT_COLORS.plum,
+    backgroundColor: STOREFRONT_COLORS.surface,
+    padding: 20,
+    gap: 12,
+  },
+  guestCard: {
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.borderStrong,
+    backgroundColor: STOREFRONT_COLORS.surfaceSubtle,
+    padding: 20,
+    gap: 12,
+  },
+  gateTitle: { fontSize: 20, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  perkList: { gap: 6 },
+  perkItem: { fontSize: 13.5, color: STOREFRONT_COLORS.textPrimary, lineHeight: 20 },
+  card: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.surface,
+    padding: 16,
+    gap: 10,
+  },
+  heading: { fontSize: 15.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  input: {
+    minHeight: 48,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.borderStrong,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+    paddingHorizontal: 14,
+    fontSize: 14,
+    color: STOREFRONT_COLORS.textPrimary,
+  },
+  savedAddrCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.border,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+  },
+  savedAddrActive: {
+    borderColor: STOREFRONT_COLORS.cta,
+    borderWidth: 1.5,
+    backgroundColor: '#FFFDF8',
+  },
+  savedAddrTitle: { fontSize: 13.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  savedAddrLine: { fontSize: 12.5, color: STOREFRONT_COLORS.textSecondary, marginTop: 2 },
+  addAddrToggle: { paddingVertical: 6 },
+  addAddrToggleText: { fontSize: 13, fontWeight: '700', color: STOREFRONT_COLORS.cta },
+  courierBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: STOREFRONT_COLORS.goldSoft,
+    borderRadius: RADIUS.md,
+    padding: 12,
+    marginTop: 4,
+  },
+  courierTitle: { fontSize: 12.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  quoteErr: { fontSize: 11, color: STOREFRONT_COLORS.warning, marginTop: 2 },
+  couponRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  couponChip: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: STOREFRONT_COLORS.plum,
+    borderRadius: RADIUS.md,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minWidth: 132,
+  },
+  couponChipActive: {
+    borderColor: STOREFRONT_COLORS.success,
+    backgroundColor: '#ECFDF5',
+  },
+  couponChipCode: { fontSize: 13, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  couponChipOffer: { fontSize: 11.5, fontWeight: '600', color: STOREFRONT_COLORS.textSecondary, marginTop: 2 },
+  couponChipMin: { fontSize: 10.5, color: STOREFRONT_COLORS.textMuted, marginTop: 2 },
+  couponErr: { fontSize: 12, fontWeight: '600', color: '#DC2626' },
+  appliedCouponBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  removeCouponText: { fontSize: 12, fontWeight: '700', color: '#DC2626' },
+  pointsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: STOREFRONT_COLORS.border,
+  },
+  pointsText: { flex: 1, fontSize: 13, fontWeight: '700', color: STOREFRONT_COLORS.plum },
+  pointsInput: {
+    width: 74,
+    height: 40,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: STOREFRONT_COLORS.borderStrong,
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '700',
+    color: STOREFRONT_COLORS.plum,
+  },
+  codBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    borderColor: STOREFRONT_COLORS.plum,
+    backgroundColor: STOREFRONT_COLORS.canvas,
+  },
+  codTitle: { fontSize: 14, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  codSub: { fontSize: 12, color: STOREFRONT_COLORS.textSecondary, marginTop: 2 },
+  onlineDisabled: {
+    padding: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: STOREFRONT_COLORS.surfaceSubtle,
+    opacity: 0.6,
+  },
+  onlineDisabledText: { fontSize: 13, fontWeight: '600', color: STOREFRONT_COLORS.textMuted },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  muted: { fontSize: 13, color: STOREFRONT_COLORS.textSecondary },
+  val: { fontSize: 14, fontWeight: '700', color: STOREFRONT_COLORS.textPrimary },
+  totalRow: { borderTopWidth: 1, borderTopColor: STOREFRONT_COLORS.border, paddingTop: 10, marginTop: 4 },
+  totalLabel: { fontSize: 16, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  totalVal: { fontSize: 20, fontWeight: '800', color: STOREFRONT_COLORS.cta },
+  consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 4 },
+  consentText: { flex: 1, fontSize: 12.5, lineHeight: 19, color: STOREFRONT_COLORS.textSecondary },
+  trustFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  trustFootText: { fontSize: 12, fontWeight: '600', color: STOREFRONT_COLORS.success },
+});

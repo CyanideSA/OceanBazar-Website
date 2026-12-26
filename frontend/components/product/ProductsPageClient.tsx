@@ -6,6 +6,7 @@ import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { SlidersHorizontal, Package, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { productsApi } from '@/lib/api';
+import { logStorefrontSearch } from '@/lib/logSearch';
 import ProductCard from '@/components/product/ProductCard';
 import { ProductGridSkeleton } from '@/components/shared/Skeleton';
 import ProductFilterSidebar, {
@@ -33,9 +34,19 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
   // ─── Filter state ──────────────────────────────────────────────────────────
   const [page, setPage] = useState(1);
   const urlSearch = (searchParams.get('search') || searchParams.get('q') || '').trim();
+  const trustBadge = (searchParams.get('trustBadge') || '').trim();
   const [search, setSearch] = useState(urlSearch);
   const [sort, setSort] = useState('createdAt_desc');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [trustBadgeMeta, setTrustBadgeMeta] = useState<{
+    slug: string;
+    nameEn?: string;
+    nameBn?: string;
+    descriptionEn?: string;
+    descriptionBn?: string;
+    iconUrl?: string;
+    color?: string;
+  } | null>(null);
 
   const [filters, setFilters] = useState<ActiveFilters>({
     category: searchParams.get('category') ?? '',
@@ -59,6 +70,29 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
     }));
     setPage(1);
   }, [searchParams]);
+
+  useEffect(() => {
+    if (!trustBadge) {
+      setTrustBadgeMeta(null);
+      return;
+    }
+    let cancelled = false;
+    const base = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+    fetch(`${base}/api/trust-badges/${encodeURIComponent(trustBadge)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (cancelled) return;
+        const badge = json?.badge || json;
+        if (badge?.slug) setTrustBadgeMeta(badge);
+        else setTrustBadgeMeta({ slug: trustBadge });
+      })
+      .catch(() => {
+        if (!cancelled) setTrustBadgeMeta({ slug: trustBadge });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [trustBadge]);
 
   // Fetch filter metadata from DB
   const { data: filtersData } = useQuery({
@@ -84,6 +118,7 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
     maxPrice: filters.maxPrice ?? undefined,
     rating: filters.rating ?? undefined,
     collection: filters.collection || undefined,
+    trustBadge: trustBadge || undefined,
     sort,
     lang: locale,
     limit: 24,
@@ -93,6 +128,7 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
     Boolean(initialData) &&
     page === 1 &&
     search === urlSearch &&
+    !trustBadge &&
     filters.category === (searchParams.get('category') ?? '') &&
     filters.brands.join(',') === (searchParams.get('brand') ?? '') &&
     filters.minPrice == null &&
@@ -114,6 +150,12 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
   const products: Product[] = data?.products ?? (seededFirstPage ? initialData?.products : undefined) ?? [];
   const pagination = data?.pagination ?? (seededFirstPage ? initialData?.pagination : undefined);
   const pageCount = pagination?.pages ?? 0;
+
+  useEffect(() => {
+    const q = (searchParams.get('q') || searchParams.get('search') || '').trim();
+    if (q.length < 2 || isLoading || isFetching) return;
+    logStorefrontSearch(q, 'products', { locale, resultCount: pagination?.total });
+  }, [searchParams, locale, isLoading, isFetching, pagination?.total]);
 
 
   // Count active filters for badge
@@ -167,6 +209,46 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
           {pagination?.total ?? (data as { total?: number } | undefined)?.total ?? products.length} {t('results')}
         </p>
       </div>
+
+      {trustBadge ? (
+        <div
+          className="mb-5 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#F2E4C6] bg-[#FAF8F4] p-4 sm:mb-6"
+          data-ob-trust-filter={trustBadge}
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C9A86A]">
+              {locale === 'bn' ? 'ট্রাস্ট ব্যাজ' : 'Trust badge'}
+            </p>
+            <h2 className="mt-1 text-lg font-bold text-[#4B004B]">
+              {locale === 'bn'
+                ? trustBadgeMeta?.nameBn || trustBadgeMeta?.nameEn || trustBadge
+                : trustBadgeMeta?.nameEn || trustBadgeMeta?.nameBn || trustBadge}
+            </h2>
+            {(trustBadgeMeta?.descriptionEn || trustBadgeMeta?.descriptionBn) && (
+              <p className="mt-1 max-w-2xl text-sm text-[#4B004B]/75">
+                {locale === 'bn'
+                  ? trustBadgeMeta?.descriptionBn || trustBadgeMeta?.descriptionEn
+                  : trustBadgeMeta?.descriptionEn || trustBadgeMeta?.descriptionBn}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('trustBadge');
+                window.history.replaceState({}, '', url.toString());
+                window.dispatchEvent(new Event('popstate'));
+                // Force client navigation refresh via full path without trustBadge
+                window.location.assign(`/${locale}/products${url.search}`);
+              }}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#C9A86A]/50 bg-white px-3 py-1 text-xs font-semibold text-[#4B004B]"
+            >
+              <X className="h-3.5 w-3.5" />
+              {trustBadgeMeta?.nameEn || trustBadge}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="flex gap-6 lg:gap-8">
         {/* ─── Desktop Sidebar ───────────────────────────────────────────────── */}

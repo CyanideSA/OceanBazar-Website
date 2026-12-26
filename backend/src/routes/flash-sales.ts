@@ -10,6 +10,7 @@ import { routeParam } from '../utils/params';
 import { v4 as uuidv4 } from 'uuid';
 import { emitBroadcast } from '../lib/adminEvents';
 import { applyOrQueueChange } from '../lib/adminGovernance';
+import { invalidateStorefrontCatalogCache } from '../cache/cacheMiddleware';
 import {
   applySalePricing,
   buildActivePayload,
@@ -292,6 +293,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     `;
     if (items.length) await insertSaleItems(saleId, items, true);
     if (campaign_status === 'running') await applySalePricing(saleId);
+    void invalidateStorefrontCatalogCache();
     emitBroadcast('flash_sale:update', { saleId, status: campaign_status });
     res.status(201).json({ id: saleId, campaign_status, message: 'Flash campaign saved' });
   } catch (err: any) {
@@ -425,6 +427,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
     }
 
     if (campaign_status === 'running') await applySalePricing(id);
+    void invalidateStorefrontCatalogCache();
     emitBroadcast('flash_sale:update', { saleId: id, status: campaign_status });
     res.json({ ok: true, campaign_status });
   } catch (err: any) {
@@ -456,7 +459,11 @@ router.post('/:id/schedule', requireAdmin, async (req: Request, res: Response) =
       resourceLabel: label,
       summary: `Schedule flash campaign "${label}" for publication`,
       payload: { saleId: id },
-      apply: async () => scheduleFlashCampaign(id),
+      apply: async () => {
+        const scheduled = await scheduleFlashCampaign(id);
+        void invalidateStorefrontCatalogCache();
+        return scheduled;
+      },
     });
 
     if (result.pending) {
@@ -478,6 +485,7 @@ router.post('/:id/complete', requireAdmin, async (req: Request, res: Response) =
     await prisma.$executeRaw`
       UPDATE flash_sales SET campaign_status = 'completed', is_active = FALSE WHERE id = ${id}
     `;
+    void invalidateStorefrontCatalogCache();
     emitBroadcast('flash_sale:update', { saleId: id, status: 'completed' });
     res.json({ ok: true });
   } catch (err: any) {
@@ -508,6 +516,7 @@ router.patch('/:id/toggle', requireAdmin, async (req: Request, res: Response) =>
       `;
       if (st.campaign_status === 'running') await applySalePricing(id);
     }
+    void invalidateStorefrontCatalogCache();
     emitBroadcast('flash_sale:update', { saleId: id, active });
     res.json({ ok: true, active });
   } catch (err: any) {
@@ -521,6 +530,7 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
     await revertSalePricing(id);
     await prisma.$executeRaw`DELETE FROM flash_sale_items WHERE flash_sale_id = ${id}`;
     await prisma.$executeRaw`DELETE FROM flash_sales WHERE id = ${id}`;
+    void invalidateStorefrontCatalogCache();
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

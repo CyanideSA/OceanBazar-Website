@@ -47,7 +47,10 @@ import clientErrorsRouter from './routes/client-errors';
 import contentIdRouter from './routes/contentId';
 import seoPublicRouter from './routes/seo';
 import trustBadgesPublicRouter from './routes/trustBadgesPublic';
+import blogPublicRouter from './routes/blogPublic';
+import mobileRouter from './routes/mobile';
 import trackingRouter from './routes/tracking';
+import growthOpsPublicRouter from './routes/growthOpsPublic';
 
 import { startCartAbandonmentCron } from './services/cartAbandonmentService';
 import { ensureAdminGovernanceSchema } from './lib/adminGovernance';
@@ -297,7 +300,10 @@ app.use('/api/analytics', pwaAnalyticsRouter);
 app.use('/api/client-errors', clientErrorsRouter);
 app.use('/api/content-id', contentIdRouter);
 app.use('/api/trust-badges', trustBadgesPublicRouter);
+app.use('/api/blog', blogPublicRouter);
+app.use('/api/mobile', mobileRouter);
 app.use('/api/tracking', trackingRouter);
+app.use('/api', growthOpsPublicRouter);
 
 
 // ─── BFF-native admin routes (must come BEFORE coreApiProxy) ────────────────

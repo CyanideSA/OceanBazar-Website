@@ -13,10 +13,13 @@ const router = Router();
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB (supports animated GIFs)
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) cb(null, true);
-    else cb(new Error('Only image files are allowed'));
+    if (file.mimetype.startsWith('image/') || /\.(gif|png|jpe?g|webp|avif|svg)$/i.test(file.originalname || '')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image/GIF files are allowed'));
+    }
   },
 });
 

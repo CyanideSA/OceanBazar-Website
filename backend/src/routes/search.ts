@@ -3,186 +3,180 @@ import { Router, Request, Response } from 'express';
 import { getRedisClient, isRedisConnected } from '../cache/redisClient';
 import { prisma } from '../lib/prisma';
 import { optionalAuth } from '../middleware/auth';
-
-import { internalApiRequest } from '../clients/internal-api-client';
-import { ProductListResponseSchema } from '../contracts/catalog.contract';
+import { runBanglishSmartSearch } from '../services/banglishSearchService';
 
 const router = Router();
 router.use(optionalAuth);
-const SEARCH_CACHE_TTL = 120; // 2 minutes
+const SEARCH_CACHE_TTL = 90; // 90 seconds
 
 /**
  * GET /api/search?q=...&category=...&minPrice=...&maxPrice=...&sort=...&page=...&limit=...
- * Main search — proxies to Spring Boot with Redis cache
+ * Direct PostgreSQL pg_trgm + 215+ Banglish synonyms smart search (Storefront Web, Admin CRM & Mobile Apps).
  */
 router.get('/', async (req: Request, res: Response) => {
   const q = String(req.query.q || '').trim();
-  // Log search query async (non-blocking)
-  if (q.length >= 2) {
-    const visitorId = String(req.headers['x-device-id'] || req.headers['x-visitor-id'] || '').slice(0, 128);
-    logSearch(q, {
-      userId: req.user?.userId,
-      visitorId,
-      locale: String(req.query.lang || req.query.locale || ''),
-      source: 'search',
-    }).catch(() => {});
-  }
+  const lang = String(req.query.lang || req.query.locale || 'en');
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(60, Math.max(1, parseInt(String(req.query.limit || '24'), 10) || 24));
+  const includeAllStatuses = req.query.scope === 'admin';
+  const categoryId = req.query.category ? String(req.query.category).trim() : undefined;
+  const brand = req.query.brand ? String(req.query.brand).trim() : undefined;
+  const minPrice = req.query.minPrice != null && req.query.minPrice !== '' ? Number(req.query.minPrice) : undefined;
+  const maxPrice = req.query.maxPrice != null && req.query.maxPrice !== '' ? Number(req.query.maxPrice) : undefined;
+  const inStockOnly = req.query.inStock === 'true' || req.query.inStock === '1';
+  const sort = req.query.sort ? String(req.query.sort) : undefined;
 
   try {
-    const cacheKey = `bff:search:${req.originalUrl}`;
-    if (isRedisConnected()) {
+    const cacheKey = `bff:search:v2:${req.originalUrl}`;
+    if (isRedisConnected() && !includeAllStatuses) {
       try {
         const redis = await getRedisClient();
         const cached = await redis.get(cacheKey);
-        if (cached) { res.setHeader('X-Cache', 'HIT'); return res.json(JSON.parse(cached)); }
+        if (cached) {
+          res.setHeader('X-Cache', 'HIT');
+          res.json(JSON.parse(cached));
+          return;
+        }
       } catch { /* Redis unavailable */ }
     }
 
-    const data = await internalApiRequest({
-      path: '/api/products',
-      params: req.query as Record<string, unknown>,
-      requestId: req.requestId,
-      schema: ProductListResponseSchema,
-    });
+    let products: any[] = [];
+    let total = 0;
+    let expandedTerms: string[] = [];
 
-    if (isRedisConnected()) {
+    if (q.length > 0) {
+      const smart = await runBanglishSmartSearch({
+        query: q,
+        limit,
+        offset: (page - 1) * limit,
+        includeAllStatuses,
+        categoryId,
+        brand,
+        minPrice: Number.isFinite(minPrice) ? minPrice : undefined,
+        maxPrice: Number.isFinite(maxPrice) ? maxPrice : undefined,
+        inStockOnly,
+        sort,
+      });
+      expandedTerms = smart.expandedTerms;
+      total = smart.total;
+      products = smart.items.map((p) => ({
+        id: p.id,
+        title: (lang === 'bn' && p.titleBn ? p.titleBn : p.titleEn) || p.titleEn,
+        titleEn: p.titleEn,
+        titleBn: p.titleBn,
+        sku: p.sku,
+        brand: p.brand,
+        price: p.price,
+        compareAt: p.compareAt,
+        image: p.image,
+        stock: p.stock,
+        status: p.status,
+      }));
+
+      // Log search query + actual resultCount so "Searches with no results" is 100% accurate
+      if (q.length >= 2 && !includeAllStatuses) {
+        const visitorId = String(req.headers['x-device-id'] || req.headers['x-visitor-id'] || '').slice(0, 128);
+        logSearch(q, {
+          userId: req.user?.userId,
+          visitorId,
+          resultCount: total,
+          locale: lang,
+          source: String(req.headers['x-client-platform'] || 'search'),
+        }).catch(() => {});
+      }
+    } else {
+      const where: Record<string, unknown> = includeAllStatuses ? {} : { status: { in: ['active', 'published'] } };
+      const [rows, cnt] = await Promise.all([
+        prisma.product.findMany({
+          where,
+          include: {
+            pricing: { where: { customerType: 'retail' }, take: 1 },
+            productAssets: { orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }], take: 1 },
+            brandRelation: true,
+          },
+          skip: (page - 1) * limit,
+          take: limit,
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.product.count({ where }),
+      ]);
+      total = cnt;
+      products = rows.map((p) => ({
+        id: p.id,
+        title: (lang === 'bn' && p.titleBn ? p.titleBn : p.titleEn) || p.titleEn,
+        titleEn: p.titleEn,
+        titleBn: p.titleBn,
+        sku: p.sku,
+        brand: p.brandRelation?.nameEn || p.brand,
+        price: p.pricing[0] ? Number(p.pricing[0].price) : 0,
+        compareAt: p.pricing[0]?.compareAt ? Number(p.pricing[0].compareAt) : null,
+        image: p.productAssets[0]?.url ?? null,
+        stock: p.stock,
+        status: p.status,
+      }));
+    }
+
+    const payload = { products, total, page, limit, expandedTerms };
+    if (isRedisConnected() && !includeAllStatuses) {
       getRedisClient()
-        .then((redis) => redis.setEx(cacheKey, SEARCH_CACHE_TTL, JSON.stringify(data)))
+        .then((redis) => redis.setEx(cacheKey, SEARCH_CACHE_TTL, JSON.stringify(payload)))
         .catch(() => {});
     }
     res.setHeader('X-Cache', 'MISS');
-    res.json(data);
+    res.json(payload);
   } catch (err: any) {
-    console.error('[search] Proxy to Spring Boot failed:', err.message);
-    if (err.response) return res.status(err.response.status).json(err.response.data);
-    res.status(502).json({ error: 'Search service unavailable' });
+    console.error('[search] smart search error:', err?.message);
+    res.status(500).json({ products: [], total: 0, page, limit, error: 'Search temporarily unavailable' });
   }
 });
 
 /**
  * GET /api/search/suggest?q=...&lang=en|bn&limit=8
- * Instant autocomplete using PostgreSQL full-text search.
- * Returns product titles, prices and images — no Spring Boot needed.
+ * Instant Banglish & typo-tolerant autocomplete with photo, price & discount.
  */
 router.get('/suggest', async (req: Request, res: Response) => {
   const q = String(req.query.q || '').trim();
   const lang = String(req.query.lang || 'en');
   const limit = Math.min(12, Math.max(1, parseInt(String(req.query.limit || '8'), 10) || 8));
+  const includeAllStatuses = req.query.scope === 'admin';
 
   if (q.length < 2) { res.json({ suggestions: [] }); return; }
 
-  const cacheKey = `bff:suggest:${q}:${lang}:${limit}`;
+  const cacheKey = `bff:suggest:v2:${q.toLowerCase()}:${lang}:${limit}:${includeAllStatuses ? 'a' : 'p'}`;
   if (isRedisConnected()) {
     try {
       const redis = await getRedisClient();
       const cached = await redis.get(cacheKey);
-      if (cached) { res.setHeader('X-Cache', 'HIT'); return res.json(JSON.parse(cached)); }
+      if (cached) { res.setHeader('X-Cache', 'HIT'); res.json(JSON.parse(cached)); return; }
     } catch { /* ignore */ }
   }
 
   try {
-    // PostgreSQL full-text search with prefix matching via ILIKE + tsquery
-    const products = await prisma.$queryRaw<{
-      id: string; title_en: string | null; title_bn: string | null; price: number | null; image: string | null; category: string | null; sku: string | null; brand: string | null;
-    }[]>`
-      SELECT
-        p.id,
-        p.title_en,
-        p.title_bn,
-        pp.price::float as price,
-        pa.url as image,
-        c.name_en as category,
-        p.sku,
-        COALESCE(b.name_en, p.brand) as brand
-      FROM products p
-      LEFT JOIN product_pricing pp ON pp.product_id = p.id AND pp.customer_type = 'retail'::"CustomerType"
-      LEFT JOIN product_assets pa ON pa.product_id = p.id AND pa.is_primary = true AND pa.asset_type = 'image'
-      LEFT JOIN product_category_map pcm ON pcm.product_id = p.id AND pcm.is_primary = true
-      LEFT JOIN categories c ON c.id = pcm.category_id
-      LEFT JOIN brands b ON b.id = p.brand_id
-      LEFT JOIN product_tags pt ON pt.product_id = p.id
-      LEFT JOIN tags tg ON tg.id = pt.tag_id
-      WHERE
-        p.status IN ('active', 'published')
-        AND (
-          p.title_en ILIKE ${`%${q}%`}
-          OR p.title_bn ILIKE ${`%${q}%`}
-          OR COALESCE(p.sku, '') ILIKE ${`%${q}%`}
-          OR COALESCE(p.brand, '') ILIKE ${`%${q}%`}
-          OR COALESCE(b.name_en, '') ILIKE ${`%${q}%`}
-          OR COALESCE(b.name_bn, '') ILIKE ${`%${q}%`}
-          OR COALESCE(c.name_en, '') ILIKE ${`%${q}%`}
-          OR COALESCE(c.name_bn, '') ILIKE ${`%${q}%`}
-          OR COALESCE(tg.name_en, '') ILIKE ${`%${q}%`}
-          OR COALESCE(tg.name_bn, '') ILIKE ${`%${q}%`}
-          OR similarity(COALESCE(p.title_en, ''), ${q}) > 0.25
-          OR similarity(COALESCE(p.title_bn, ''), ${q}) > 0.2
-        )
-      GROUP BY p.id, p.title_en, p.title_bn, pp.price, pa.url, c.name_en, p.sku, b.name_en, p.brand
-      ORDER BY
-        GREATEST(
-          similarity(COALESCE(p.title_en, ''), ${q}),
-          similarity(COALESCE(p.title_bn, ''), ${q})
-        ) DESC,
-        CASE WHEN p.title_en ILIKE ${`${q}%`} OR p.title_bn ILIKE ${`${q}%`} THEN 0 ELSE 1 END
-      LIMIT ${limit}
-    `;
-
-    const suggestions = products.map((p) => ({
+    const smart = await runBanglishSmartSearch({ query: q, limit, includeAllStatuses });
+    const suggestions = smart.items.map((p) => ({
       id: p.id,
-      title: (lang === 'bn' ? p.title_bn : p.title_en) ?? p.title_en ?? '',
+      title: (lang === 'bn' && p.titleBn ? p.titleBn : p.titleEn) || p.titleEn,
+      titleEn: p.titleEn,
+      titleBn: p.titleBn,
       price: p.price,
+      compareAt: p.compareAt,
       image: p.image,
-      category: p.category,
+      brand: p.brand,
+      sku: p.sku,
+      stock: p.stock,
     }));
-    const result = { suggestions };
+    const result = { suggestions, expandedTerms: smart.expandedTerms };
     if (isRedisConnected()) {
       getRedisClient()
-        .then((r) => r.setEx(cacheKey, 30, JSON.stringify(result)))
+        .then((r) => r.setEx(cacheKey, 45, JSON.stringify(result)))
         .catch(() => {});
     }
 
     res.setHeader('X-Cache', 'MISS');
     res.json(result);
   } catch (err: any) {
-    // Fallback: simple Prisma ILIKE search if raw query fails
-    try {
-      const products = await prisma.product.findMany({
-        where: {
-          status: { in: ['active', 'published'] },
-          OR: [
-            { titleEn: { contains: q, mode: 'insensitive' } },
-            { titleBn: { contains: q, mode: 'insensitive' } },
-            { brandRelation: { nameEn: { contains: q, mode: 'insensitive' } } },
-            { brandRelation: { nameBn: { contains: q, mode: 'insensitive' } } },
-            { sku: { contains: q, mode: 'insensitive' } },
-            { productTags: { some: { tags: { OR: [
-              { name_en: { contains: q, mode: 'insensitive' } },
-              { name_bn: { contains: q, mode: 'insensitive' } },
-            ] } } } },
-          ],
-        },
-        include: {
-          pricing: { where: { customerType: 'retail' }, take: 1 },
-          productAssets: { where: { isPrimary: true, assetType: 'image' }, take: 1 },
-        },
-        take: limit,
-        orderBy: { createdAt: 'desc' },
-      });
-
-      const suggestions = products.map((p) => ({
-        id: p.id,
-        title: (lang === 'bn' ? p.titleBn : p.titleEn) ?? p.titleEn,
-        price: p.pricing[0] ? Number(p.pricing[0].price) : null,
-        image: p.productAssets[0]?.url ?? null,
-        category: null,
-      }));
-
-      res.json({ suggestions });
-    } catch (fallbackErr) {
-      console.error('[search/suggest] Fallback also failed:', fallbackErr);
-      res.json({ suggestions: [] });
-    }
+    console.error('[search/suggest] failed:', err?.message);
+    res.json({ suggestions: [] });
   }
 });
 

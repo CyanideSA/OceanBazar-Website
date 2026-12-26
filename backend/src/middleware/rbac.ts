@@ -4,6 +4,7 @@ import type { AdminAuthPayload } from './auth';
 export type AdminRole =
   | 'super_admin'
   | 'admin'
+  | 'moderator'
   | 'warehouse'
   | 'support'
   | 'finance'
@@ -14,6 +15,7 @@ const ROLE_RANK: Record<AdminRole, number> = {
   super_admin: 100,
   admin: 80,
   finance: 70,
+  moderator: 65,
   warehouse: 60,
   support: 50,
   staff: 40,
@@ -53,12 +55,19 @@ export function requireMinimumRole(...allowed: AdminRole[]) {
 }
 
 export const PERMISSIONS = {
-  catalogWrite: ['super_admin', 'admin', 'warehouse'] as AdminRole[],
-  ordersWrite: ['super_admin', 'admin', 'support'] as AdminRole[],
+  catalogWrite: ['super_admin', 'admin', 'moderator', 'warehouse'] as AdminRole[],
+  ordersWrite: ['super_admin', 'admin', 'moderator', 'support'] as AdminRole[],
   paymentsWrite: ['super_admin', 'admin', 'finance'] as AdminRole[],
+  financeRead: ['super_admin', 'admin', 'finance'] as AdminRole[],
   settingsWrite: ['super_admin', 'admin'] as AdminRole[],
-  readOnly: ['super_admin', 'admin', 'warehouse', 'support', 'finance', 'viewer', 'staff'] as AdminRole[],
+  readOnly: ['super_admin', 'admin', 'moderator', 'warehouse', 'support', 'finance', 'viewer', 'staff'] as AdminRole[],
 };
+
+export function canViewProfitAndFinance(role: string | undefined): boolean {
+  if (!role) return false;
+  const r = normalizeAdminRole(role);
+  return r === 'super_admin' || r === 'admin' || r === 'finance';
+}
 
 export function requirePermission(permission: keyof typeof PERMISSIONS) {
   const roles = PERMISSIONS[permission];

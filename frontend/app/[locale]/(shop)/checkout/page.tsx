@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { useTranslations, useLocale } from 'next-intl';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useShopRouter } from '@/lib/shopNavigation';
-import { ChevronDown, Loader2, MapPin, Package, CreditCard, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Clock, Gift, Heart, Loader2, MapPin, Package, CreditCard, ShieldCheck, ShoppingBag, Sparkles, Truck, UserCheck } from 'lucide-react';
 import { useCartStore } from '@/stores/cartStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useAuthHydrated } from '@/hooks/useAuthHydrated';
@@ -22,6 +22,7 @@ import CheckoutRecommendations from '@/components/checkout/CheckoutRecommendatio
 import GuestCheckoutPanel from '@/components/checkout/GuestCheckoutPanel';
 import SslCommerzPopup from '@/components/checkout/SslCommerzPopup';
 import { previewOrderTotals, checkoutMeta, formatVatPercent } from '@/lib/checkoutTotals';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { isCodAllowed } from '@/lib/pricing';
 import type { SavedAddress, CartSummary } from '@/types';
 import { getMediaUrl } from '@/lib/mediaUrl';
@@ -67,38 +68,161 @@ function CheckoutLoginRequired({
   const setLoginDialogOpen = useUIStore((s) => s.setLoginDialogOpen);
   const cart = useCartStore((s) => s.cart);
   const itemCount = cart?.itemCount ?? 0;
+  const subtotal = Number(cart?.subtotal ?? 0);
+  const isBn = locale === 'bn';
+
+  const memberBenefits = isBn
+    ? [
+        { icon: Gift, text: 'প্রতি অর্ডারে ব্লুম পয়েন্ট (Bloom Points) অর্জন ও ডিসকাউন্ট হিসেবে ব্যবহার করুন' },
+        { icon: MapPin, text: 'ঠিকানা সেভ করে রাখুন — ভবিষ্যতে ১ ক্লিকে দ্রুত অর্ডার করুন' },
+        { icon: Package, text: 'সব অর্ডার হিস্ট্রি, লাইভ ট্র্যাকিং ও ইনভয়েস এক জায়গায় দেখুন' },
+        { icon: Heart, text: 'উইশলিস্ট, রিটার্ন ম্যানেজমেন্ট ও মেম্বার-এক্সক্লুসিভ ফ্ল্যাশ অফার পান' },
+      ]
+    : [
+        { icon: Gift, text: 'Earn & redeem Bloom Points for instant discounts on future orders' },
+        { icon: MapPin, text: 'Save delivery addresses for fast 1-click repeat checkout' },
+        { icon: Package, text: 'Access complete order history, live tracking & printable invoices' },
+        { icon: Heart, text: 'Unlock saved wishlists, easy returns & exclusive flash deal alerts' },
+      ];
+
+  const guestNotes = isBn
+    ? [
+        'অ্যাকাউন্ট ছাড়াই ১ মিনিটে দ্রুত ক্যাশ অন ডেলিভারি (COD) অর্ডার',
+        'ইমেইলে সম্পূর্ণ অর্ডার সামারি ও ট্র্যাকিং লিংক পাবেন',
+        'পরবর্তীতে একই ইমেইল দিয়ে অ্যাকাউন্ট খুললে সব অর্ডার স্বয়ংক্রিয়ভাবে যুক্ত হবে',
+      ]
+    : [
+        'Fast 1-minute Cash on Delivery checkout without creating a password',
+        'Complete order summary & live tracking link sent straight to your email',
+        'Sign up later with the same email and your past orders link automatically',
+      ];
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-20 text-center">
-      <Package className="mx-auto mb-4 h-16 w-16 text-muted-foreground/40" />
-      <h1 className="text-xl font-semibold text-foreground">{t('loginRequiredTitle')}</h1>
-      {itemCount > 0 && (
-        <p className="mt-3 text-sm font-medium text-foreground">
-          {itemCount} {itemCount === 1 ? 'item' : 'items'} waiting in your cart
-        </p>
-      )}
-      <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-        <button
-          type="button"
-          onClick={() => setLoginDialogOpen(true)}
-          className="inline-block rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground"
-        >
-          {loginVariant === 'B' ? 'Sign in & keep my benefits' : t('loginToCheckout')}
-        </button>
-        <Link
-          href={`/${locale}/auth/register?next=/${locale}/checkout`}
-          className="inline-block rounded-xl border border-border px-6 py-3 font-semibold text-foreground hover:bg-accent"
-        >
-          {t('createAccountToCheckout')}
-        </Link>
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+      {/* Header Banner */}
+      <div className="mb-8 text-center">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C9A86A]/50 bg-[#FAF8F4] px-3.5 py-1 text-xs font-semibold tracking-wide text-[#4B004B]">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#C9A86A]" />
+          {isBn ? 'নিরাপদ ও ঝামেলামুক্ত চেকআউট' : 'Secure Blooming Buy Checkout'}
+        </span>
+        <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#4B004B] sm:text-3xl">
+          {isBn ? 'কীভাবে চেকআউট করতে চান?' : 'How would you like to check out?'}
+        </h1>
+        {itemCount > 0 && (
+          <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#FAF8F4] px-4 py-1.5 text-sm font-medium text-[#2D1F36] border border-[#E6DDD0]">
+            <ShoppingBag className="h-4 w-4 text-[#4B004B]" />
+            {isBn
+              ? `আপনার ব্যাগে ${itemCount}টি পণ্য রয়েছে${subtotal > 0 ? ` · ৳${subtotal.toLocaleString()}` : ''}`
+              : `${itemCount} ${itemCount === 1 ? 'item' : 'items'} ready in your bag${subtotal > 0 ? ` · ৳${subtotal.toLocaleString()}` : ''}`}
+          </p>
+        )}
       </div>
-      <button
-        type="button"
-        onClick={onGuestCheckout}
-        className="mt-4 text-sm font-semibold text-primary hover:underline"
-      >
-        Checkout as guest
-      </button>
+
+      {/* 2-Column High-Conversion Comparison */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Member Checkout (Recommended) */}
+        <section className="relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-[#4B004B] bg-white p-6 shadow-[0_18px_45px_rgba(75,0,75,0.10)] sm:p-8 lg:col-span-7">
+          <div
+            className="absolute inset-x-0 top-0 h-1.5"
+            style={{ background: 'linear-gradient(90deg, #4B004B 0%, #830283 55%, #C9A86A 100%)' }}
+          />
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#4B004B] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#F2E4C6]">
+                <Sparkles className="h-3 w-3" />
+                {isBn ? 'সবচেয়ে জনপ্রিয় · মেম্বার সুবিধা' : 'Recommended · Member Benefits'}
+              </span>
+              <span className="text-xs font-semibold text-emerald-700">
+                {isBn ? 'ব্লুম পয়েন্টস ফ্রি' : 'Free to join'}
+              </span>
+            </div>
+
+            <h2 className="mt-4 text-xl font-bold text-[#2D1F36] sm:text-2xl">
+              {isBn ? 'সাইন ইন করে চেকআউট করুন' : 'Sign in or create a Blooming Buy account'}
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {isBn
+                ? 'মেম্বার হিসেবে অর্ডার করলে প্রতিটি কেনাকাটায় বাড়তি সুবিধা ও রিওয়ার্ড পাবেন।'
+                : 'Unlock loyalty rewards, saved addresses, and instant order management every time you shop.'}
+            </p>
+
+            <ul className="mt-5 space-y-3">
+              {memberBenefits.map((item, idx) => {
+                const Icon = item.icon;
+                return (
+                  <li key={idx} className="flex items-start gap-3 text-sm text-[#2D1F36]">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FAF8F4] text-[#4B004B] ring-1 ring-[#C9A86A]/50">
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="leading-relaxed">{item.text}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => setLoginDialogOpen(true)}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#4B004B] px-6 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#3A003A]"
+            >
+              <UserCheck className="h-4 w-4" />
+              {loginVariant === 'B'
+                ? isBn ? 'সাইন ইন করুন ও সুবিধা নিন' : 'Sign in & keep my benefits'
+                : t('loginToCheckout')}
+            </button>
+            <Link
+              href={`/${locale}/auth/register?next=/${locale}/checkout`}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#4B004B]/30 bg-[#FAF8F4] px-6 py-3 text-sm font-bold text-[#4B004B] transition-colors hover:border-[#4B004B] hover:bg-white"
+            >
+              {t('createAccountToCheckout')}
+            </Link>
+          </div>
+        </section>
+
+        {/* Guest Checkout */}
+        <section className="flex flex-col justify-between rounded-3xl border border-[#E6DDD0] bg-[#FAF8F4] p-6 sm:p-8 lg:col-span-5">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D8CBB8] bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#6B5B73]">
+              <Clock className="h-3 w-3 text-[#C9A86A]" />
+              {isBn ? 'দ্রুত অর্ডার' : 'Express Option'}
+            </span>
+            <h2 className="mt-4 text-xl font-bold text-[#2D1F36]">
+              {isBn ? 'গেস্ট হিসেবে চালিয়ে যান' : 'Continue as Guest'}
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {isBn
+                ? 'অ্যাকাউন্ট তৈরি না করেই সরাসরি অর্ডার সম্পন্ন করতে চান? এখান থেকে এগিয়ে যান।'
+                : 'In a hurry? Place your order directly with just your name, email, phone & delivery address.'}
+            </p>
+
+            <ul className="mt-5 space-y-2.5">
+              {guestNotes.map((line, idx) => (
+                <li key={idx} className="flex items-start gap-2.5 text-xs text-[#4A3B54] sm:text-sm">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                  <span className="leading-relaxed">{line}</span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="mt-4 rounded-xl border border-[#E6DDD0] bg-white/80 px-3.5 py-2.5 text-xs text-muted-foreground">
+              {isBn
+                ? 'নোট: গেস্ট অর্ডারে ব্লুম পয়েন্ট (Bloom Points) যোগ বা ব্যবহার করা যায় না।'
+                : 'Note: Guest orders do not earn or redeem Bloom Points.'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onGuestCheckout}
+            className="mt-7 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#4B004B] bg-white px-6 py-3 text-sm font-bold text-[#4B004B] transition-all hover:bg-[#4B004B] hover:text-white"
+          >
+            {isBn ? 'গেস্ট হিসেবে চেকআউট করুন' : 'Continue as Guest'}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </section>
+      </div>
     </div>
   );
 }
@@ -111,20 +235,26 @@ export default function CheckoutPage() {
   const locale = useLocale();
   const router = useShopRouter();
   const checkoutCtaVariant = useAbVariant(AB_TESTS.CHECKOUT_CTA);
-  const couponVariant = useAbVariant(AB_TESTS.COUPON_DISCOVERY);
   const { cart, appliedCoupon, appliedObPoints, setCart, clearCart, setAppliedCoupon } = useCartStore();
   const { isAuthenticated } = useAuthStore();
   const authHydrated = useAuthHydrated();
+  const { settings } = useStorefrontSettings();
+  const liveVatRate = settings.taxPolicy?.vatRate ?? checkoutMeta.gstRate;
+  const livePriceInclusive = settings.taxPolicy?.priceInclusive ?? true;
+  const showVatOnCheckout = Boolean(settings.taxPolicy?.showVatOnCheckout);
 
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
   const [payRetry, setPayRetry] = useState<{ orderId: string; method: string; purpose?: 'order_total' | 'delivery_fee' } | null>(null);
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [policiesAgreed, setPoliciesAgreed] = useState(false);
   const [courierShippingFee, setCourierShippingFee] = useState<number | null>(null);
+  const [courierLabel, setCourierLabel] = useState<string>('');
+  const [courierEta, setCourierEta] = useState<string>('');
   const [courierQuoteLoading, setCourierQuoteLoading] = useState(false);
   const [courierQuoteError, setCourierQuoteError] = useState('');
   const [sslGatewayUrl, setSslGatewayUrl] = useState<string | null>(null);
@@ -262,7 +392,7 @@ export default function CheckoutPage() {
       return;
     }
     const addr = addresses.find((a) => a.id === selectedAddressId);
-    if (!addr?.pathaoCityId || !addr?.pathaoZoneId) {
+    if (!addr) {
       setCourierShippingFee(null);
       setCourierQuoteError('');
       return;
@@ -277,13 +407,17 @@ export default function CheckoutPage() {
       })
       .then((r) => {
         if (cancelled) return;
-        const price = Number(r.data?.quote?.price);
-        setCourierShippingFee(Number.isFinite(price) ? price : null);
+        const q = r.data?.quote;
+        const price = Number(q?.price);
+        setCourierShippingFee(Number.isFinite(price) && price > 0 ? price : null);
+        setCourierLabel(q?.providerLabel ? String(q.providerLabel) : '');
+        setCourierEta(q?.estimatedDays ? String(q.estimatedDays) : '');
       })
       .catch(() => {
         if (cancelled) return;
-        // Keep cart preview shipping (৳25) when Pathao is down; never show axios 404 text.
         setCourierShippingFee(null);
+        setCourierLabel('');
+        setCourierEta('');
         setCourierQuoteError('');
       })
       .finally(() => {
@@ -299,6 +433,8 @@ export default function CheckoutPage() {
     const ob = appliedObPoints?.bdtDiscount ?? 0;
     const base = previewOrderTotals(activeCart.subtotal, appliedCoupon, ob, {
       retailQuantityOrder: activeCart.retailQuantityOrder,
+      vatRate: liveVatRate,
+      priceInclusive: livePriceInclusive,
     });
     if (courierShippingFee == null || base.shippingFee === 0) return base;
     const delta = courierShippingFee - base.shippingFee;
@@ -307,7 +443,7 @@ export default function CheckoutPage() {
       shippingFee: courierShippingFee,
       total: Math.max(0, base.total + delta),
     };
-  }, [activeCart, appliedCoupon, appliedObPoints, courierShippingFee]);
+  }, [activeCart, appliedCoupon, appliedObPoints, courierShippingFee, liveVatRate, livePriceInclusive]);
 
   const orderTotal = totalsPreview?.total ?? 0;
   const displayShippingFee = totalsPreview?.shippingFee ?? 0;
@@ -379,14 +515,19 @@ export default function CheckoutPage() {
   }, []);
 
   const couponMutation = useMutation({
-    mutationFn: (code: string) => cartApi.applyCoupon(code).then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number } }),
+    mutationFn: (code: string) =>
+      cartApi
+        .applyCoupon(code)
+        .then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number; minOrder?: number } }),
     onSuccess: (data) => {
       setAppliedCoupon(data.coupon);
       setCouponInput('');
+      setCouponError('');
       setError('');
     },
     onError: (e: unknown) => {
-      setError((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? tc('error'));
+      const msg = (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? tc('error');
+      setCouponError(msg);
     },
   });
 
@@ -399,6 +540,7 @@ export default function CheckoutPage() {
         .place({
           shippingAddressId: selectedAddressId,
           paymentMethod,
+          couponCode: appliedCoupon?.code,
           couponId: appliedCoupon?.id,
           obPointsToRedeem: appliedObPoints?.points ?? 0,
           notes,
@@ -711,28 +853,33 @@ export default function CheckoutPage() {
           />
           <span>
             I have read and agree to the{' '}
-            <Link href={`/${locale}/policies/terms`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/terms`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('termsConditions')}
             </Link>
             {', '}
-            <Link href={`/${locale}/policies/privacy`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/privacy`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('privacyPolicy')}
             </Link>
             {', '}
-            <Link href={`/${locale}/policies/returns`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/returns`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('returnPolicy')}
             </Link>
             {', '}
-            <Link href={`/${locale}/policies/refunds`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/refunds`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('refundPolicy')}
             </Link>
             {' & '}
-            <Link href={`/${locale}/policies/shipping`} className={policyLinkClass}>
+            <Link href={`/${locale}/policies/shipping`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
               {tPolicy('shippingPolicy')}
             </Link>
             .
           </span>
         </label>
+        {!policiesAgreed && !compact && (
+          <p className="mt-1.5 pl-6 text-[11px] font-medium text-amber-700">
+            Required before placing your order.
+          </p>
+        )}
       </div>
     );
   };
@@ -776,31 +923,52 @@ export default function CheckoutPage() {
         </ul>
 
         <div className="space-y-1.5 border-t border-border pt-3 text-xs sm:space-y-2 sm:pt-4 sm:text-sm">
-          {totalsPreview && totalsPreview.discount > 0 && (
-            <>
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t('lineItemsGross')}</span>
-                <span className="font-medium text-foreground">
-                  {tc('taka')}
-                  {(activeCart?.subtotal ?? 0).toLocaleString()}
-                </span>
-              </div>
-              <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
-                <span>{t('lineCoupon')}</span>
-                <span>
-                  −{tc('taka')}
-                  {totalsPreview.discount.toLocaleString()}
-                </span>
-              </div>
-            </>
-          )}
           <div className="flex justify-between text-muted-foreground">
-            <span>{t('lineMerchandise')}</span>
+            <span>{locale === 'bn' ? 'পণ্যের মূল্য' : 'Product subtotal'}</span>
             <span className="font-medium text-foreground">
               {tc('taka')}
-              {(totalsPreview?.taxableAmount ?? activeCart?.subtotal ?? 0).toLocaleString()}
+              {(activeCart?.subtotal ?? 0).toLocaleString()}
             </span>
           </div>
+          {totalsPreview && totalsPreview.discount > 0 && (
+            <div className="flex justify-between text-emerald-600">
+              <span>{t('lineCoupon')}</span>
+              <span>
+                −{tc('taka')}
+                {totalsPreview.discount.toLocaleString()}
+              </span>
+            </div>
+          )}
+          {showVatOnCheckout && (totalsPreview?.gst ?? 0) > 0 && totalsPreview?.vatInclusive && (
+            <div className="flex justify-between text-[11px] text-muted-foreground">
+              <span>
+                {locale === 'bn'
+                  ? `মূল্যের মধ্যে ভ্যাট অন্তর্ভুক্ত (${formatVatPercent(totalsPreview.vatRate)}%)`
+                  : `Includes VAT (${formatVatPercent(totalsPreview.vatRate)}%)`}
+              </span>
+              <span>
+                {tc('taka')}
+                {(totalsPreview?.gst ?? 0).toLocaleString()}
+              </span>
+            </div>
+          )}
+          {(totalsPreview?.gst ?? 0) > 0 && !totalsPreview?.vatInclusive && (
+            <div className="flex justify-between text-muted-foreground">
+              <span>
+                {t('lineVat')} ({formatVatPercent(totalsPreview?.vatRate ?? liveVatRate)}%)
+              </span>
+              <span className="font-medium text-foreground">
+                +{tc('taka')}
+                {(totalsPreview?.gst ?? 0).toLocaleString()}
+              </span>
+            </div>
+          )}
+          {showVatOnCheckout && (totalsPreview?.gst ?? 0) === 0 && (
+            <div className="flex justify-between text-muted-foreground">
+              <span>{t('lineVat')}</span>
+              <span className="font-medium text-emerald-600">{t('vatWaived')}</span>
+            </div>
+          )}
           {appliedObPoints && (
             <div className="flex justify-between text-primary">
               <span>{t('lineObPoints')}</span>
@@ -816,12 +984,21 @@ export default function CheckoutPage() {
               {courierQuoteLoading && displayShippingFee > 0 ? (
                 <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Verifying delivery…</span>
               ) : displayShippingFee === 0 ? (
-                <span className="text-emerald-600 dark:text-emerald-400">{t('freeShipping')}</span>
+                <span className="text-emerald-600">{t('freeShipping')}</span>
               ) : (
                 `${tc('taka')}${displayShippingFee.toLocaleString()}`
               )}
             </span>
           </div>
+          {courierLabel ? (
+            <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+              <span className="inline-flex items-center gap-1.5">
+                <Truck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                {courierLabel}
+              </span>
+              {courierEta ? <span>Est. {courierEta}</span> : null}
+            </div>
+          ) : null}
           {(() => {
             const subtotal = Number(activeCart?.subtotal ?? 0);
             const threshold = checkoutMeta.freeFeesThreshold;
@@ -845,26 +1022,8 @@ export default function CheckoutPage() {
               {t('payLaterSub')}
             </p>
           ) : null}
-          <div className="flex justify-between text-muted-foreground">
-            <span>{t('lineVat')}</span>
-            <span className="font-medium text-foreground">
-              {(totalsPreview?.gst ?? 0) === 0 ? (
-                <span className="text-emerald-600 dark:text-emerald-400">{t('vatWaived')}</span>
-              ) : (
-                <>
-                  {tc('taka')}
-                  {(totalsPreview?.gst ?? activeCart?.gst ?? 0).toLocaleString()}
-                </>
-              )}
-            </span>
-          </div>
-          {(totalsPreview?.gst ?? 0) > 0 && (
-          <div className="flex justify-between text-xs text-muted-foreground/80">
-            <span>{t('lineVatHint', { pct: formatVatPercent(checkoutMeta.gstRate) })}</span>
-          </div>
-          )}
           {savingsLine > 0 && (
-            <div className="flex justify-between rounded-lg bg-emerald-500/10 px-2 py-1.5 text-emerald-800 dark:text-emerald-200">
+            <div className="flex justify-between rounded-lg bg-emerald-500/10 px-2 py-1.5 text-emerald-800">
               <span className="font-medium">{t('lineSavings')}</span>
               <span className="font-bold">
                 {tc('taka')}
@@ -892,7 +1051,16 @@ export default function CheckoutPage() {
           <div className="flex gap-2">
             <input
               value={couponInput}
-              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setCouponInput(e.target.value.toUpperCase());
+                if (couponError) setCouponError('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && couponInput.trim() && !couponMutation.isPending) {
+                  e.preventDefault();
+                  couponMutation.mutate(couponInput.trim());
+                }
+              }}
               placeholder={t('couponPlaceholder')}
               className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm uppercase"
             />
@@ -902,17 +1070,36 @@ export default function CheckoutPage() {
               onClick={() => couponMutation.mutate(couponInput.trim())}
               className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50 sm:px-4"
             >
-              {t('applyCoupon')}
+              {couponMutation.isPending ? '…' : t('applyCoupon')}
             </button>
           </div>
+          {couponError ? (
+            <p className="mt-1.5 text-xs font-medium text-destructive">{couponError}</p>
+          ) : null}
           {appliedCoupon && (
-            <button
-              type="button"
-              onClick={() => setAppliedCoupon(null)}
-              className="mt-2 text-xs font-medium text-destructive hover:underline"
-            >
-              {t('removeCoupon')} ({appliedCoupon.code})
-            </button>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs">
+              <span className="font-semibold text-emerald-800">
+                {appliedCoupon.minOrder && (activeCart?.subtotal ?? 0) < appliedCoupon.minOrder
+                  ? `${appliedCoupon.code} requires min order ${tc('taka')}${appliedCoupon.minOrder.toLocaleString()}`
+                  : appliedCoupon.type === 'free_shipping'
+                    ? `✓ ${appliedCoupon.code} applied (Free Shipping)`
+                    : appliedCoupon.type === 'free_fees'
+                      ? `✓ ${appliedCoupon.code} applied (All Fees Waived)`
+                      : appliedCoupon.type === 'free_vat'
+                        ? `✓ ${appliedCoupon.code} applied (VAT Waived)`
+                        : `✓ ${appliedCoupon.code} applied${totalsPreview && totalsPreview.discount > 0 ? ` (−${tc('taka')}${totalsPreview.discount.toLocaleString()})` : ''}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAppliedCoupon(null);
+                  setCouponError('');
+                }}
+                className="shrink-0 font-medium text-destructive hover:underline"
+              >
+                {t('removeCoupon')}
+              </button>
+            </div>
           )}
         </div>
 
@@ -1082,7 +1269,15 @@ export default function CheckoutPage() {
             />
           </div>
 
-          {couponVariant === 'A' && <CheckoutCouponSlider onPickCode={(code) => setCouponInput(code)} />}
+          <CheckoutCouponSlider
+            appliedCode={appliedCoupon?.code}
+            onPickCode={(code) => {
+              setCouponInput(code);
+              setCouponError('');
+              setError('');
+              couponMutation.mutate(code);
+            }}
+          />
 
           <CheckoutRecommendations />
         </div>

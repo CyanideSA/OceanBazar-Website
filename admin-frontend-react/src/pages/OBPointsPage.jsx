@@ -36,10 +36,17 @@ export default function OBPointsPage() {
   const [adjustModal, setAdjustModal] = useState(null);
   const [adjustForm, setAdjustForm] = useState({ points: '', note: '' });
   const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState("points");
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-ob-points'],
     queryFn: () => api.get('/api/admin/ob-points').then(r => r.data),
+  });
+
+  const { data: referralsData, isLoading: referralsLoading } = useQuery({
+    queryKey: ['admin-referrals', search],
+    queryFn: () => api.get('/api/admin/referrals', { params: search ? { q: search } : undefined }).then(r => r.data),
+    enabled: activeTab === 'referrals',
   });
 
   const adjustMutation = useMutation({
@@ -70,11 +77,142 @@ export default function OBPointsPage() {
             <FiAward size={24} />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-crm-text-bright tracking-tight">Bloom Points</h2>
-            <p className="text-crm-text-dim text-sm">ব্লুম পয়েন্ট — customer loyalty balances and tiers</p>
+            <h2 className="text-2xl font-bold text-crm-text-bright tracking-tight">Bloom Points & Referrals</h2>
+            <p className="text-crm-text-dim text-sm">ব্লুম পয়েন্ট — customer loyalty balances, tiers, and referral tracking</p>
           </div>
         </div>
+        <div className="inline-flex rounded-xl border border-crm-border bg-crm-bg-alt p-1 gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('points')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${activeTab === 'points' ? 'bg-crm-primary text-white' : 'text-crm-text-dim hover:text-crm-text-bright'}`}
+          >
+            Loyalty Points
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('referrals')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${activeTab === 'referrals' ? 'bg-crm-primary text-white' : 'text-crm-text-dim hover:text-crm-text-bright'}`}
+          >
+            Referral Tracking
+          </button>
+        </div>
       </div>
+
+      {activeTab === 'referrals' ? (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[
+              { label: 'Active Codes', val: referralsData?.summary?.totalCodes ?? 0 },
+              { label: 'Link Clicks', val: referralsData?.summary?.totalClicks ?? 0 },
+              { label: 'Referred Signups', val: referralsData?.summary?.totalSignups ?? 0 },
+              { label: 'Points Awarded', val: (referralsData?.summary?.totalPointsAwarded ?? 0).toLocaleString() },
+            ].map((k) => (
+              <div key={k.label} className="crm-card">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-crm-text-dim mb-1">{k.label}</p>
+                <p className="text-2xl font-bold text-crm-text-bright tabular-nums">{k.val}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="crm-card flex items-center gap-4">
+            <div className="relative flex-1 min-w-[240px]">
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-crm-text-muted" />
+              <input
+                type="text"
+                placeholder="Search referral code, referrer, or referred customer..."
+                className="crm-input pl-10"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="crm-table-container">
+            <div className="px-5 py-3 border-b border-crm-border font-bold text-sm text-crm-text-bright">
+              Referral Signups History
+            </div>
+            {referralsLoading ? (
+              <div className="p-16 flex justify-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-crm-primary"></div>
+              </div>
+            ) : (
+              <table className="crm-table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Referrer</th>
+                    <th>New Customer</th>
+                    <th>Points Awarded</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(referralsData?.events || []).length === 0 ? (
+                    <tr>
+                      <td colSpan="5" className="text-center py-10 text-crm-text-dim">No referral signups recorded yet</td>
+                    </tr>
+                  ) : (
+                    (referralsData?.events || []).map((ev) => (
+                      <tr key={ev.id}>
+                        <td><span className="font-mono font-bold text-crm-primary">{ev.code}</span></td>
+                        <td>
+                          <p className="font-medium text-crm-text-bright">{ev.referrer?.name}</p>
+                          <p className="text-[10px] text-crm-text-dim">{ev.referrer?.email || ev.referrer?.id}</p>
+                        </td>
+                        <td>
+                          <p className="font-medium text-crm-text-bright">{ev.referred?.name}</p>
+                          <p className="text-[10px] text-crm-text-dim">{ev.referred?.email || ev.referred?.phone || ev.referred?.id}</p>
+                        </td>
+                        <td className="font-bold text-emerald-500">+{ev.pointsAwarded} pts</td>
+                        <td className="text-xs text-crm-text-dim">{new Date(ev.createdAt).toLocaleDateString()}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className="crm-table-container">
+            <div className="px-5 py-3 border-b border-crm-border font-bold text-sm text-crm-text-bright">
+              Top Referrers Leaderboard
+            </div>
+            <table className="crm-table">
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th>Referral Code</th>
+                  <th>Clicks</th>
+                  <th>Signups</th>
+                  <th>Total Earned</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(referralsData?.topReferrers || []).length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="text-center py-8 text-crm-text-dim">No referral codes generated yet</td>
+                  </tr>
+                ) : (
+                  (referralsData?.topReferrers || []).map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <p className="font-medium text-crm-text-bright">{r.userName}</p>
+                        <p className="text-[10px] text-crm-text-dim">{r.userEmail || r.userPhone}</p>
+                      </td>
+                      <td><span className="font-mono font-bold text-crm-primary">{r.code}</span></td>
+                      <td className="tabular-nums">{r.clickCount}</td>
+                      <td className="font-bold tabular-nums">{r.signupCount}</td>
+                      <td className="font-bold text-crm-primary tabular-nums">{r.earnedPoints.toLocaleString()} pts</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+      <>
 
       {/* Tier Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -177,6 +315,8 @@ export default function OBPointsPage() {
       </div>
 
       {/* Adjust Modal */}
+      </>
+      )}
       <AnimatePresence>
         {adjustModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

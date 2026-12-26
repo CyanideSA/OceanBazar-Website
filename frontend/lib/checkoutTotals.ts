@@ -1,6 +1,12 @@
 import { calculateOrderTotals, GST_RATE, BASE_SHIPPING_FEE, BASE_SERVICE_FEE, FREE_FEES_THRESHOLD } from '@/lib/pricing';
 
-export type CouponPreview = { type: string; value: number };
+export type CouponPreview = { type: string; value: number; minOrder?: number };
+
+export function isCouponEligibleForSubtotal(subtotal: number, coupon: CouponPreview | null): boolean {
+  if (!coupon) return false;
+  if (coupon.minOrder != null && coupon.minOrder > 0 && subtotal < coupon.minOrder) return false;
+  return true;
+}
 
 export function couponWaivers(type: string | null | undefined): {
   freeShipping: boolean;
@@ -17,9 +23,14 @@ export function couponWaivers(type: string | null | undefined): {
 
 /** Match backend order coupon logic. */
 export function couponDiscountAmount(subtotal: number, coupon: CouponPreview | null): number {
-  if (!coupon) return 0;
-  if (coupon.type === 'percent') return Math.round(((subtotal * coupon.value) / 100) * 100) / 100;
-  if (coupon.type === 'fixed') return coupon.value;
+  if (!coupon || !isCouponEligibleForSubtotal(subtotal, coupon)) return 0;
+  if (coupon.type === 'percent') {
+    const pct = Math.min(100, Math.max(0, Number(coupon.value) || 0));
+    return Math.min(subtotal, Math.round(((subtotal * pct) / 100) * 100) / 100);
+  }
+  if (coupon.type === 'fixed') {
+    return Math.min(subtotal, Math.max(0, Number(coupon.value) || 0));
+  }
   return 0;
 }
 
@@ -27,16 +38,22 @@ export function previewOrderTotals(
   merchandiseSubtotal: number,
   coupon: CouponPreview | null,
   obBdtDiscount: number,
-  extras?: { retailQuantityOrder?: boolean },
+  extras?: {
+    retailQuantityOrder?: boolean;
+    vatRate?: number;
+    priceInclusive?: boolean;
+  },
 ) {
-  const cDisc = couponDiscountAmount(merchandiseSubtotal, coupon);
-  const w = couponWaivers(coupon?.type);
+  const eligible = isCouponEligibleForSubtotal(merchandiseSubtotal, coupon);
+  const cDisc = eligible ? couponDiscountAmount(merchandiseSubtotal, coupon) : 0;
+  const w = eligible ? couponWaivers(coupon?.type) : { freeShipping: false, freeService: false, freeVat: false };
   const totals = calculateOrderTotals(merchandiseSubtotal, cDisc, obBdtDiscount, {
     couponFreeShipping: w.freeShipping,
     couponFreeService: w.freeService,
     couponFreeVat: w.freeVat,
     retailQuantityOrder: extras?.retailQuantityOrder,
-    priceInclusive: true,
+    vatRate: extras?.vatRate,
+    priceInclusive: extras?.priceInclusive ?? true,
   });
   return totals;
 }

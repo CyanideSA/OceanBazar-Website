@@ -253,7 +253,7 @@ export const adminApi = {
     return api
       .post("/api/admin/media/upload", formData, {
         headers: { "Content-Type": "multipart/form-data" },
-        timeout: 120000,
+        timeout: 180000,
       })
       .then((r) => r.data);
   },
@@ -262,7 +262,8 @@ export const adminApi = {
     formData.append("file", file);
     return api
       .post("/api/admin/products/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" }
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 180000,
       })
       .then((r) => r.data);
   },
@@ -315,7 +316,8 @@ export const adminApi = {
     formData.append("assetType", assetType);
     formData.append("isPrimary", String(isPrimary));
     return api.post(`/api/admin/products/${productId}/assets/upload`, formData, {
-      headers: { "Content-Type": "multipart/form-data" }
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 180000,
     }).then((r) => r.data);
   },
   updateProductAsset: (productId, assetId, payload) =>
@@ -342,13 +344,43 @@ export const adminApi = {
     api.put(`/api/admin/products/${productId}/tags`, { tagIds }).then((r) => r.data),
 
   trustBadges: () => api.get("/api/admin/trust-badges").then((r) => r.data),
+  trustBadge: (id) => api.get(`/api/admin/trust-badges/${id}`).then((r) => r.data),
   createTrustBadge: (payload) => api.post("/api/admin/trust-badges", payload).then((r) => r.data),
   updateTrustBadge: (id, payload) => api.put(`/api/admin/trust-badges/${id}`, payload).then((r) => r.data),
   deleteTrustBadge: (id) => api.delete(`/api/admin/trust-badges/${id}`).then((r) => r.data),
+  reorderTrustBadges: (ids) => api.put("/api/admin/trust-badges/reorder", { ids }).then((r) => r.data),
+  seedDemoTrustBadges: () => api.post("/api/admin/trust-badges/seed-demo").then((r) => r.data),
   productTrustBadges: (productId) =>
     api.get(`/api/admin/products/${productId}/trust-badges`).then((r) => r.data),
   setProductTrustBadges: (productId, badgeIds) =>
     api.put(`/api/admin/products/${productId}/trust-badges`, { badgeIds }).then((r) => r.data),
+
+  blogPosts: (params) => api.get("/api/admin/blog/posts", { params: params || {} }).then((r) => r.data),
+  blogPost: (id) => api.get(`/api/admin/blog/posts/${id}`).then((r) => r.data),
+  createBlogPost: (payload) => api.post("/api/admin/blog/posts", payload).then((r) => r.data),
+  updateBlogPost: (id, payload) => api.put(`/api/admin/blog/posts/${id}`, payload).then((r) => r.data),
+  toggleBlogPostPin: (id, payload) => api.patch(`/api/admin/blog/posts/${id}/pin`, payload || {}).then((r) => r.data),
+  reorderPinnedBlogPosts: (ids) => api.put("/api/admin/blog/posts/pins/reorder", { ids }).then((r) => r.data),
+  duplicateBlogPost: (id) => api.post(`/api/admin/blog/posts/${id}/duplicate`).then((r) => r.data),
+  deleteBlogPost: (id) => api.delete(`/api/admin/blog/posts/${id}`).then((r) => r.data),
+
+  blogGroups: () => api.get("/api/admin/blog/groups").then((r) => r.data),
+  blogGroup: (id) => api.get(`/api/admin/blog/groups/${id}`).then((r) => r.data),
+  createBlogGroup: (payload) => api.post("/api/admin/blog/groups", payload).then((r) => r.data),
+  updateBlogGroup: (id, payload) => api.put(`/api/admin/blog/groups/${id}`, payload).then((r) => r.data),
+  deleteBlogGroup: (id) => api.delete(`/api/admin/blog/groups/${id}`).then((r) => r.data),
+  reorderBlogGroups: (ids) => api.put("/api/admin/blog/groups/reorder", { ids }).then((r) => r.data),
+  setBlogGroupPosts: (id, postIds) => api.put(`/api/admin/blog/groups/${id}/posts`, { postIds }).then((r) => r.data),
+
+  blogComments: (params) => api.get("/api/admin/blog/comments", { params: params || {} }).then((r) => r.data),
+  replyBlogComment: (id, body) => api.post(`/api/admin/blog/comments/${id}/reply`, { body }).then((r) => r.data),
+  setBlogCommentStatus: (id, status) => api.patch(`/api/admin/blog/comments/${id}/status`, { status }).then((r) => r.data),
+  deleteBlogComment: (id) => api.delete(`/api/admin/blog/comments/${id}`).then((r) => r.data),
+
+  productBlogPosts: (productId) =>
+    api.get(`/api/admin/products/${productId}/blog-posts`).then((r) => r.data),
+  setProductBlogPosts: (productId, postIds) =>
+    api.put(`/api/admin/products/${productId}/blog-posts`, { postIds }).then((r) => r.data),
 
   catalogSearch: (q) => api.get("/api/admin/search", { params: { q } }).then((r) => r.data),
 
@@ -473,7 +505,7 @@ export const adminApi = {
   updateGlobalSettings: (payload) => api.put("/api/admin/global-settings", payload).then((r) => r.data),
   testSslcommerz: () => api.post("/api/admin/global-settings/sslcommerz/test").then((r) => r.data),
 
-  // ─── Microsoft 365 email ───────────────────────────────────────────────
+  // ─── Email inbox (Brevo SMTP) ──────────────────────────────────────────
   emailStatus: () => api.get("/api/admin/email/status").then((r) => r.data),
   emailSyncThemePhotos: () => api.post("/api/admin/email/sync-theme-photos").then((r) => r.data),
   emailLogs: (params) => api.get("/api/admin/email/logs", { params: params || {} }).then((r) => r.data),
@@ -524,9 +556,6 @@ export const adminApi = {
   integrationsStatus: () => api.get("/api/admin/integrations/status").then((r) => r.data),
   googleAnalyticsInsights: (params) => api.get("/api/admin/integrations/google/analytics", { params: params || {} }).then((r) => r.data),
   googleMerchantSync: () => api.post("/api/admin/integrations/google/merchant/sync").then((r) => r.data),
-  microsoftDirectory: () => api.get("/api/admin/integrations/microsoft/directory").then((r) => r.data),
-  microsoftCalendarCreate: (payload) => api.post("/api/admin/integrations/microsoft/calendar/events", payload).then((r) => r.data),
-  microsoftDriveUpload: (payload) => api.post("/api/admin/integrations/microsoft/drive/upload", payload).then((r) => r.data),
 
   // ─── SEO automation ────────────────────────────────────────────────────
   seoOverview: () => api.get("/api/admin/seo/overview").then((r) => r.data),
@@ -663,14 +692,14 @@ export const adminApi = {
     fd.append("file", file);
     if (folder) fd.append("folder", folder);
     if (tags) fd.append("tags", tags);
-    return api.post("/api/admin/media/upload", fd, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data);
+    return api.post("/api/admin/media/upload", fd, { headers: { "Content-Type": "multipart/form-data" }, timeout: 180000 }).then((r) => r.data);
   },
   mediaUploadMultiple: (files, folder, tags) => {
     const fd = new FormData();
     files.forEach((f) => fd.append("files", f));
     if (folder) fd.append("folder", folder);
     if (tags) fd.append("tags", tags);
-    return api.post("/api/admin/media/upload-multiple", fd, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data);
+    return api.post("/api/admin/media/upload-multiple", fd, { headers: { "Content-Type": "multipart/form-data" }, timeout: 180000 }).then((r) => r.data);
   },
   mediaList: (params) => api.get("/api/admin/media/list", { params: params || {} }).then((r) => r.data),
   mediaDelete: (publicId, resourceType, url) => {
@@ -683,6 +712,9 @@ export const adminApi = {
   mediaTransformUrl: (payload) => api.post("/api/admin/media/transform-url", payload).then((r) => r.data),
   mediaRename: (fromPublicId, toPublicId) => api.post("/api/admin/media/rename", { fromPublicId, toPublicId }).then((r) => r.data),
 
+  productOptions: (productId) => api.get(`/api/admin/products/${productId}/options`).then((r) => r.data),
+  replaceProductOptions: (productId, options) =>
+    api.put(`/api/admin/products/${productId}/options`, { options: Array.isArray(options) ? options : [] }).then((r) => r.data),
   productVariants: (productId) => api.get(`/api/admin/products/${productId}/variants`).then((r) => r.data),
   createProductVariant: (productId, payload) =>
     api.post(`/api/admin/products/${productId}/variants`, payload).then((r) => r.data?.variant ?? r.data),
@@ -730,6 +762,68 @@ export const adminApi = {
         : [];
       return { ...data, products };
     }),
+
+  // ─── Blooming Buy 22-Feature Growth, Ops, Profit & Protection API ────────
+  growthOpsGetConfig: () => api.get("/api/admin/growth-ops/config").then((r) => r.data),
+  growthOpsSaveConfig: (payload) => api.put("/api/admin/growth-ops/config", payload).then((r) => r.data),
+  growthOpsTestTelegram: (payload) => api.post("/api/admin/growth-ops/telegram/test", payload || {}).then((r) => r.data),
+  growthOpsTestSms: (payload) => api.post("/api/admin/growth-ops/sms/test", payload).then((r) => r.data),
+
+  growthOpsFraudCheck: (phone, refresh = false) =>
+    api.get(`/api/admin/growth-ops/fraud-check/${encodeURIComponent(phone)}`, { params: refresh ? { refresh: 1 } : {} }).then((r) => r.data),
+  growthOpsBlockedPhones: () => api.get("/api/admin/growth-ops/blocked-phones").then((r) => r.data),
+  growthOpsBlockPhone: (payload) => api.post("/api/admin/growth-ops/blocked-phones", payload).then((r) => r.data),
+  growthOpsUnblockPhone: (id) => api.delete(`/api/admin/growth-ops/blocked-phones/${id}`).then((r) => r.data),
+
+  growthOpsIncompleteOrders: (params) => api.get("/api/admin/growth-ops/incomplete-orders", { params: params || {} }).then((r) => r.data),
+  growthOpsUpdateIncomplete: (id, payload) => api.patch(`/api/admin/growth-ops/incomplete-orders/${id}`, payload).then((r) => r.data),
+  growthOpsConvertIncomplete: (id, payload) => api.post(`/api/admin/growth-ops/incomplete-orders/${id}/convert`, payload || {}).then((r) => r.data),
+  growthOpsDeleteIncomplete: (id) => api.delete(`/api/admin/growth-ops/incomplete-orders/${id}`).then((r) => r.data),
+
+  growthOpsCreateManualOrder: (payload) => api.post("/api/admin/growth-ops/orders/manual", payload).then((r) => r.data),
+  growthOpsEditOrder: (id, payload) => api.patch(`/api/admin/growth-ops/orders/${id}/edit`, payload).then((r) => r.data),
+  growthOpsOrderProfit: (id) => api.get(`/api/admin/growth-ops/orders/${id}/profit`).then((r) => r.data),
+  growthOpsBookSteadfast: (id, payload) => api.post(`/api/admin/growth-ops/orders/${id}/book-steadfast`, payload || {}).then((r) => r.data),
+  growthOpsTrashOrder: (id) => api.post(`/api/admin/growth-ops/orders/${id}/trash`).then((r) => r.data),
+  growthOpsTrashedOrders: () => api.get("/api/admin/growth-ops/orders/trash").then((r) => r.data),
+  growthOpsRestoreOrder: (id) => api.post(`/api/admin/growth-ops/orders/${id}/restore`).then((r) => r.data),
+  growthOpsCatalogBroadcast: (payload) => api.post("/api/admin/growth-ops/catalog-broadcast", payload).then((r) => r.data),
+
+  growthOpsPnl: (params) => api.get("/api/admin/growth-ops/pnl", { params: params || {} }).then((r) => r.data),
+  growthOpsExpenses: (params) => api.get("/api/admin/growth-ops/expenses", { params: params || {} }).then((r) => r.data),
+  growthOpsCreateExpense: (payload) => api.post("/api/admin/growth-ops/expenses", payload).then((r) => r.data),
+  growthOpsDeleteExpense: (id) => api.delete(`/api/admin/growth-ops/expenses/${id}`).then((r) => r.data),
+
+  growthOpsStockForecast: () => api.get("/api/admin/growth-ops/stock-forecast").then((r) => r.data),
+  growthOpsCustomers360: (params) => api.get("/api/admin/growth-ops/customers-360", { params: params || {} }).then((r) => r.data),
+
+  growthOpsSynonyms: (params) => api.get("/api/admin/growth-ops/synonyms", { params: params || {} }).then((r) => r.data),
+  growthOpsSaveSynonym: (payload) => api.post("/api/admin/growth-ops/synonyms", payload).then((r) => r.data),
+  growthOpsDeleteSynonym: (id) => api.delete(`/api/admin/growth-ops/synonyms/${id}`).then((r) => r.data),
+  growthOpsSeedSynonyms: () => api.post("/api/admin/growth-ops/synonyms/seed-defaults").then((r) => r.data),
+
+  growthOpsLandingPages: () => api.get("/api/admin/growth-ops/landing-pages").then((r) => r.data),
+  growthOpsCreateLandingPage: (payload) => api.post("/api/admin/growth-ops/landing-pages", payload).then((r) => r.data),
+  growthOpsUpdateLandingPage: (id, payload) => api.put(`/api/admin/growth-ops/landing-pages/${id}`, payload).then((r) => r.data),
+  growthOpsDeleteLandingPage: (id) => api.delete(`/api/admin/growth-ops/landing-pages/${id}`).then((r) => r.data),
+
+  growthOpsAdsPages: () => api.get("/api/admin/growth-ops/ads-pages").then((r) => r.data),
+  growthOpsCreateAdsPage: (payload) => api.post("/api/admin/growth-ops/ads-pages", payload).then((r) => r.data),
+  growthOpsUpdateAdsPage: (id, payload) => api.put(`/api/admin/growth-ops/ads-pages/${id}`, payload).then((r) => r.data),
+  growthOpsDeleteAdsPage: (id) => api.delete(`/api/admin/growth-ops/ads-pages/${id}`).then((r) => r.data),
+
+  growthOpsRedirects: () => api.get("/api/admin/growth-ops/redirects").then((r) => r.data),
+  growthOpsSaveRedirect: (payload) => api.post("/api/admin/growth-ops/redirects", payload).then((r) => r.data),
+  growthOpsDeleteRedirect: (id) => api.delete(`/api/admin/growth-ops/redirects/${id}`).then((r) => r.data),
+
+  growthOpsModerateReview: (id, payload) => api.post(`/api/admin/growth-ops/reviews/${id}/moderate`, payload).then((r) => r.data),
+  growthOpsRevokeAdminSessions: (adminId) => api.post(`/api/admin/growth-ops/team/${adminId}/revoke-sessions`).then((r) => r.data),
+  growthOpsBackups: () => api.get("/api/admin/growth-ops/backups").then((r) => r.data),
+
+  // ─── Self-Service Own Account & Username Editing (ALL Admin CRM members) ─
+  getMyProfile: () => api.get("/api/admin/governance/me").then((r) => r.data),
+  updateMyProfile: (payload) => api.put("/api/admin/governance/me", payload).then((r) => r.data),
+  changeMyPassword: (payload) => api.put("/api/admin/governance/me/password", payload).then((r) => r.data),
 };
 
 export async function safeApiCall(promise) {

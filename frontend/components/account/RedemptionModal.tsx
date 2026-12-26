@@ -49,7 +49,7 @@ export default function RedemptionModal() {
             <div className="text-5xl mb-4">✅</div>
             <h3 className="text-xl font-bold text-foreground mb-2">{t('redeemSuccess')}</h3>
             <p className="text-muted-foreground">
-              {selected?.toLocaleString()} OB = {tc('taka')}{calculateSlabRedemptionValue(selected ?? 0).toLocaleString()} discount applied
+              {selected?.toLocaleString()} Bloom Points = {tc('taka')}{calculateSlabRedemptionValue(selected ?? 0).toLocaleString()} discount applied
             </p>
           </div>
         ) : (
@@ -61,7 +61,7 @@ export default function RedemptionModal() {
 
             <div className="bg-muted/50 rounded-xl px-4 py-3 mb-6 flex justify-between">
               <span className="text-muted-foreground text-sm">{t('balance')}</span>
-              <span className="font-bold text-foreground">{info.balance.toLocaleString()} OB</span>
+              <span className="font-bold text-foreground">{info.balance.toLocaleString()} Bloom Points</span>
             </div>
 
             <p className="text-sm font-medium text-muted-foreground mb-3">{t('selectPackage')}</p>
@@ -83,7 +83,7 @@ export default function RedemptionModal() {
                   <div className="flex items-center gap-3">
                     <span className="text-yellow-500">⭐</span>
                     <div className="text-left">
-                      <p className="font-semibold text-foreground">{opt.points.toLocaleString()} OB</p>
+                      <p className="font-semibold text-foreground">{opt.points.toLocaleString()} Bloom Points</p>
                       <p className="text-xs text-muted-foreground">{info.tier} tier</p>
                     </div>
                   </div>

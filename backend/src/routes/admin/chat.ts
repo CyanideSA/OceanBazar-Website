@@ -8,6 +8,7 @@ import { requireAdmin } from '../../middleware/auth';
 import { routeParam } from '../../utils/params';
 import { emitToRoom, emitToUser, emitBroadcast } from '../../lib/adminEvents';
 import { decorateChatSession, decorateChatSessions } from '../../lib/profileAvatars';
+import { sendMobilePushToUser } from '../../services/fcmPushService';
 
 const router = Router();
 const prismaAny = prisma as any;
@@ -127,6 +128,15 @@ router.post('/sessions/:id/messages', requireAdmin, async (req: Request, res: Re
   await pushMessages(sessionId, [newMsg]);
   emitToUser(session.user_id, 'chat:message', { sessionId, message: newMsg });
   emitToRoom('admin:chat', 'chat:message', { sessionId, message: newMsg });
+  if (session.user_id && /^[A-Za-z0-9]{8}$/.test(String(session.user_id))) {
+    void sendMobilePushToUser(String(session.user_id), {
+      title: `${agentName} · Blooming Buy Support`,
+      body: String(newMsg.message || 'New reply from Blooming Buy support').slice(0, 140),
+      channelId: 'chat',
+      screen: 'chat',
+      entityId: sessionId,
+    }).catch(() => {});
+  }
   res.status(201).json({ message: newMsg });
 });
 

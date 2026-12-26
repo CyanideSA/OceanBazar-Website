@@ -1,20 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Mail, Phone, MapPin, Facebook, Instagram, Youtube, Twitter, MessageCircle, Briefcase } from 'lucide-react';
-import { storefrontApi } from '@/lib/api';
 import LiveChatLink from '@/components/chat/LiveChatLink';
 import Logo from '@/components/shared/Logo';
 import { messengerHref } from '@/lib/brand';
 import { ThreadsIcon } from '@/components/shared/ThreadsIcon';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
-import {
-  STOREFRONT_SETTINGS_QUERY_KEY,
-  coalesceStorefrontSettings,
-} from '@/lib/storefrontSettings';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 
 export default function ContactPageClient({
   initialSettings,
@@ -24,17 +18,7 @@ export default function ContactPageClient({
   const locale = useLocale();
   const t = useTranslations('contact');
 
-  const { data: remoteSettings } = useQuery({
-    queryKey: STOREFRONT_SETTINGS_QUERY_KEY,
-    queryFn: () => storefrontApi.settings().then((r) => r.data),
-    staleTime: 5 * 60 * 1000,
-    initialData: initialSettings,
-  });
-
-  const settings = useMemo(
-    () => coalesceStorefrontSettings(remoteSettings, initialSettings),
-    [remoteSettings, initialSettings]
-  );
+  const { settings } = useStorefrontSettings(initialSettings);
 
   const address = String(settings?.contactAddress || '').trim();
   const email = String(settings?.supportEmail || '').trim();
@@ -51,9 +35,6 @@ export default function ContactPageClient({
 
   const hasChannels = Boolean(address || email || businessEmail || phone);
   const hasContactBlock = Boolean(hasChannels || socials.length);
-
-  useEffect(() => {
-  }, [address, email, businessEmail, phone, socials.length, remoteSettings, initialSettings]);
 
   return (
     <div className="container-tight py-8 sm:py-10">

@@ -7,29 +7,34 @@
 import type { Product } from '@/types';
 
 /** Live storefront origin — structured data must reference the real domain. */
-const SITE_URL = 'https://oceanbazar.com.bd';
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://bloomingbuy.shop').replace(/\/$/, '');
 
 // ─── Organization (homepage) ──────────────────────────────────────────────────
 
-export function OrganizationJsonLd() {
-  const data = {
+export function OrganizationJsonLd({ sameAs = [] }: { sameAs?: string[] }) {
+  const cleanSameAs = sameAs
+    .map((u) => String(u || '').trim())
+    .filter((u) => /^https?:\/\//i.test(u) && !u.toLowerCase().includes('oceanbazar'));
+
+  const data: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: 'Blooming Buy',
+    alternateName: ['BloomingBuy', 'Blooming Buy Bangladesh', 'BloomingBuy Shop'],
     url: SITE_URL,
-    logo: `${SITE_URL}/ob-brand-logo.png?v=10`,
-    sameAs: [
-      'https://www.facebook.com/oceanbazarbd',
-      'https://www.instagram.com/oceanbazarbd',
-    ],
+    logo: `${SITE_URL}/brand/blooming-buy-logo-480.png`,
     contactPoint: {
       '@type': 'ContactPoint',
-      telephone: '+880 1349 358 825',
-      email: 'contact@oceanbazar.com.bd',
+      email: 'contact@bloomingbuy.shop',
+      url: `${SITE_URL}/en/contact`,
       contactType: 'customer service',
+      areaServed: 'BD',
       availableLanguage: ['Bengali', 'English'],
     },
   };
+  if (cleanSameAs.length > 0) {
+    data.sameAs = cleanSameAs;
+  }
   return (
     <script
       type="application/ld+json"
@@ -45,12 +50,13 @@ export function WebSiteJsonLd() {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: 'Blooming Buy',
+    alternateName: 'BloomingBuy',
     url: SITE_URL,
     potentialAction: {
       '@type': 'SearchAction',
       target: {
         '@type': 'EntryPoint',
-        urlTemplate: `${SITE_URL}/en/products?q={search_term_string}`,
+        urlTemplate: `${SITE_URL}/en/products?search={search_term_string}`,
       },
       'query-input': 'required name=search_term_string',
     },
@@ -260,6 +266,65 @@ export function ItemListJsonLd({
       image: p.primaryImage,
     })),
   };
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
+    />
+  );
+}
+
+// ─── BlogPosting / Article (Blooming Blog) ────────────────────────────────────
+
+export function ArticleJsonLd({
+  post,
+  locale = 'en',
+}: {
+  post: {
+    slug: string;
+    title: string;
+    excerpt?: string;
+    coverImageUrl?: string | null;
+    authorName?: string;
+    publishedAt?: string;
+    updatedAt?: string;
+    products?: Array<{ id: string; title: string }>;
+  };
+  locale?: string;
+}) {
+  const url = `${SITE_URL}/${locale}/blog/${post.slug}`;
+  const data: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    description: post.excerpt || post.title,
+    url,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    datePublished: post.publishedAt || new Date().toISOString(),
+    dateModified: post.updatedAt || post.publishedAt || new Date().toISOString(),
+    author: {
+      '@type': 'Organization',
+      name: 'Blooming Buy',
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'Blooming Buy',
+      logo: {
+        '@type': 'ImageObject',
+        url: `${SITE_URL}/brand/blooming-buy-logo-480.png`,
+      },
+    },
+  };
+  if (post.coverImageUrl) {
+    data.image = [post.coverImageUrl];
+  }
+  if (Array.isArray(post.products) && post.products.length > 0) {
+    data.mentions = post.products.map((p) => ({
+      '@type': 'Product',
+      name: p.title,
+      url: `${SITE_URL}/${locale}/product/${p.id}`,
+    }));
+  }
   return (
     <script
       type="application/ld+json"

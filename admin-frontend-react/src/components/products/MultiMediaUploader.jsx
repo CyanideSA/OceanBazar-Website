@@ -1,15 +1,16 @@
 import { useRef, useState } from "react";
-import { FiUpload, FiTrash2, FiFilm, FiImage } from "react-icons/fi";
+import { FiTrash2, FiFilm, FiImage } from "react-icons/fi";
 import { adminApi } from "../../lib/api";
 import { useToast } from "../ToastProvider";
 import { normalizeProductImageUrl } from "../../utils/mediaUrl";
 
 const PREVIEW_MODES = { image: "image", video: "video", banner: "banner" };
+const MAX_BYTES = 50 * 1024 * 1024;
 
 export default function MultiMediaUploader({
   assets,
   onChange,
-  accept = "image/*",
+  accept = "image/*,image/gif,.gif",
   folder = "products",
   maxCount = 20,
   preview = "image",
@@ -17,6 +18,7 @@ export default function MultiMediaUploader({
 }) {
   const toast = useToast();
   const [uploading, setUploading] = useState(false);
+  const [progressText, setProgressText] = useState("");
   const fileRef = useRef(null);
   const dragIdx = useRef(null);
 
@@ -30,20 +32,38 @@ export default function MultiMediaUploader({
     const batch = Array.from(files).slice(0, remaining);
     setUploading(true);
     const next = [...assets];
-    for (const file of batch) {
+    let uploadedCount = 0;
+    for (let idx = 0; idx < batch.length; idx++) {
+      const file = batch[idx];
+      if (file.size > MAX_BYTES) {
+        toast.error(`${file.name} exceeds the 50 MB upload limit`);
+        continue;
+      }
+      setProgressText(`Uploading ${idx + 1}/${batch.length}: ${file.name}…`);
       try {
         const r = await adminApi.uploadMedia(file, folder);
+        const url = r?.secureUrl || r?.url;
+        if (!url) throw new Error("Server returned no file URL");
         next.push({
-          url: r.secureUrl || r.url,
+          url,
           publicId: r.publicId,
           resourceType: r.resourceType || (file.type?.startsWith("video/") ? "video" : "image"),
+          sortOrder: next.length,
           _localName: file.name,
         });
-      } catch {
-        toast.error(`Failed to upload ${file.name}`);
+        uploadedCount++;
+      } catch (err) {
+        const msg = err?.response?.data?.error || err?.message || "Upload failed";
+        toast.error(`Failed to upload ${file.name}`, msg);
       }
     }
-    onChange(next);
+    if (uploadedCount > 0) {
+      onChange(next);
+      toast.success(
+        uploadedCount === 1 ? "Uploaded successfully" : `Uploaded ${uploadedCount} files`
+      );
+    }
+    setProgressText("");
     setUploading(false);
   };
 
@@ -70,7 +90,7 @@ export default function MultiMediaUploader({
     const [moved] = next.splice(dragIdx.current, 1);
     next.splice(idx, 0, moved);
     dragIdx.current = idx;
-    onChange(next);
+    onChange(next.map((a, i) => ({ ...a, sortOrder: i })));
   };
 
   const isVideo = preview === PREVIEW_MODES.video;
@@ -82,8 +102,10 @@ export default function MultiMediaUploader({
       <div
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
-        onClick={() => fileRef.current?.click()}
-        className="border-2 border-dashed border-crm-border-strong rounded-xl p-6 text-center cursor-pointer hover:border-crm-primary hover:bg-crm-primary/5 transition-all group"
+        onClick={() => !uploading && fileRef.current?.click()}
+        className={`border-2 border-dashed border-crm-border-strong rounded-xl p-6 text-center transition-all group ${
+          uploading ? "opacity-70 cursor-wait" : "cursor-pointer hover:border-crm-primary hover:bg-crm-primary/5"
+        }`}
       >
         <Icon size={28} className="mx-auto mb-2 text-crm-text-muted group-hover:text-crm-primary" />
         <p className="text-sm font-semibold text-crm-text">
@@ -92,41 +114,51 @@ export default function MultiMediaUploader({
            "Drop files here or click to select"}
         </p>
         <p className="text-xs text-crm-text-muted mt-1">
-          {hint || (isVideo ? "MP4, MOV, WEBM supported" : isBanner ? "Recommended: 1200x400px" : "Supports JPG, PNG, WEBP")}
+          {hint || (isVideo ? "MP4, MOV, WEBM supported · up to 50 MB" : isBanner ? "Recommended: 1200x400px · JPG, PNG, WEBP, GIF" : "Supports JPG, PNG, WEBP, Animated GIF")}
           {` · Max ${maxCount}`}
         </p>
-        {uploading && <p className="text-xs text-crm-primary mt-2 animate-pulse">Uploading...</p>}
+        {uploading && <p className="text-xs text-crm-primary mt-2 font-medium animate-pulse">{progressText || "Uploading…"}</p>}
         <input ref={fileRef} type="file" multiple accept={accept} className="hidden"
           onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
       </div>
 
       {assets.length > 0 && (
-        <div className={isBanner ? "space-y-2" : "grid grid-cols-4 gap-3"}>
+        <div className={isBanner || isVideo ? "space-y-2" : "grid grid-cols-4 gap-3"}>
           {assets.map((asset, idx) => (
             <div
-              key={idx}
+              key={asset.publicId || asset.url || idx}
               draggable
               onDragStart={() => onDragStart(idx)}
               onDragOver={(e) => onDragOver(e, idx)}
-              className={`relative group rounded-xl overflow-hidden border-2 border-crm-border-strong hover:border-crm-border-strong cursor-grab transition-all ${
-                isBanner ? "flex items-center gap-3 p-2 bg-crm-bg-alt" : ""
+              className={`relative group rounded-xl overflow-hidden border-2 border-crm-border-strong cursor-grab transition-all ${
+                isBanner || isVideo ? "flex items-center gap-3 p-2.5 bg-crm-bg-alt" : ""
               }`}
             >
               {isVideo ? (
-                <div className="w-full aspect-square bg-crm-bg-alt flex flex-col items-center justify-center gap-1">
-                  <FiFilm size={24} className="text-crm-purple" />
-                  <p className="text-[10px] text-crm-text-dim truncate px-2 w-full text-center">
-                    {asset._localName || "Video"}
-                  </p>
-                </div>
+                <>
+                  <video
+                    src={normalizeProductImageUrl ? normalizeProductImageUrl(asset.url) : asset.url}
+                    muted
+                    playsInline
+                    controls
+                    className="w-32 h-20 object-cover rounded-lg bg-black flex-shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-crm-text-bright truncate">{asset._localName || asset.url?.split("/").pop() || "Product Video"}</p>
+                    <p className="text-[11px] text-crm-text-muted">Video #{idx + 1}</p>
+                  </div>
+                </>
               ) : isBanner ? (
                 <>
                   <img
                     src={normalizeProductImageUrl ? normalizeProductImageUrl(asset.url) : asset.url}
-                    alt="" className="w-24 h-14 object-cover rounded bg-crm-bg-hover flex-shrink-0"
+                    alt="" className="w-28 h-16 object-cover rounded-lg bg-crm-bg-hover flex-shrink-0"
                     onError={(e) => { e.target.style.background = "var(--crm-bg-hover)"; }}
                   />
-                  <p className="text-xs text-crm-text truncate flex-1">{asset._localName || "Banner"}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-crm-text-bright truncate">{asset._localName || "Product Banner"}</p>
+                    <p className="text-[11px] text-crm-text-muted">Banner #{idx + 1}</p>
+                  </div>
                 </>
               ) : (
                 <img
@@ -135,13 +167,16 @@ export default function MultiMediaUploader({
                   onError={(e) => { e.target.style.background = "var(--crm-bg-hover)"; }}
                 />
               )}
-              <div className={`${isBanner ? "flex flex-col gap-1 flex-shrink-0" : "absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1"}`}>
-                <button type="button" onClick={(e) => { e.stopPropagation(); move(idx, -1); }} className="text-[10px] bg-white/90 text-black px-2 py-0.5 rounded">Up</button>
-                <button type="button" onClick={(e) => { e.stopPropagation(); move(idx, 1); }} className="text-[10px] bg-white/90 text-black px-2 py-0.5 rounded">Down</button>
-                <button type="button" onClick={(e) => { e.stopPropagation(); setPrimary(idx); }} className="text-[10px] bg-crm-primary text-white px-2 py-0.5 rounded">{asset.isPrimary ? "Primary" : "Set Primary"}</button>
+              <div className={`${isBanner || isVideo ? "flex items-center gap-1.5 flex-shrink-0" : "absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1"}`}>
+                <button type="button" onClick={(e) => { e.stopPropagation(); move(idx, -1); }} disabled={idx === 0} className="text-[10px] bg-white/90 text-black px-2 py-1 rounded disabled:opacity-40">Up</button>
+                <button type="button" onClick={(e) => { e.stopPropagation(); move(idx, 1); }} disabled={idx === assets.length - 1} className="text-[10px] bg-white/90 text-black px-2 py-1 rounded disabled:opacity-40">Down</button>
+                {!isVideo && !isBanner && (
+                  <button type="button" onClick={(e) => { e.stopPropagation(); setPrimary(idx); }} className="text-[10px] bg-crm-primary text-white px-2 py-0.5 rounded">{asset.isPrimary ? "Primary" : "Set Primary"}</button>
+                )}
                 <button type="button" onClick={(e) => { e.stopPropagation(); remove(idx); }}
-                  className={`text-xs ${isBanner ? "text-crm-danger hover:text-crm-danger-hover p-1" : "bg-crm-danger text-white px-2 py-1 rounded font-semibold hover:bg-crm-danger-hover"}`}>
-                  {isBanner ? <FiTrash2 size={14} /> : "Remove"}
+                  className={`text-xs ${isBanner || isVideo ? "text-crm-danger hover:text-crm-danger-hover p-1.5" : "bg-crm-danger text-white px-2 py-1 rounded font-semibold hover:bg-crm-danger-hover"}`}
+                  aria-label="Remove">
+                  {isBanner || isVideo ? <FiTrash2 size={14} /> : "Remove"}
                 </button>
               </div>
             </div>

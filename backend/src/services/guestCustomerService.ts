@@ -6,7 +6,8 @@ import { ensureCustomerForUser } from './customerService';
 import { sendMail, emailWrapper } from './emailService';
 
 const CLIENT = process.env.CLIENT_URL || 'https://bloomingbuy.shop';
-const PRIMARY = '#0D7377';
+const PRIMARY = '#830283';
+const INK_PLUM = '#4B004B';
 
 export function normalizeEmail(email: string | null | undefined): string | null {
   const trimmed = String(email || '').trim().toLowerCase();
@@ -128,9 +129,9 @@ function benefitsListHtml(): string {
     .map(
       (i) => `
     <tr>
-      <td style="padding:10px 0;border-bottom:1px solid #eef2f4;">
-        <div style="font-weight:700;color:#111827;font-size:15px;">${i.title}</div>
-        <div style="color:#6b7280;font-size:13px;margin-top:2px;">${i.desc}</div>
+      <td style="padding:10px 0;border-bottom:1px solid #EFE5D5;">
+        <div style="font-weight:700;color:${INK_PLUM};font-size:15px;">${i.title}</div>
+        <div style="color:#6E5A7A;font-size:13px;margin-top:2px;">${i.desc}</div>
       </td>
     </tr>`,
     )
@@ -145,20 +146,20 @@ export async function sendGuestBenefitsEmail(user: {
   const firstName = (user.name || 'there').split(' ')[0];
   const registerUrl = `${CLIENT.replace(/\/$/, '')}/en/auth/register`;
   const body = `
-    <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">You're shopping as a guest</h2>
-    <p style="color:#374151;font-size:15px;margin:0 0 20px;">
-      Hi ${firstName}, thanks for ordering with Blooming Buy. Create a free account to unlock the full experience:
+    <h2 style="margin:0 0 8px;color:${INK_PLUM};font-size:22px;font-weight:800;">You're shopping as a guest</h2>
+    <p style="color:#2D1F36;font-size:15px;margin:0 0 20px;line-height:1.65;">
+      Hi ${firstName}, thanks for ordering with Blooming Buy. Create a free account to unlock member benefits — and your guest order will automatically attach to your account:
     </p>
     <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
       ${benefitsListHtml()}
     </table>
     <div style="text-align:center;margin:8px 0 16px;">
-      <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
-        Create your Blooming Buy account
+      <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#ffffff;border-radius:999px;text-decoration:none;font-weight:700;font-size:14.5px;">
+        Create your Blooming Buy account &rarr;
       </a>
     </div>
-    <p style="color:#9ca3af;font-size:12px;text-align:center;margin:0;">
-      Use the same email or phone from your guest order to keep your history.
+    <p style="color:#6E5A7A;font-size:12px;text-align:center;margin:0;">
+      Sign up with the same email address from your order and your complete order history will appear automatically.
     </p>`;
   return sendMail(user.email, 'Unlock Bloom Points & more — create your Blooming Buy account', emailWrapper(body), 'guest_benefits');
 }
@@ -175,26 +176,26 @@ export async function sendGuestPromoEmail(
 
   if (template === 'promo') {
     const body = `
-      <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">A little something for you, ${firstName}</h2>
-      <p style="color:#374151;font-size:15px;margin:0 0 20px;">
-        Register on Blooming Buy to earn Bloom Points on future orders, get flash-sale alerts, and save your favourite products.
+      <h2 style="margin:0 0 8px;color:${INK_PLUM};font-size:22px;font-weight:800;">A little something for you, ${firstName}</h2>
+      <p style="color:#2D1F36;font-size:15px;margin:0 0 20px;line-height:1.65;">
+        Register on Blooming Buy to earn Bloom Points on future orders, get flash-sale alerts, and keep your order history in one place.
       </p>
       <div style="text-align:center;">
-        <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
-          Register &amp; start earning
+        <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#ffffff;border-radius:999px;text-decoration:none;font-weight:700;font-size:14.5px;">
+          Register &amp; start earning &rarr;
         </a>
       </div>`;
     return sendMail(user.email, 'Blooming Buy — register and start earning Bloom Points', emailWrapper(body), 'guest_promo');
   }
 
   const body = `
-    <h2 style="margin:0 0 8px;color:#111827;font-size:22px;">Don't lose your guest order perks</h2>
-    <p style="color:#374151;font-size:15px;margin:0 0 20px;">
-      Hi ${firstName}, your guest checkout is complete — but your account isn't. Register now to keep order history, wishlists, and support chat in one place.
+    <h2 style="margin:0 0 8px;color:${INK_PLUM};font-size:22px;font-weight:800;">Keep your Blooming Buy order history</h2>
+    <p style="color:#2D1F36;font-size:15px;margin:0 0 20px;line-height:1.65;">
+      Hi ${firstName}, create your free Blooming Buy account with this email address to keep all your orders, wishlists, and Bloom Points in one place.
     </p>
     <div style="text-align:center;">
-      <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
-        Finish registration
+      <a href="${registerUrl}" style="display:inline-block;padding:14px 28px;background:${PRIMARY};color:#ffffff;border-radius:999px;text-decoration:none;font-weight:700;font-size:14.5px;">
+        Finish registration &rarr;
       </a>
     </div>`;
   return sendMail(user.email, 'Reminder: create your Blooming Buy account', emailWrapper(body), 'guest_register_reminder');

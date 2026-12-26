@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { profileApi } from '@/lib/api';
 import type { SavedAddress } from '@/types';
 import { cn } from '@/lib/utils';
@@ -26,6 +26,7 @@ export default function AddressBookPanel() {
   const [mode, setMode] = useState<'list' | 'add' | 'edit'>('list');
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [saveError, setSaveError] = useState('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['addresses'],
@@ -38,20 +39,33 @@ export default function AddressBookPanel() {
   const createMut = useMutation({
     mutationFn: async () => (await profileApi.addAddress(form)).data,
     onSuccess: () => {
+      setSaveError('');
       invalidate();
       setMode('list');
       setForm(emptyForm);
+    },
+    onError: (err: unknown) => {
+      setSaveError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Could not save address.');
     },
   });
 
   const updateMut = useMutation({
     mutationFn: async () => (await profileApi.updateAddress(editId!, form)).data,
     onSuccess: () => {
+      setSaveError('');
       invalidate();
       setMode('list');
       setEditId(null);
       setForm(emptyForm);
     },
+    onError: (err: unknown) => {
+      setSaveError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Could not update address.');
+    },
+  });
+
+  const setDefaultMut = useMutation({
+    mutationFn: async (addr: SavedAddress) => (await profileApi.updateAddress(addr.id, { isDefault: true })).data,
+    onSuccess: () => invalidate(),
   });
 
   const deleteMut = useMutation({
@@ -60,12 +74,14 @@ export default function AddressBookPanel() {
   });
 
   function startAdd() {
-    setForm(emptyForm);
+    setSaveError('');
+    setForm({ ...emptyForm, isDefault: addresses.length === 0 });
     setEditId(null);
     setMode('add');
   }
 
   function startEdit(addr: SavedAddress) {
+    setSaveError('');
     setEditId(addr.id);
     setForm({
       label: addr.label,
@@ -80,11 +96,17 @@ export default function AddressBookPanel() {
   }
 
   if (mode === 'add' || mode === 'edit') {
+    const isPending = createMut.isPending || updateMut.isPending;
     return (
       <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
         <h3 className="mb-4 text-lg font-semibold text-foreground">
           {mode === 'add' ? t('addAddress') : t('editAddress')}
         </h3>
+        {saveError ? (
+          <p className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+            {saveError}
+          </p>
+        ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="sm:col-span-2">
             <span className="text-xs font-medium text-muted-foreground">{t('addrLabel')}</span>
@@ -157,16 +179,20 @@ export default function AddressBookPanel() {
           <button
             type="button"
             disabled={
-              !form.label ||
-              !form.line1 ||
-              !form.city ||
-              !form.district ||
-              createMut.isPending ||
-              updateMut.isPending
+              !form.label.trim() ||
+              !form.line1.trim() ||
+              !form.city.trim() ||
+              !form.district.trim() ||
+              isPending
             }
-            onClick={() => (mode === 'add' ? createMut.mutate() : updateMut.mutate())}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+            onClick={() => {
+              setSaveError('');
+              if (mode === 'add') createMut.mutate();
+              else updateMut.mutate();
+            }}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {t('saveAddress')}
           </button>
         </div>
@@ -208,12 +234,23 @@ export default function AddressBookPanel() {
                 )}
               >
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-foreground">
-                    {addr.label}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium text-foreground">{addr.label}</p>
                     {addr.isDefault ? (
-                      <span className="ml-2 text-xs font-normal text-primary">({t('addrDefault')})</span>
-                    ) : null}
-                  </p>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                        <Check className="h-3 w-3" /> Default
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={setDefaultMut.isPending}
+                        onClick={() => setDefaultMut.mutate(addr)}
+                        className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
+                      >
+                        <Star className="h-3 w-3" /> {t('addrDefault')}
+                      </button>
+                    )}
+                  </div>
                   <p className="text-sm text-muted-foreground">
                     {addr.line1}
                     {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.district}

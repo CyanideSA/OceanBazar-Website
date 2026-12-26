@@ -87,7 +87,7 @@ export default async function PolicyPage(
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{policy.title}</h1>
           {policy.lastUpdated && (
             <span className="mt-1 whitespace-nowrap rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
-              Updated: {policy.lastUpdated}
+              {params.locale === 'bn' ? 'আপডেট:' : 'Updated:'} {policy.lastUpdated}
             </span>
           )}
         </div>

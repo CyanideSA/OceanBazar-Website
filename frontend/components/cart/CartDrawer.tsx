@@ -7,7 +7,7 @@ import { X, ShoppingBag, Minus, Plus, Trash2, Tag, ArrowRight } from 'lucide-rea
 import { useMutation } from '@tanstack/react-query';
 import { useCartStore } from '@/stores/cartStore';
 import { useAuthStore } from '@/stores/authStore';
-import { cartApi } from '@/lib/api';
+import { cartApi, storefrontApi } from '@/lib/api';
 import { formatCartMoney } from '@/lib/cart';
 import { formatApiErrorMessage } from '@/lib/formatApiError';
 import { RETAIL_MAX_UNITS } from '@/lib/pricing';
@@ -25,6 +25,7 @@ export default function CartDrawer() {
   const locale = useLocale();
   const { isOpen, setOpen, setCart, appliedCoupon, setAppliedCoupon, appliedObPoints, updateLocalQty, removeLocalItem } = useCartStore();
   const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
   const [mounted, setMounted] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const { success, error: toastError } = useToast();
@@ -52,7 +53,7 @@ export default function CartDrawer() {
     setPanelOpen(false);
     // #region agent log
     // #endregion
-    const id = window.setTimeout(() => setMounted(false), 320);
+    const id = window.setTimeout(() => setMounted(false), 340);
     return () => window.clearTimeout(id);
   }, [isOpen]);
 
@@ -121,14 +122,26 @@ export default function CartDrawer() {
   };
 
   const couponMutation = useMutation({
-    mutationFn: (code: string) =>
-      cartApi.applyCoupon(code).then((r) => r.data as { coupon: { id: number; code: string; type: string; value: number } }),
+    mutationFn: async (code: string) => {
+      if (isAuthenticated) {
+        const res = await cartApi.applyCoupon(code);
+        return res.data as { coupon: { id: number; code: string; type: string; value: number; minOrder?: number }; discountAmount?: number };
+      }
+      const res = await storefrontApi.validateCoupon(code, safeCart?.subtotal ?? 0);
+      return res.data as { coupon: { id: number; code: string; type: string; value: number; minOrder?: number }; discountAmount?: number };
+    },
     onSuccess: (data) => {
       setAppliedCoupon(data.coupon);
       setCouponInput('');
+      setCouponError('');
       success(t('couponApplied'));
     },
-    onError: () => toastError(t('couponInvalid')),
+    onError: (e: unknown) => {
+      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      const errText = msg || t('couponInvalid');
+      setCouponError(errText);
+      toastError(errText);
+    },
   });
 
   const preview = useMemo(() => {
@@ -139,13 +152,22 @@ export default function CartDrawer() {
     });
   }, [safeCart, appliedCoupon, appliedObPoints]);
 
+  const drawerDiscount = preview?.discount ?? 0;
+  const drawerTotal = Math.max(0, (safeCart?.subtotal ?? 0) - drawerDiscount);
+  const couponBelowMin = Boolean(
+    appliedCoupon?.minOrder && safeCart && safeCart.subtotal < appliedCoupon.minOrder,
+  );
+
   if (!mounted) return null;
 
   return (
     <>
       {/* Backdrop — color transition only (no opacity:0) */}
       <div
-        className={cn('ob-cart-backdrop fixed inset-0 z-[60]', panelOpen && 'is-open')}
+        className={cn(
+          'ob-cart-backdrop fixed inset-0 z-[60] transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          panelOpen ? 'is-open bg-black/45 backdrop-blur-[2px] pointer-events-auto' : 'bg-black/0 pointer-events-none',
+        )}
         onClick={() => setOpen(false)}
         aria-hidden
         data-ob-cart-backdrop="1"
@@ -158,8 +180,8 @@ export default function CartDrawer() {
       */}
       <div
         className={cn(
-          'ob-cart-panel fixed inset-y-0 right-0 z-[70] flex w-[85%] max-w-[400px] flex-col border-l border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-950 dark:text-slate-50',
-          panelOpen && 'is-open',
+          'ob-cart-panel fixed inset-y-0 right-0 z-[70] flex w-[85%] max-w-[400px] flex-col border-l border-stone-200 bg-white text-[#4B004B] shadow-2xl transform-gpu will-change-transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          panelOpen ? 'is-open translate-x-0' : 'translate-x-full',
         )}
         role="dialog"
         aria-modal
@@ -300,7 +322,16 @@ export default function CartDrawer() {
               <div className="flex gap-2">
                 <input
                   value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setCouponInput(e.target.value.toUpperCase());
+                    if (couponError) setCouponError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && couponInput.trim() && !couponMutation.isPending) {
+                      e.preventDefault();
+                      couponMutation.mutate(couponInput.trim());
+                    }
+                  }}
                   placeholder={t('enterCode')}
                   className={cn(
                     'min-w-0 flex-1 rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm uppercase',
@@ -309,36 +340,61 @@ export default function CartDrawer() {
                 />
                 <button
                   type="button"
-                  disabled={!couponInput.trim() || couponMutation.isPending || !isAuthenticated}
-                  onClick={() => {
-                    if (!isAuthenticated) {
-                      toastError(t('couponLoginRequired'));
-                      return;
-                    }
-                    couponMutation.mutate(couponInput.trim());
-                  }}
+                  disabled={!couponInput.trim() || couponMutation.isPending}
+                  onClick={() => couponMutation.mutate(couponInput.trim())}
                   className="shrink-0 rounded-lg bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground transition-all hover:brightness-110 disabled:opacity-50 sm:px-5"
                 >
-                  {t('applyCoupon')}
+                  {couponMutation.isPending ? '…' : t('applyCoupon')}
                 </button>
               </div>
+              {couponError ? (
+                <p className="mt-1.5 text-xs font-medium text-destructive">{couponError}</p>
+              ) : null}
               {appliedCoupon && (
-                <button
-                  type="button"
-                  onClick={() => setAppliedCoupon(null)}
-                  className="mt-2 text-xs text-destructive transition-colors hover:underline"
-                >
-                  {t('remove')} {appliedCoupon.code}
-                </button>
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                  <span className={cn('font-semibold', couponBelowMin ? 'text-amber-700' : 'text-emerald-700')}>
+                    {couponBelowMin
+                      ? `${appliedCoupon.code} requires min order ${tc('taka')}${formatCartMoney(appliedCoupon.minOrder ?? 0)}`
+                      : appliedCoupon.type === 'free_shipping'
+                        ? `✓ ${appliedCoupon.code} applied (Free Shipping)`
+                        : appliedCoupon.type === 'free_fees'
+                          ? `✓ ${appliedCoupon.code} applied (Fees Waived)`
+                          : `✓ ${appliedCoupon.code} applied${drawerDiscount > 0 ? ` (−${tc('taka')}${formatCartMoney(drawerDiscount)})` : ''}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponError('');
+                    }}
+                    className="shrink-0 text-destructive transition-colors hover:underline"
+                  >
+                    {t('remove')}
+                  </button>
+                </div>
               )}
             </div>
 
-            {/* Cart shows product value only — shipping/VAT calculated at checkout */}
-            <div className="flex items-center justify-between border-t border-border/40 pt-3">
-              <span className="text-base font-bold text-foreground">{t('total')}</span>
-              <span className="text-xl font-extrabold text-primary">
-                {tc('taka')}{formatCartMoney(safeCart.subtotal)}
-              </span>
+            {/* Cart shows product value (minus active coupon discount) — shipping/VAT calculated at checkout */}
+            <div className="space-y-1.5 border-t border-border/40 pt-3">
+              {drawerDiscount > 0 && (
+                <>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{locale === 'bn' ? 'সাবটোটাল' : 'Subtotal'}</span>
+                    <span>{tc('taka')}{formatCartMoney(safeCart.subtotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
+                    <span>{locale === 'bn' ? `কুপন (${appliedCoupon?.code})` : `Coupon (${appliedCoupon?.code})`}</span>
+                    <span>−{tc('taka')}{formatCartMoney(drawerDiscount)}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-base font-bold text-foreground">{t('total')}</span>
+                <span className="text-xl font-extrabold text-primary">
+                  {tc('taka')}{formatCartMoney(drawerTotal)}
+                </span>
+              </div>
             </div>
 
             <Link
@@ -354,7 +410,7 @@ export default function CartDrawer() {
                 <ArrowRight className="h-4 w-4" />
               </span>
               <span className="mx-2 h-4 w-px bg-white/30" />
-              <span>{tc('taka')}{formatCartMoney(safeCart.subtotal)}</span>
+              <span>{tc('taka')}{formatCartMoney(drawerTotal)}</span>
             </Link>
           </div>
         )}

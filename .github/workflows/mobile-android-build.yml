@@ -1,0 +1,144 @@
+name: Build Blooming Buy Android App
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which Blooming Buy app to build
+        required: true
+        default: storefront-mobile
+        type: choice
+        options:
+          - storefront-mobile
+          - admin-crm-mobile
+      build_type:
+        description: Output format (apk for direct phone install, aab for Google Play)
+        required: true
+        default: apk
+        type: choice
+        options:
+          - apk
+          - aab
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept preinstalled Android SDK licenses
+        run: |
+          echo "Using preinstalled ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Install mobile workspace dependencies
+        working-directory: mobile
+        run: npm install --legacy-peer-deps
+
+      - name: Verify or restore Firebase google-services.json
+        working-directory: mobile/apps/${{ inputs.app }}
+        env:
+          GOOGLE_SERVICES_B64: ${{ inputs.app == 'storefront-mobile' && secrets.STORE_GOOGLE_SERVICES_JSON_B64 || secrets.ADMIN_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_B64" ]; then
+            echo "$GOOGLE_SERVICES_B64" | base64 -d > google-services.json
+            echo "Restored google-services.json from GitHub Secret."
+          elif [ -f google-services.json ]; then
+            echo "Using committed google-services.json."
+          else
+            echo "::warning::No google-services.json found; Firebase Android push will be inactive."
+          fi
+
+      - name: Generate native Android project (expo prebuild)
+        working-directory: mobile/apps/${{ inputs.app }}
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Configure optional release keystore signing
+        working-directory: mobile/apps/${{ inputs.app }}/android/app
+        env:
+          KEYSTORE_B64: ${{ inputs.app == 'storefront-mobile' && secrets.STORE_KEYSTORE_B64 || secrets.ADMIN_KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEY_ALIAS" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.keystore
+            cat <<'EOF' >> ../gradle.properties
+          MYAPP_UPLOAD_STORE_FILE=release.keystore
+          EOF
+            echo "Release keystore restored at android/app/release.keystore."
+            echo "USE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "No release keystore secrets configured — using Expo default debug signing (installable test APK)."
+            echo "USE_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Patch Gradle release signingConfig when keystore is provided
+        if: env.USE_RELEASE_SIGNING == 'true'
+        working-directory: mobile/apps/${{ inputs.app }}/android/app
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "build.gradle";
+            let txt = fs.readFileSync(p, "utf8");
+            if (!txt.includes("MYAPP_UPLOAD_STORE_FILE")) {
+              txt = txt.replace(
+                /signingConfigs\s*\{/,
+                `signingConfigs {\n        release {\n            storeFile file("release.keystore")\n            storePassword System.getenv("ANDROID_STORE_PASSWORD")\n            keyAlias System.getenv("ANDROID_KEY_ALIAS")\n            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n        }`
+              );
+              txt = txt.replace(
+                /(release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/,
+                "$1signingConfig signingConfigs.release"
+              );
+              fs.writeFileSync(p, txt, "utf8");
+              console.log("Patched android/app/build.gradle with release signingConfig.");
+            }
+          '
+
+      - name: Build Android ${{ inputs.build_type }}
+        working-directory: mobile/apps/${{ inputs.app }}/android
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          if [ "${{ inputs.build_type }}" = "aab" ]; then
+            ./gradlew bundleRelease --no-daemon
+          else
+            ./gradlew assembleRelease --no-daemon
+          fi
+
+      - name: Upload Android APK artifact
+        if: inputs.build_type == 'apk'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app }}-apk
+          retention-days: 14
+          if-no-files-found: error
+          path: mobile/apps/${{ inputs.app }}/android/app/build/outputs/apk/release/*.apk
+
+      - name: Upload Android AAB artifact
+        if: inputs.build_type == 'aab'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app }}-aab
+          retention-days: 14
+          if-no-files-found: error
+          path: mobile/apps/${{ inputs.app }}/android/app/build/outputs/bundle/release/*.aab
