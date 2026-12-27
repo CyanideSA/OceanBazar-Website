@@ -22,16 +22,22 @@ export function computeProductOrderBoost(productId: string): number {
 }
 
 /**
- * Deterministic per-product social-proof review count [19, 168] and star rating [4.6, 5.0].
- * Organic distribution (heavier around 4.8–5.0, avoids round multiples of 10).
+ * Deterministic per-product social-proof review count and star rating [4.6, 5.0].
+ * Review count is derived as a natural organic fraction (32%–74%) of that exact product's
+ * order boost so displayed reviews are ALWAYS strictly less than displayed orders.
  */
 export function computeProductReviewBoost(productId: string): { ratingAvg: number; reviewCount: number } {
   const key = String(productId || 'bb');
-  const uCount = fnv1aHash(`rev_cnt:${key}`);
+  const orderBoost = computeProductOrderBoost(key);
+  const uRatio = fnv1aHash(`rev_cnt:${key}`);
   const uStar = fnv1aHash(`rev_avg:${key}`);
 
-  let count = 19 + (uCount % 150);
-  if (count % 10 === 0) count += 4;
+  // Natural review-to-order ratio between 32% and 74%
+  const ratio = 0.32 + ((uRatio % 43) / 100);
+  let count = Math.max(12, Math.floor(orderBoost * ratio));
+  if (count % 10 === 0 && count + 3 < orderBoost) count += 3;
+  // Hard invariant: never exceed the product's order count
+  count = Math.min(count, Math.max(1, orderBoost - 3));
 
   // Weighted organic ratings: 4.6 (10%), 4.7 (15%), 4.8 (25%), 4.9 (30%), 5.0 (20%)
   const bucket = uStar % 20;
@@ -75,18 +81,28 @@ export function applyDisplayReviewBoost(
   realRatingAvg: number | null | undefined,
   realReviewCount: number | null | undefined,
   enabled: boolean,
+  displayedOrderCount?: number,
 ): { ratingAvg: number | null; reviewCount: number } {
   const realCount = Math.max(0, Math.floor(Number(realReviewCount) || 0));
   const realAvg = realRatingAvg != null && Number.isFinite(Number(realRatingAvg)) ? Number(realRatingAvg) : null;
   if (!enabled) {
-    return { ratingAvg: realAvg, reviewCount: realCount };
+    const cappedReal =
+      displayedOrderCount != null && Number.isFinite(displayedOrderCount) && displayedOrderCount >= 0
+        ? Math.min(realCount, Math.floor(displayedOrderCount))
+        : realCount;
+    return { ratingAvg: realAvg, reviewCount: cappedReal };
   }
   const boost = computeProductReviewBoost(productId);
-  const totalCount = realCount + boost.reviewCount;
+  const rawTotal = realCount + boost.reviewCount;
+  const maxAllowed =
+    displayedOrderCount != null && Number.isFinite(displayedOrderCount)
+      ? Math.max(0, Math.floor(displayedOrderCount))
+      : computeProductOrderBoost(productId) + realCount;
+  const totalCount = Math.min(rawTotal, maxAllowed);
   // Blend real ratings with boosted rating weighted by count
   const blended =
-    realCount > 0 && realAvg != null
-      ? (realAvg * realCount + boost.ratingAvg * boost.reviewCount) / totalCount
+    realCount > 0 && realAvg != null && rawTotal > 0
+      ? (realAvg * realCount + boost.ratingAvg * boost.reviewCount) / rawTotal
       : boost.ratingAvg;
   return {
     ratingAvg: Math.round(blended * 10) / 10,

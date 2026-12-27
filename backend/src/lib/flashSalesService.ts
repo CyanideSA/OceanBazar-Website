@@ -664,9 +664,10 @@ export async function loadProductsForSale(
   const endsAtIso = sale.ends_at ? new Date(sale.ends_at).toISOString() : undefined;
 
   return rows.map((p: any) => {
-    const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled);
+    const orderCount = applyDisplayOrderBoost(p.id, 0, boostEnabled);
+    const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled, orderCount);
     const formatted = formatProduct(p, lang, {
-      orderCount: applyDisplayOrderBoost(p.id, 0, boostEnabled),
+      orderCount,
       ratingAvg: rev.ratingAvg,
       reviewCount: rev.reviewCount,
     });

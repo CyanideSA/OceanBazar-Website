@@ -465,10 +465,11 @@ router.get('/', productCache, async (req: Request, res: Response) => {
 
       res.json({
         products: (products as ProductPayload[]).map((p: ProductPayload) => {
-          const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled);
+          const orderCount = applyDisplayOrderBoost(p.id, 0, boostEnabled);
+          const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled, orderCount);
           return applyActiveFlashToFormattedProduct(
             formatProduct(p, lang, {
-              orderCount: applyDisplayOrderBoost(p.id, 0, boostEnabled),
+              orderCount,
               ratingAvg: rev.ratingAvg,
               reviewCount: rev.reviewCount,
             }),
@@ -514,10 +515,11 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     const paged = rows.slice(skip, skip + take);
     res.json({
       products: (paged as ProductPayload[]).map((p: ProductPayload) => {
-        const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled);
+        const orderCount = applyDisplayOrderBoost(p.id, 0, boostEnabled);
+        const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled, orderCount);
         return applyActiveFlashToFormattedProduct(
           formatProduct(p, lang, {
-            orderCount: applyDisplayOrderBoost(p.id, 0, boostEnabled),
+            orderCount,
             ratingAvg: rev.ratingAvg,
             reviewCount: rev.reviewCount,
           }),
@@ -581,10 +583,11 @@ router.get('/', productCache, async (req: Request, res: Response) => {
   }
 
   let formatted = (products as ProductPayload[]).map((p: ProductPayload) => {
-    const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled);
+    const orderCount = applyDisplayOrderBoost(p.id, realOrderMap.get(p.id) ?? 0, boostEnabled);
+    const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled, orderCount);
     return applyActiveFlashToFormattedProduct(
       formatProduct(p, lang, {
-        orderCount: applyDisplayOrderBoost(p.id, realOrderMap.get(p.id) ?? 0, boostEnabled),
+        orderCount,
         ratingAvg: rev.ratingAvg,
         reviewCount: rev.reviewCount,
       }),
@@ -886,6 +889,7 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
     (product as { ratingAvg?: unknown }).ratingAvg != null ? Number((product as { ratingAvg?: unknown }).ratingAvg) : null,
     (product as { reviewCount?: number }).reviewCount ?? 0,
     boostEnabled,
+    orderCount,
   );
   const banners = await prisma.productBanner.findMany({
     where: { productId: product.id, enabled: true },
