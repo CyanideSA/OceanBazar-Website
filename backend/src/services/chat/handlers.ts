@@ -138,12 +138,12 @@ async function searchProducts(query: string, budget?: number, limit = 6): Promis
 
     // 3) Fallback: any term match (e.g., partial/misspelled keywords)
     if (!products.length) {
-      const broadOr = terms.flatMap((t) => [
-        { titleEn: { contains: t, mode: 'insensitive' } },
-        { titleBn: { contains: t, mode: 'insensitive' } },
-        { brand: { contains: t, mode: 'insensitive' } },
-        { productCategories: { some: { category: { nameEn: { contains: t, mode: 'insensitive' } } } } },
-        { productCategories: { some: { category: { nameBn: { contains: t, mode: 'insensitive' } } } } },
+      const broadOr: any[] = terms.flatMap((t) => [
+        { titleEn: { contains: t, mode: 'insensitive' as const } },
+        { titleBn: { contains: t, mode: 'insensitive' as const } },
+        { brand: { contains: t, mode: 'insensitive' as const } },
+        { productCategories: { some: { category: { nameEn: { contains: t, mode: 'insensitive' as const } } } } },
+        { productCategories: { some: { category: { nameBn: { contains: t, mode: 'insensitive' as const } } } } },
       ]);
       products = await prisma.product.findMany({
         where: {
