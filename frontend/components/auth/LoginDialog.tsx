@@ -17,6 +17,7 @@ import type { User } from '@/types';
 import { normalizePhoneTarget } from '@/lib/phoneNormalize';
 import { signInWithGoogle, formatFirebaseAuthError } from '@/lib/firebase';
 import { loadRecaptchaScript, executeRecaptcha } from '@/lib/recaptcha';
+import { markNewAccountForOnboarding } from '@/components/shared/NewAccountOnboardingModal';
 
 type Step = 'method' | 'otp';
 type Method = 'email' | 'phone' | 'password';
@@ -146,6 +147,9 @@ export default function LoginDialog() {
       const idToken = await signInWithGoogle();
       if (!idToken) return; // Redirect fallback initiated
       const { data } = await authApi.firebaseLogin(idToken);
+      if (data?.isNewUser) {
+        markNewAccountForOnboarding();
+      }
       onSuccess(data);
     } catch (e: unknown) {
       const code = (e as { code?: string })?.code;

@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useLocale, useTranslations } from 'next-intl';
 import { getRecentlyViewed } from '@/hooks/useRecentlyViewed';
 import { getMediaUrl } from '@/lib/mediaUrl';
+import { shuffleArray } from '@/lib/shuffle';
 import { Clock } from 'lucide-react';
 
 export default function RecentlyViewedProducts({ excludeId }: { excludeId?: string }) {
@@ -14,7 +15,7 @@ export default function RecentlyViewedProducts({ excludeId }: { excludeId?: stri
 
   useEffect(() => {
     const all = getRecentlyViewed().filter((p) => p.id !== excludeId);
-    setItems(all.slice(0, 6));
+    setItems(shuffleArray(all).slice(0, 6));
   }, [excludeId]);
 
   if (items.length === 0) return null;

@@ -437,7 +437,7 @@ export default function GlobalSettingsPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <FiZap className="text-amber-500" />
                       <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-wider">
-                        Storefront Product Order Count Display
+                        Storefront Social Proof (Order Counts &amp; Ratings/Reviews)
                       </h3>
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -446,11 +446,11 @@ export default function GlobalSettingsPage() {
                             : "bg-emerald-500/15 text-emerald-600"
                         }`}
                       >
-                        {form.useDisplayOrderBoost ? "RANDOMIZED SOCIAL PROOF" : "REAL ACTUAL ORDERS"}
+                        {form.useDisplayOrderBoost ? "RANDOMIZED SOCIAL PROOF" : "REAL ACTUAL DATA"}
                       </span>
                     </div>
                     <p className="text-xs text-crm-text-dim max-w-2xl">
-                      When ON, every storefront product page &amp; landing page (Web &amp; Mobile) shows a consistent, realistic boosted order count (48–279 + actual sales) to help new shoppers trust the store. Turn OFF anytime and click Save Changes to immediately switch to real actual database order counts. Admin CRM analytics &amp; P&amp;L always show real orders.
+                      When ON, every storefront product card, product page &amp; landing page (Web &amp; Mobile) shows consistent, organic social-proof order counts (48–279 + actual sales) and star ratings/review counts (4.6–5.0 ★, 19–168 + real reviews). Turn OFF anytime and click Save Changes to immediately switch to real database orders and reviews. Admin CRM analytics &amp; P&amp;L always show real numbers.
                     </p>
                   </div>
                   <button

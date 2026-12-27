@@ -10,6 +10,7 @@ import { validatePassword, getPasswordStrength } from '@/lib/passwordRules';
 import { signInWithGoogle, formatFirebaseAuthError } from '@/lib/firebase';
 import Logo from '@/components/shared/Logo';
 import { loadRecaptchaScript, executeRecaptcha } from '@/lib/recaptcha';
+import { markNewAccountForOnboarding } from '@/components/shared/NewAccountOnboardingModal';
 import { useRecaptchaBadge } from '@/lib/useRecaptchaBadge';
 import RecaptchaLegalNotice from '@/components/auth/RecaptchaLegalNotice';
 import { CheckCircle2, Gift } from 'lucide-react';
@@ -269,6 +270,7 @@ function RegisterPageInner() {
         ...(cleanRef ? { referralCode: cleanRef } : {}),
       });
       const token = data.token || data.access;
+      markNewAccountForOnboarding();
       setUser(data.user as User, token);
 
       // Fallback claim if backend didn't already apply it
@@ -308,6 +310,7 @@ function RegisterPageInner() {
       if (!idToken) return; // Redirect fallback initiated
       const cleanRef = referralCode.trim().toUpperCase();
       const { data } = await authApi.firebaseLogin(idToken, cleanRef || undefined);
+      markNewAccountForOnboarding();
       setUser(data.user as User, data.token || data.access);
       if (cleanRef && !data?.referralApplied?.applied) {
         referralApi.claim(cleanRef).catch(() => {});

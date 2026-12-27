@@ -1,10 +1,12 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { productsApi } from '@/lib/api';
 import ProductCard from './ProductCard';
+import { shuffleArray } from '@/lib/shuffle';
 import type { Product } from '@/types';
 
 interface Props {
@@ -20,7 +22,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
     queryKey: ['products-similar', categoryId, productId, locale],
     queryFn: () =>
       productsApi
-        .list({ category: categoryId, limit: 8, excludeId: productId, lang: locale })
+        .list({ category: categoryId, limit: 20, excludeId: productId, lang: locale })
         .then((r) => r.data as { products: Product[] }),
   });
 
@@ -28,7 +30,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
     queryKey: ['products-more', productId, locale],
     queryFn: () =>
       productsApi
-        .list({ limit: 8, excludeId: productId, lang: locale })
+        .list({ limit: 20, excludeId: productId, lang: locale })
         .then((r) => r.data as { products: Product[] }),
   });
 
@@ -36,13 +38,29 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
     queryKey: ['products-featured-pdp', productId, locale],
     queryFn: () =>
       productsApi
-        .list({ limit: 8, excludeId: productId, lang: locale })
+        .list({ collection: 'featured', limit: 20, excludeId: productId, lang: locale })
         .then((r) => r.data as { products: Product[] }),
   });
 
-  const similar = similarData?.products ?? [];
-  const more = moreData?.products ?? [];
-  const featured = featData?.products ?? [];
+  const [similar, setSimilar] = useState<Product[]>([]);
+  const [more, setMore] = useState<Product[]>([]);
+  const [featured, setFeatured] = useState<Product[]>([]);
+
+  // Reshuffle every time customer refreshes or navigates to a product page
+  useEffect(() => {
+    const list = similarData?.products ?? [];
+    setSimilar(list.length > 1 ? shuffleArray(list).slice(0, 8) : list.slice(0, 8));
+  }, [similarData, productId]);
+
+  useEffect(() => {
+    const list = moreData?.products ?? [];
+    setMore(list.length > 1 ? shuffleArray(list).slice(0, 8) : list.slice(0, 8));
+  }, [moreData, productId]);
+
+  useEffect(() => {
+    const list = featData?.products ?? [];
+    setFeatured(list.length > 1 ? shuffleArray(list).slice(0, 8) : list.slice(0, 8));
+  }, [featData, productId]);
 
   return (
     <div className="mt-10 space-y-10 sm:mt-16 sm:space-y-14">
@@ -61,7 +79,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
         {simLoad ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-52 animate-pulse rounded-xl bg-muted sm:h-64" />
+              <div key={i} className="h-64 animate-pulse rounded-2xl bg-muted sm:h-72" />
             ))}
           </div>
         ) : (
@@ -69,7 +87,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
             {/* Mobile: horizontal scroll */}
             <div className="scrollbar-hide -mx-3 flex gap-3 overflow-x-auto px-3 pb-2 sm:hidden">
               {similar.map((p) => (
-                <div key={p.id} className="w-[160px] shrink-0">
+                <div key={p.id} className="w-[190px] shrink-0">
                   <ProductCard product={p} />
                 </div>
               ))}
@@ -90,7 +108,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
         {moreLoad ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-52 animate-pulse rounded-xl bg-muted sm:h-64" />
+              <div key={i} className="h-64 animate-pulse rounded-2xl bg-muted sm:h-72" />
             ))}
           </div>
         ) : (
@@ -108,7 +126,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
         {featLoad ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-52 animate-pulse rounded-xl bg-muted sm:h-64" />
+              <div key={i} className="h-64 animate-pulse rounded-2xl bg-muted sm:h-72" />
             ))}
           </div>
         ) : (

@@ -1,14 +1,14 @@
 'use client';
 
 import HeroSection from '@/components/layout/HeroSection';
-import FrequentlySearched from '@/components/home/FrequentlySearched';
-import ProductBanners from '@/components/home/ProductBanners';
+import HomeFlashDealsSection from '@/components/home/HomeFlashDealsSection';
 import TopBrandsRow from '@/components/home/TopBrandsRow';
 import ProductSection from '@/components/home/ProductSection';
 import FeaturedSubcategories from '@/components/home/FeaturedSubcategories';
 import TrustBadgesSection from '@/components/home/TrustBadgesSection';
 import HomeTestimonials from '@/components/home/HomeTestimonials';
 import HomeBlogSlideshow from '@/components/home/HomeBlogSlideshow';
+import HomeBloomPointsSection from '@/components/home/HomeBloomPointsSection';
 import type { HomeCatalog } from '@/lib/fetchHomeCatalog';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 
@@ -23,10 +23,6 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
     catalog?.testimonialCarouselMs ||
     Number(settings?.testimonialCarouselMs) ||
     6000;
-  const frequentlySearched =
-    (Array.isArray(catalog?.frequentlySearched) && catalog.frequentlySearched.length > 0
-      ? catalog.frequentlySearched
-      : settings?.frequentlySearched) || [];
   const trustBadges =
     (Array.isArray(catalog?.trustBadges) && catalog.trustBadges.length > 0
       ? catalog.trustBadges
@@ -45,16 +41,16 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
           defaultBannerRotationMs: catalog?.defaultBannerRotationMs || 6000,
         }}
       />
-      <ProductBanners />
-      <FrequentlySearched initialTerms={frequentlySearched as never} />
+      <HomeFlashDealsSection initialCampaigns={catalog?.flashCampaigns} />
       <FeaturedSubcategories initialCategories={catalog?.categories} />
       <TopBrandsRow initialBrands={catalog?.brands} />
-      <ProductSection titleKey="featured" initialProducts={catalog?.sections?.featured?.products} />
-      <ProductSection titleKey="bestRated" initialProducts={catalog?.sections?.bestRated?.products} />
-      <ProductSection titleKey="trending" initialProducts={catalog?.sections?.trending?.products} />
+      <ProductSection titleKey="featured" initialProducts={catalog?.sections?.featured?.products} cardVariant="vertical" />
+      <ProductSection titleKey="bestRated" initialProducts={catalog?.sections?.bestRated?.products} cardVariant="vertical" />
+      <ProductSection titleKey="trending" initialProducts={catalog?.sections?.trending?.products} cardVariant="horizontal" />
       <TrustBadgesSection initialBadges={trustBadges as never} />
       <HomeTestimonials testimonials={testimonials as never} carouselMs={carouselMs} />
       <HomeBlogSlideshow initialPosts={catalog?.blogSlideshow} />
+      <HomeBloomPointsSection />
     </div>
   );
 }

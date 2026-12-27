@@ -78,6 +78,8 @@ export interface Product {
   flashDeal?: boolean;
   flashFreeDelivery?: boolean;
   flashSaleId?: string;
+  flashSaleName?: string | null;
+  flashEndsAt?: string | null;
   flashAvailable?: number;
   status: ProductStatus;
   moq: number;

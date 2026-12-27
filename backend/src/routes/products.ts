@@ -5,7 +5,15 @@ import { routeParam } from '../utils/params';
 import { cacheResponse } from '../cache/cacheMiddleware';
 import { emitAdminEvent } from '../lib/adminEvents';
 import { prisma } from '../lib/prisma';
-import { applyDisplayOrderBoost, isDisplayOrderBoostEnabled } from '../lib/displayOrderBoost';
+import {
+  applyDisplayOrderBoost,
+  applyDisplayReviewBoost,
+  isDisplayOrderBoostEnabled,
+} from '../lib/displayOrderBoost';
+import {
+  applyActiveFlashToFormattedProduct,
+  getActiveFlashSaleMap,
+} from '../lib/flashSalesService';
 
 const router = Router();
 const productCache = cacheResponse({ ttlSeconds: 300, keyPrefix: 'bff:products' });
@@ -163,56 +171,59 @@ async function getViewRanks(days: number): Promise<Array<{ productId: string; vi
 async function resolveCollectionIds(collection: CollectionKey): Promise<string[] | null> {
   if (collection === 'latest') return null;
 
-  // ── Featured: flag-first, tag fallback ──────────────────────────────────────
+  // ── Featured: STRICTLY products set as Featured in Admin CRM ────────────────
   if (collection === 'featured') {
-    const rows = await prisma.product.findMany({
+    const featuredFlagRows = await prisma.product.findMany({
       where: {
         status: { in: ['active', 'published'] },
-        OR: [
-          { isFeatured: true },
-          { productTags: { some: { tags: { slug: COLLECTION_TAGS.featured } } } },
-        ],
+        isFeatured: true,
       },
       select: { id: true },
       orderBy: { updatedAt: 'desc' },
       take: 500,
     });
-    return rows.map((r) => r.id);
+    if (featuredFlagRows.length > 0) {
+      return featuredFlagRows.map((r) => r.id);
+    }
+    const tagFallback = await prisma.product.findMany({
+      where: {
+        status: { in: ['active', 'published'] },
+        productTags: { some: { tags: { slug: COLLECTION_TAGS.featured } } },
+      },
+      select: { id: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 500,
+    });
+    return tagFallback.map((r) => r.id);
   }
 
-  // ── Best rated: admin flag first, reviews (ratingAvg), legacy tag ───────────
+  // ── Best rated: highest ratings across ALL active products (real + social-proof aware) ──
   if (collection === 'best-rated' || collection === 'best-seller') {
-    const [rated, flagged, tagRows] = await Promise.all([
+    const [allActive, boostEnabled] = await Promise.all([
       prisma.product.findMany({
-        where: { status: { in: ['active', 'published'] }, ratingAvg: { gte: 4 }, reviewCount: { gte: 1 } },
-        select: { id: true },
-        orderBy: [{ ratingAvg: 'desc' }, { reviewCount: 'desc' }],
-        take: 300,
+        where: { status: { in: ['active', 'published'] } },
+        select: { id: true, ratingAvg: true, reviewCount: true },
+        take: 500,
       }),
-      prismaAny.product.findMany({
-        where: { status: { in: ['active', 'published'] }, isBestRated: true },
-        select: { id: true },
-        orderBy: { updatedAt: 'desc' },
-        take: 200,
-      }) as Promise<Array<{ id: string }>>,
-      prisma.product.findMany({
-        where: {
-          status: { in: ['active', 'published'] },
-          OR: [
-            { productTags: { some: { tags: { slug: COLLECTION_TAGS['best-rated'] } } } },
-            { productTags: { some: { tags: { slug: COLLECTION_TAGS['best-seller'] } } } },
-          ],
-        },
-        select: { id: true },
-        take: 200,
-      }),
+      isDisplayOrderBoostEnabled(),
     ]);
-    const all = [
-      ...flagged.map((r) => r.id),
-      ...rated.map((r) => r.id),
-      ...tagRows.map((r) => r.id),
-    ];
-    return [...new Set(all)].slice(0, 400);
+    const scored = allActive
+      .map((p) => {
+        const eff = applyDisplayReviewBoost(
+          p.id,
+          p.ratingAvg != null ? Number(p.ratingAvg) : null,
+          p.reviewCount ?? 0,
+          boostEnabled,
+        );
+        return {
+          id: p.id,
+          rating: eff.ratingAvg ?? 0,
+          count: eff.reviewCount ?? 0,
+        };
+      })
+      .filter((x) => x.rating > 0 && x.count > 0)
+      .sort((a, b) => (b.rating !== a.rating ? b.rating - a.rating : b.count - a.count));
+    return scored.slice(0, 400).map((s) => s.id);
   }
 
   // ── Most Sold: metrics first, then order aggregation, then tags ──────────────
@@ -238,34 +249,42 @@ async function resolveCollectionIds(collection: CollectionKey): Promise<string[]
     return [...new Set(all)].slice(0, 400);
   }
 
-  // ── Top Trending: storefront views (clicks) first, curated tag, then metric clicks fallback ──
+  // ── Top Trending: composite engagement score (clicks + views + orders + reviews) ──
   if (collection === 'top-trending') {
-    const [viewRanked, tagRows] = await Promise.all([
-      getViewRanks(90),
+    const [allActive, viewRanked, orderRanked, metricRows, boostEnabled] = await Promise.all([
       prisma.product.findMany({
-        where: { status: { in: ['active', 'published'] }, productTags: { some: { tags: { slug: COLLECTION_TAGS['top-trending'] } } } },
-        select: { id: true },
-        take: 200,
-      }),
-    ]);
-    const ranked = viewRanked.map((r) => r.productId).filter(Boolean);
-    const all = [...new Set([...tagRows.map((r) => r.id), ...ranked])];
-    if (all.length === 0) {
-      const metricRows = (await prismaAny.productMetrics.findMany({
-        orderBy: { totalClicks: 'desc' },
-        take: 300,
-      })) as Array<{ productId: string }>;
-      const fb = metricRows.map((r) => r.productId);
-      if (fb.length) return fb.slice(0, 400);
-      const fallback = await prisma.product.findMany({
         where: { status: { in: ['active', 'published'] } },
-        select: { id: true },
-        orderBy: { createdAt: 'desc' },
-        take: 400,
-      });
-      return fallback.map((r) => r.id);
-    }
-    return all.slice(0, 400);
+        select: { id: true, reviewCount: true, createdAt: true },
+        take: 500,
+      }),
+      getViewRanks(90).catch(() => []),
+      getOrderRanks(90).catch(() => []),
+      (prismaAny.productMetrics.findMany({
+        select: { productId: true, totalClicks: true, totalOrders: true, totalQuantitySold: true },
+        take: 500,
+      }) as Promise<Array<{ productId: string; totalClicks?: bigint | number; totalOrders?: number; totalQuantitySold?: bigint | number }>>).catch(() => []),
+      isDisplayOrderBoostEnabled(),
+    ]);
+
+    const viewMap = new Map(viewRanked.map((v) => [v.productId, v.views]));
+    const orderMap = new Map(orderRanked.map((o) => [o.productId, o.qty]));
+    const metricMap = new Map(metricRows.map((m) => [m.productId, m]));
+
+    const ranked = allActive
+      .map((p) => {
+        const m = metricMap.get(p.id);
+        const clicks = Number(m?.totalClicks ?? 0) + (viewMap.get(p.id) ?? 0);
+        const orders = Number(m?.totalOrders ?? 0) + Number(m?.totalQuantitySold ?? 0) + (orderMap.get(p.id) ?? 0);
+        const effOrders = applyDisplayOrderBoost(p.id, orders, boostEnabled);
+        const effRev = applyDisplayReviewBoost(p.id, null, p.reviewCount ?? 0, boostEnabled);
+        // Real engagement dominates; boosted orders/reviews provide clean organic tie-breaking
+        const realScore = clicks * 4 + orders * 15 + (p.reviewCount ?? 0) * 6;
+        const engagementScore = realScore * 100 + effOrders * 2 + effRev.reviewCount;
+        return { id: p.id, score: engagementScore };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    return ranked.slice(0, 400).map((r) => r.id);
   }
 
   // ── Beauty: tag-based + keyword title search ──────────────────────────────────
@@ -413,7 +432,7 @@ router.get('/', productCache, async (req: Request, res: Response) => {
 
     // latest uses DB ordering
     if (collectionKey === 'latest') {
-      const [products, total] = await Promise.all([
+      const [products, total, boostEnabled, flashMap] = await Promise.all([
         prismaAny.product.findMany({
           where: baseWhere,
           include: {
@@ -429,10 +448,22 @@ router.get('/', productCache, async (req: Request, res: Response) => {
           orderBy: { createdAt: 'desc' },
         }),
         prismaAny.product.count({ where: baseWhere }),
+        isDisplayOrderBoostEnabled(),
+        getActiveFlashSaleMap(),
       ]);
 
       res.json({
-        products: (products as ProductPayload[]).map((p: ProductPayload) => formatProduct(p, lang)),
+        products: (products as ProductPayload[]).map((p: ProductPayload) => {
+          const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled);
+          return applyActiveFlashToFormattedProduct(
+            formatProduct(p, lang, {
+              orderCount: applyDisplayOrderBoost(p.id, 0, boostEnabled),
+              ratingAvg: rev.ratingAvg,
+              reviewCount: rev.reviewCount,
+            }),
+            flashMap.get(p.id),
+          );
+        }),
         total,
         pagination: { page: parseInt(page), limit: take, total, pages: Math.ceil(total / take) },
       });
@@ -446,19 +477,23 @@ router.get('/', productCache, async (req: Request, res: Response) => {
       ...(ids ? { id: { in: [...idSet] } } : {}),
     };
 
-    const rows = await prismaAny.product.findMany({
-      where,
-      include: {
-        productAssets: { orderBy: { sortOrder: 'asc' }, take: 8 },
-        pricing: true,
-        productCategories: { include: { category: true } },
-        brandRelation: true,
-        productTags: { include: { tags: true } },
-        metrics: true,
-      },
-      take: 500,
-      orderBy: { updatedAt: 'desc' },
-    });
+    const [rows, boostEnabled, flashMap] = await Promise.all([
+      prismaAny.product.findMany({
+        where,
+        include: {
+          productAssets: { orderBy: { sortOrder: 'asc' }, take: 8 },
+          pricing: true,
+          productCategories: { include: { category: true } },
+          brandRelation: true,
+          productTags: { include: { tags: true } },
+          metrics: true,
+        },
+        take: 500,
+        orderBy: { updatedAt: 'desc' },
+      }),
+      isDisplayOrderBoostEnabled(),
+      getActiveFlashSaleMap(),
+    ]);
 
     const orderIndex = new Map<string, number>();
     (ids ?? []).forEach((id, idx) => orderIndex.set(id, idx));
@@ -467,7 +502,17 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     const total = rows.length;
     const paged = rows.slice(skip, skip + take);
     res.json({
-      products: (paged as ProductPayload[]).map((p: ProductPayload) => formatProduct(p, lang)),
+      products: (paged as ProductPayload[]).map((p: ProductPayload) => {
+        const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled);
+        return applyActiveFlashToFormattedProduct(
+          formatProduct(p, lang, {
+            orderCount: applyDisplayOrderBoost(p.id, 0, boostEnabled),
+            ratingAvg: rev.ratingAvg,
+            reviewCount: rev.reviewCount,
+          }),
+          flashMap.get(p.id),
+        );
+      }),
       total,
       pagination: { page: parseInt(page), limit: take, total, pages: Math.ceil(total / take) },
     });
@@ -506,8 +551,9 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     prismaAny.product.count({ where }),
   ]);
 
-  const [boostEnabled, orderAggRows] = await Promise.all([
+  const [boostEnabled, flashMap, orderAggRows] = await Promise.all([
     isDisplayOrderBoostEnabled(),
+    getActiveFlashSaleMap(),
     products.length > 0
       ? prisma.orderItem
           .groupBy({
@@ -523,11 +569,17 @@ router.get('/', productCache, async (req: Request, res: Response) => {
     realOrderMap.set(row.productId, Number(row._sum?.quantity ?? 0));
   }
 
-  let formatted = (products as ProductPayload[]).map((p: ProductPayload) =>
-    formatProduct(p, lang, {
-      orderCount: applyDisplayOrderBoost(p.id, realOrderMap.get(p.id) ?? 0, boostEnabled),
-    }),
-  );
+  let formatted = (products as ProductPayload[]).map((p: ProductPayload) => {
+    const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled);
+    return applyActiveFlashToFormattedProduct(
+      formatProduct(p, lang, {
+        orderCount: applyDisplayOrderBoost(p.id, realOrderMap.get(p.id) ?? 0, boostEnabled),
+        ratingAvg: rev.ratingAvg,
+        reviewCount: rev.reviewCount,
+      }),
+      flashMap.get(p.id),
+    );
+  });
   if (needsPriceSort) {
     formatted.sort((a: any, b: any) => {
       const pa = Number(a.retailPrice ?? a.pricing?.retail?.price ?? 0);
@@ -543,18 +595,52 @@ router.get('/', productCache, async (req: Request, res: Response) => {
   });
 });
 
-router.get('/top-brands', cacheResponse({ ttlSeconds: 900, keyPrefix: 'bff:top-brands' }), async (_req: Request, res: Response) => {
+router.get('/top-brands', cacheResponse({ ttlSeconds: 300, keyPrefix: 'bff:top-brands' }), async (_req: Request, res: Response) => {
   try {
-    const brands = await prisma.brand.findMany({
-      where: {
-        active: true,
-        products: { some: { status: { in: ['active', 'published'] } } },
-      },
-      orderBy: [{ sortOrder: 'asc' }, { nameEn: 'asc' }],
-      take: 40,
-      select: { id: true, slug: true, nameEn: true, nameBn: true, logoUrl: true },
-    });
-    res.json({ brands });
+    const [brands, clickRows] = await Promise.all([
+      prisma.brand.findMany({
+        where: {
+          active: true,
+          products: { some: { status: { in: ['active', 'published'] } } },
+        },
+        orderBy: [{ sortOrder: 'asc' }, { nameEn: 'asc' }],
+        take: 40,
+        select: { id: true, slug: true, nameEn: true, nameBn: true, logoUrl: true, sortOrder: true },
+      }),
+      prisma.$queryRaw<Array<{ brand_id: string; total_clicks: bigint }>>`
+        SELECT p.brand_id, COALESCE(SUM(pm.total_clicks), 0)::bigint AS total_clicks
+        FROM products p
+        LEFT JOIN product_metrics pm ON pm.product_id = p.id
+        WHERE p.brand_id IS NOT NULL
+          AND p.status IN ('active', 'published')
+        GROUP BY p.brand_id
+      `.catch(() => []),
+    ]);
+
+    const clicksByBrand = new Map<string, number>();
+    for (const row of clickRows || []) {
+      if (row.brand_id) clicksByBrand.set(String(row.brand_id), Number(row.total_clicks ?? 0));
+    }
+
+    // Sort left-to-right from maximum to minimum total product clicks
+    const sorted = [...brands]
+      .map((b) => ({
+        id: b.id,
+        slug: b.slug,
+        nameEn: b.nameEn,
+        nameBn: b.nameBn,
+        logoUrl: b.logoUrl,
+        totalClicks: clicksByBrand.get(b.id) ?? 0,
+        _sortOrder: b.sortOrder ?? 9999,
+      }))
+      .sort((a, b) => {
+        if (b.totalClicks !== a.totalClicks) return b.totalClicks - a.totalClicks;
+        if (a._sortOrder !== b._sortOrder) return a._sortOrder - b._sortOrder;
+        return a.nameEn.localeCompare(b.nameEn);
+      })
+      .map(({ _sortOrder, ...rest }) => rest);
+
+    res.json({ brands: sorted });
   } catch (e: unknown) {
     const msg = e && typeof e === 'object' && 'message' in e ? String((e as Error).message) : 'Unable to load brands';
     res.status(500).json({ error: msg });
@@ -775,14 +861,21 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
     res.status(404).json({ error: 'Product not found' });
     return;
   }
-  const [realOrderCount, boostEnabled] = await Promise.all([
+  const [realOrderCount, boostEnabled, flashMap] = await Promise.all([
     prisma.orderItem
       .aggregate({ where: { productId: product.id }, _sum: { quantity: true } })
       .then((r) => r._sum?.quantity ?? 0)
       .catch(() => 0),
     isDisplayOrderBoostEnabled(),
+    getActiveFlashSaleMap(),
   ]);
   const orderCount = applyDisplayOrderBoost(product.id, realOrderCount, boostEnabled);
+  const revBoost = applyDisplayReviewBoost(
+    product.id,
+    (product as { ratingAvg?: unknown }).ratingAvg != null ? Number((product as { ratingAvg?: unknown }).ratingAvg) : null,
+    (product as { reviewCount?: number }).reviewCount ?? 0,
+    boostEnabled,
+  );
   const banners = await prisma.productBanner.findMany({
     where: { productId: product.id, enabled: true },
     orderBy: { sortOrder: 'asc' },
@@ -850,7 +943,14 @@ router.get('/:id', cacheResponse({ ttlSeconds: 120, keyPrefix: 'bff:product-deta
       };
     })
     .filter(Boolean);
-  const formatted = formatProduct(product as ProductPayload, lang, { orderCount });
+  const formatted = applyActiveFlashToFormattedProduct(
+    formatProduct(product as ProductPayload, lang, {
+      orderCount,
+      ratingAvg: revBoost.ratingAvg,
+      reviewCount: revBoost.reviewCount,
+    }),
+    flashMap.get(product.id),
+  );
   res.json({ product: { ...formatted, banners, blogPosts } });
 });
 
@@ -1002,7 +1102,11 @@ function formatOptions(p: ProductPayload, lang: string) {
     .filter((opt) => opt.nameEn && opt.values.length);
 }
 
-export function formatProduct(p: ProductPayload, lang: string, opts?: { orderCount?: number }) {
+export function formatProduct(
+  p: ProductPayload,
+  lang: string,
+  opts?: { orderCount?: number; ratingAvg?: number | null; reviewCount?: number },
+) {
   const title = lang === 'bn' ? p.titleBn : p.titleEn;
   const description = lang === 'bn'
     ? (p.descriptionBn || p.descriptionEn)
@@ -1100,8 +1204,15 @@ export function formatProduct(p: ProductPayload, lang: string, opts?: { orderCou
     attributes: attributesExtra,
     attributesExtra,
     ratingAvg:
-      (p as { ratingAvg?: unknown }).ratingAvg != null ? Number((p as { ratingAvg: unknown }).ratingAvg) : null,
-    reviewCount: (p as { reviewCount?: number }).reviewCount ?? 0,
+      opts?.ratingAvg !== undefined
+        ? opts.ratingAvg
+        : (p as { ratingAvg?: unknown }).ratingAvg != null
+          ? Number((p as { ratingAvg: unknown }).ratingAvg)
+          : null,
+    reviewCount:
+      opts?.reviewCount !== undefined
+        ? opts.reviewCount
+        : (p as { reviewCount?: number }).reviewCount ?? 0,
     brandLogoUrl: (p as { brandLogoUrl?: string | null }).brandLogoUrl ?? null,
     popularityRank: (p as { popularityRank?: number | null }).popularityRank ?? null,
     popularityLabel,

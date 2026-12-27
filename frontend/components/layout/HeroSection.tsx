@@ -59,6 +59,7 @@ interface HeroSlide {
   focalY?: number;
   fit?: 'cover' | 'contain' | string;
   bgColor?: string;
+  transition?: 'slide' | 'fade' | 'zoom' | 'flip' | 'coverflow' | string;
   enabled?: boolean;
   sortOrder?: number;
 }
@@ -360,6 +361,15 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
   const rotationMs = settings?.defaultBannerRotationMs || initial?.defaultBannerRotationMs || 6000;
   const hasSlides = slides.length > 0;
   const isNarrow = frameWidth > 0 && frameWidth < 640;
+  const desktopTransitionRaw = String(slides[current]?.transition || slides[0]?.transition || 'slide').toLowerCase();
+  const desktopTransition: 'slide' | 'fade' | 'zoom' | 'flip' | 'coverflow' =
+    desktopTransitionRaw === 'fade' ||
+    desktopTransitionRaw === 'zoom' ||
+    desktopTransitionRaw === 'flip' ||
+    desktopTransitionRaw === 'coverflow'
+      ? desktopTransitionRaw
+      : 'slide';
+  const useStackedDesktopTransition = mounted && !isNarrow && desktopTransition !== 'slide';
 
   const fontFamilies = useMemo(() => {
     const fams: string[] = [];
@@ -391,14 +401,16 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
 
   const scrollToIndex = useCallback(
     (index: number, behavior: ScrollBehavior = 'smooth') => {
-      const el = trackRef.current;
-      if (!el || slides.length === 0) return;
+      if (slides.length === 0) return;
       const i = ((index % slides.length) + slides.length) % slides.length;
-      const width = el.clientWidth || 1;
-      el.scrollTo({ left: width * i, behavior });
       setCurrent(i);
+      const el = trackRef.current;
+      if (el && !useStackedDesktopTransition) {
+        const width = el.clientWidth || 1;
+        el.scrollTo({ left: width * i, behavior });
+      }
     },
-    [slides.length],
+    [slides.length, useStackedDesktopTransition],
   );
 
   const next = useCallback(() => {
@@ -439,11 +451,15 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
     return () => el.removeEventListener('scroll', onScroll);
   }, [slides.length, current]);
 
-  // Autoplay for every visitor with 2+ slides (do not gate on AB variant B).
+  // Autoplay for every visitor with 2+ slides (works for both slide & custom transitions).
   useEffect(() => {
     if (!mounted || slides.length <= 1 || prefersReducedMotion) return;
     const id = window.setInterval(() => {
       if (autoplayLock.current) return;
+      if (useStackedDesktopTransition) {
+        setCurrent((prevIdx) => (prevIdx + 1) % slides.length);
+        return;
+      }
       const el = trackRef.current;
       if (!el) return;
       const width = el.clientWidth || 1;
@@ -453,42 +469,60 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
       setCurrent(nextIdx);
     }, rotationMs);
     return () => window.clearInterval(id);
-  }, [mounted, slides.length, rotationMs, prefersReducedMotion]);
+  }, [mounted, slides.length, rotationMs, prefersReducedMotion, useStackedDesktopTransition]);
 
 
   /* ─── Carousel Hero (admin-configured slides) ─── */
   if (hasSlides) {
+    const activeDesktopSlide = slides[current] || slides[0];
+    const desktopStageAspect = parseAspectRatio(activeDesktopSlide?.aspectRatio || DEFAULT_ASPECT, DEFAULT_ASPECT);
 
     return (
       <section
-        className="ob-hero-section relative w-full overflow-hidden"
+        className="ob-hero-section relative w-full overflow-hidden md:px-[1in] md:py-5"
         data-ob-hero-slides={String(slides.length)}
         data-ob-hero-ssr={String(Boolean(initial?.heroSlides?.length))}
         data-ob-hero-fit="cover-8-3"
+        data-ob-hero-transition={desktopTransition}
         data-ob-hero-js={mounted ? '1' : '0'}
         data-ob-hero-variant={heroVariant}
         style={{ position: 'relative', width: '100%', backgroundColor: '#FAF8F4' }}
       >
+        {/* Outer frame: edge-to-edge on phone (untouched), 1-inch inset + rounded + dramatic dark shadow on desktop */}
+        <div
+          className="relative w-full overflow-hidden md:rounded-[28px] md:shadow-[0_32px_72px_-12px_rgba(10,4,20,0.62),0_14px_30px_-8px_rgba(75,0,75,0.34)] md:ring-1 md:ring-black/15"
+          style={useStackedDesktopTransition ? { perspective: '1400px' } : undefined}
+        >
         {/*
-          Scroll-snap track: swipe works even if React hydration is slow.
-          Frame uses per-slide aspectRatio (default 8/3 = 1920×720) with object-fit cover
-          so overlays % match the admin canvas and there are no letterbox bars.
+          Scroll-snap track on phone (untouched) & desktop 'slide' mode.
+          Stacked animated stage on desktop when transition is fade / zoom / flip / coverflow.
         */}
         <div
           ref={trackRef}
           className="ob-hero-track"
-          style={{
-            display: 'flex',
-            width: '100%',
-            overflowX: 'auto',
-            overflowY: 'hidden',
-            scrollSnapType: 'x mandatory',
-            WebkitOverflowScrolling: 'touch',
-            scrollbarWidth: 'none',
-            msOverflowStyle: 'none',
-            maxHeight: '78vh',
-            transition: 'height 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
+          style={
+            useStackedDesktopTransition
+              ? {
+                  position: 'relative',
+                  width: '100%',
+                  aspectRatio: `${desktopStageAspect.w} / ${desktopStageAspect.h}`,
+                  maxHeight: '78vh',
+                  overflow: 'hidden',
+                  backgroundColor: activeDesktopSlide?.bgColor || '#FAF8F4',
+                }
+              : {
+                  display: 'flex',
+                  width: '100%',
+                  overflowX: 'auto',
+                  overflowY: 'hidden',
+                  scrollSnapType: 'x mandatory',
+                  WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
+                  msOverflowStyle: 'none',
+                  maxHeight: '78vh',
+                  transition: 'height 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+                }
+          }
         >
           {slides.map((s, i) => {
             const hasMobileArt = Boolean(s.mobileImageUrl || s.mobileVideoUrl);
@@ -513,21 +547,61 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
             const videoSrc = isNarrow ? mobileVid || desktopVid : desktopVid || mobileVid;
             const imageSrc = isNarrow ? mobileImg || desktopImg : desktopImg || mobileImg;
 
+            const isActiveSlide = i === current;
+            const stackedStyle: CSSProperties | undefined = useStackedDesktopTransition
+              ? {
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  backgroundColor: bg,
+                  zIndex: isActiveSlide ? 2 : 1,
+                  pointerEvents: isActiveSlide ? 'auto' : 'none',
+                  opacity: isActiveSlide ? 1 : 0,
+                  transition:
+                    desktopTransition === 'zoom'
+                      ? 'opacity 800ms ease, transform 900ms cubic-bezier(0.22, 1, 0.36, 1)'
+                      : desktopTransition === 'flip'
+                        ? 'opacity 650ms ease, transform 750ms cubic-bezier(0.22, 1, 0.36, 1)'
+                        : desktopTransition === 'coverflow'
+                          ? 'opacity 650ms ease, transform 700ms cubic-bezier(0.22, 1, 0.36, 1)'
+                          : 'opacity 750ms ease-in-out',
+                  transform:
+                    desktopTransition === 'zoom'
+                      ? isActiveSlide
+                        ? 'scale(1)'
+                        : 'scale(1.08)'
+                      : desktopTransition === 'flip'
+                        ? isActiveSlide
+                          ? 'rotateY(0deg) scale(1)'
+                          : 'rotateY(-22deg) scale(0.94)'
+                        : desktopTransition === 'coverflow'
+                          ? isActiveSlide
+                            ? 'translateX(0) scale(1)'
+                            : i < current
+                              ? 'translateX(-12%) scale(0.92)'
+                              : 'translateX(12%) scale(0.92)'
+                          : 'none',
+                }
+              : undefined;
+
             return (
             <div
               key={i}
               className="ob-hero-slide"
-              style={{
-                position: 'relative',
-                flex: '0 0 100%',
-                width: '100%',
-                maxWidth: '100%',
-                scrollSnapAlign: 'start',
-                scrollSnapStop: 'always',
-                backgroundColor: bg,
-                aspectRatio: `${aspect.w} / ${aspect.h}`,
-                maxHeight: '78vh',
-              }}
+              style={
+                stackedStyle || {
+                  position: 'relative',
+                  flex: '0 0 100%',
+                  width: '100%',
+                  maxWidth: '100%',
+                  scrollSnapAlign: 'start',
+                  scrollSnapStop: 'always',
+                  backgroundColor: bg,
+                  aspectRatio: `${aspect.w} / ${aspect.h}`,
+                  maxHeight: '78vh',
+                }
+              }
               aria-hidden={mounted ? i !== current : i !== 0}
             >
               <div aria-hidden style={{ width: '100%', paddingTop: `${aspect.paddingPct}%` }} />
@@ -658,6 +732,7 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
             </div>
           </>
         )}
+        </div>
       </section>
     );
   }

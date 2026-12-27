@@ -7,13 +7,13 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { notFound } from 'next/navigation';
 import { useShopRouter } from '@/lib/shopNavigation';
 import Link from 'next/link';
-import { AlertTriangle, Truck, Bell } from 'lucide-react';
-import TrustBadgeIcon, { safeBadgeColor } from '@/components/shared/TrustBadgeIcon';
+import { AlertTriangle, Truck, Bell, Zap, Clock } from 'lucide-react';
+import TrustBadgeIcon from '@/components/shared/TrustBadgeIcon';
 import { useToast } from '@/hooks/useToast';
-import { productsApi, cartApi, stockNotifyApi } from '@/lib/api';
+import { productsApi, cartApi, stockNotifyApi, resolvePublicApiBase } from '@/lib/api';
 import { useCartStore } from '@/stores/cartStore';
 import { useAuthStore } from '@/stores/authStore';
-import { isIosSafari, isIosWebKit } from '@/lib/iosSafari';
+import { isIosWebKit } from '@/lib/iosSafari';
 import { debugSessionLog } from '@/lib/debugSessionLog';
 import { calculatePrice } from '@/lib/pricing';
 import PricingBlock from '@/components/product/PricingBlock';
@@ -97,8 +97,8 @@ function normalizeProductDetail(raw: Record<string, any>): ProductDetail {
     wholesalePrice: d.wholesalePrice ?? null,
     pricing: d.pricing ?? { retail: null, wholesale: null },
     ratingAvg: d.rating ?? d.ratingAvg ?? null,
-    ratingCount: d.ratingCount ?? 0,
-    reviewCount: d.ratingCount ?? d.reviewCount ?? 0,
+    ratingCount: d.ratingCount ?? d.reviewCount ?? 0,
+    reviewCount: d.reviewCount ?? d.ratingCount ?? 0,
     reviews: Array.isArray(d.reviews) ? d.reviews : [],
     variants: Array.isArray(d.variants)
       ? d.variants.map((v: any) => ({
@@ -146,7 +146,7 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
   const user = useAuthStore((s) => s.user);
   const { success, error: toastError } = useToast();
   const { settings } = useStorefrontSettings();
-  const showProductReviews = Boolean(settings?.showProductReviews);
+  const showProductReviews = Boolean(settings?.showProductReviews) || settings?.useDisplayOrderBoost !== false;
   const router = useShopRouter();
 
   const [activeImage, setActiveImage] = useState(0);
@@ -298,9 +298,17 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
     },
   });
 
-  // Track recently viewed
+  // Track recently viewed + click metrics (for Top Brands & Top Trending ranking)
   const retailPrice = product?.pricing?.retail?.price ?? product?.retailPrice ?? null;
   useTrackRecentlyViewed(product?.id ?? '', product?.title, product?.primaryImage, typeof retailPrice === 'number' ? retailPrice : null);
+
+  useEffect(() => {
+    if (!product?.id) return;
+    fetch(`${resolvePublicApiBase()}/api/products/${encodeURIComponent(product.id)}/track`, {
+      method: 'POST',
+      keepalive: true,
+    }).catch(() => {});
+  }, [product?.id]);
 
   useEffect(() => {
     // #region agent log
@@ -410,9 +418,35 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
             ) : null}
           </div>
 
-          {/* ── Rating (controlled by Admin CRM Settings) + Orders on one row ── */}
+          {/* ── Active Flash Sale Countdown Banner (stays live until sale finishes) ── */}
+          {product.flashDeal && product.flashEndsAt && new Date(product.flashEndsAt).getTime() > Date.now() && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F2E4C6] px-4 py-3 text-white shadow-md"
+              style={{ background: 'linear-gradient(95deg, #4B004B 0%, #830283 48%, #E11D74 100%)' }}
+              data-ob-pdp-flash="1"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FDE047]">
+                <Zap className="h-4 w-4 fill-[#FDE047]" />
+                {product.flashSaleName || (locale === 'bn' ? 'লাইভ ফ্ল্যাশ ডিল' : 'LIVE FLASH DEAL')}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-1 text-xs font-bold text-white tabular-nums">
+                <Clock className="h-3.5 w-3.5 text-[#FDE047]" />
+                {(() => {
+                  const diff = Math.max(0, new Date(product.flashEndsAt).getTime() - Date.now());
+                  const d = Math.floor(diff / 86400_000);
+                  const h = Math.floor((diff % 86400_000) / 3600_000);
+                  const m = Math.floor((diff % 3600_000) / 60_000);
+                  return d >= 1
+                    ? locale === 'bn' ? `শেষ হবে ${d}দিন ${h}ঘণ্টা` : `Ends in ${d}d ${h}h`
+                    : locale === 'bn' ? `শেষ হবে ${h}ঘণ্টা ${m}মি.` : `Ends in ${h}h ${m}m`;
+                })()}
+              </span>
+            </div>
+          )}
+
+          {/* ── Rating (automated social-proof or real) + Orders on one row ── */}
           <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-            {showProductReviews && (
+            {showProductReviews && ratingAvg > 0 && reviewCount > 0 && (
               <>
                 <ProductStarRating value={ratingAvg} count={reviewCount} />
                 <span className="h-4 w-px bg-border" />
@@ -547,11 +581,8 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
                   onSuccess: (data) => {
                     try {
                       setCart(data);
-                      if (isIosSafari()) success(t('addedToCart'));
-                      else {
-                        setOpen(true);
-                        success(t('addedToCart'));
-                      }
+                      setOpen(true);
+                      success(t('addedToCart'));
                     } catch {
                       toastError(tc('error'));
                     }

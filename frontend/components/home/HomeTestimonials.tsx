@@ -163,7 +163,6 @@ export default function HomeTestimonials({
   const rowA = [...items, ...items];
   const rowB = [...items].reverse().concat([...items].reverse());
   const shopLabel = locale === 'bn' ? 'এটি কিনুন' : 'Shop this';
-  const ctaLabel = locale === 'bn' ? 'এখনই কেনাকাটা করুন' : 'Shop bestsellers';
   const eyebrow = locale === 'bn' ? 'আমাদের কাস্টমাররা বলছেন' : 'Loved by our customers';
 
   return (
@@ -295,15 +294,6 @@ export default function HomeTestimonials({
             </div>
           </div>
         )}
-
-        <div className="ob-cinema-reveal__item mt-8 flex justify-center" style={{ ['--ob-stagger' as string]: 4 }}>
-          <Link
-            href={`/${locale}/products?collection=best-rated`}
-            className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#4B004B] px-6 py-3 text-sm font-semibold text-[#FAF8F4] shadow-soft transition hover:brightness-110"
-          >
-            {ctaLabel}
-          </Link>
-        </div>
       </div>
     </section>
   );

@@ -23,6 +23,7 @@ const LoginDialog = dynamic(() => import('@/components/auth/LoginDialog'), { ssr
 const ChatWidget = dynamic(() => import('@/components/chat/ChatWidget'), { ssr: false });
 const StorefrontPopups = dynamic(() => import('@/components/shared/StorefrontPopups'), { ssr: false });
 const CompareDock = dynamic(() => import('@/components/product/CompareDock'), { ssr: false });
+const NewAccountOnboardingModal = dynamic(() => import('@/components/shared/NewAccountOnboardingModal'), { ssr: false });
 
 /**
  * Single client boundary for the shop layout so the server `layout.tsx` only composes
@@ -62,6 +63,7 @@ export default function ShopShell({
         <CartDrawer />
         {/* Login is dynamic but mounted immediately so the header Login button works. */}
         <LoginDialog />
+        <NewAccountOnboardingModal />
         {mountSecondary ? (
           <>
             <CompareDock />

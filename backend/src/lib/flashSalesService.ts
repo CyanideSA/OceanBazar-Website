@@ -2,6 +2,147 @@ import { prisma } from './prisma';
 
 import { v4 as uuidv4 } from 'uuid';
 import { formatProduct } from '../routes/products';
+import {
+  applyDisplayOrderBoost,
+  applyDisplayReviewBoost,
+  isDisplayOrderBoostEnabled,
+} from './displayOrderBoost';
+
+export interface ActiveFlashProductInfo {
+  flashSaleId: string;
+  flashSaleName: string;
+  flashEndsAt: string;
+  flashPrice: number;
+  flashCompareAt: number | null;
+  flashAvailable: number;
+  flashFreeDelivery: boolean;
+  flashPerCustomerLimit: number;
+  flashTierBands?: unknown;
+}
+
+let activeFlashMapCache: { expiresAt: number; map: Map<string, ActiveFlashProductInfo> } | null = null;
+
+/**
+ * Fast cached lookup of every product currently in a running flash sale.
+ * Used across GET /api/products and GET /api/products/:id so flash sale pricing
+ * and countdowns stay consistent across the entire website until the sale ends.
+ */
+export async function getActiveFlashSaleMap(): Promise<Map<string, ActiveFlashProductInfo>> {
+  const nowMs = Date.now();
+  if (activeFlashMapCache && activeFlashMapCache.expiresAt > nowMs) {
+    return activeFlashMapCache.map;
+  }
+  const map = new Map<string, ActiveFlashProductInfo>();
+  try {
+    await ensureFlashSaleSchema();
+    const now = new Date();
+    const rows = await prisma.$queryRaw<Array<{
+      product_id: string;
+      flash_sale_id: string;
+      sale_name: string;
+      ends_at: Date;
+      flash_price: number | string;
+      flash_compare_at: number | string | null;
+      original_price: number | string | null;
+      max_units: number;
+      reserved: number;
+      sold: number;
+      include_delivery: boolean | null;
+      per_customer_limit: number | null;
+      flash_pricing_snapshot: unknown;
+    }>>`
+      SELECT
+        fsi.product_id,
+        fsi.flash_sale_id,
+        fs.name AS sale_name,
+        fs.ends_at,
+        fsi.flash_price,
+        fsi.flash_compare_at,
+        fsi.original_price,
+        fsi.max_units,
+        fsi.reserved,
+        fsi.sold,
+        fsi.include_delivery,
+        fsi.per_customer_limit,
+        fsi.flash_pricing_snapshot
+      FROM flash_sale_items fsi
+      JOIN flash_sales fs ON fs.id = fsi.flash_sale_id
+      WHERE fs.campaign_status = 'running'
+        AND fs.is_active = TRUE
+        AND fs.starts_at <= ${now}
+        AND fs.ends_at >= ${now}
+      ORDER BY fs.priority DESC, fs.ends_at ASC
+    `;
+    for (const r of rows || []) {
+      const pid = String(r.product_id || '').trim();
+      if (!pid || map.has(pid)) continue;
+      const snap = (r.flash_pricing_snapshot && typeof r.flash_pricing_snapshot === 'object'
+        ? (r.flash_pricing_snapshot as FlashPricingSnapshot)
+        : null);
+      const flashPrice = snap?.price != null ? Number(snap.price) : Number(r.flash_price);
+      const rawCompare =
+        snap?.compareAt != null
+          ? Number(snap.compareAt)
+          : r.flash_compare_at != null
+            ? Number(r.flash_compare_at)
+            : r.original_price != null
+              ? Number(r.original_price)
+              : null;
+      map.set(pid, {
+        flashSaleId: String(r.flash_sale_id),
+        flashSaleName: String(r.sale_name || 'Flash Sale'),
+        flashEndsAt: new Date(r.ends_at).toISOString(),
+        flashPrice,
+        flashCompareAt: rawCompare != null && rawCompare > flashPrice ? rawCompare : null,
+        flashAvailable: Math.max(0, Number(r.max_units || 0) - Number(r.reserved || 0) - Number(r.sold || 0)),
+        flashFreeDelivery: r.include_delivery === false,
+        flashPerCustomerLimit: Number(r.per_customer_limit) || MAX_PER_CUSTOMER_QTY,
+        flashTierBands: snap?.tierBands,
+      });
+    }
+  } catch {
+    /* non-fatal — fall back to empty map */
+  }
+  activeFlashMapCache = { expiresAt: nowMs + 20_000, map };
+  return map;
+}
+
+export function applyActiveFlashToFormattedProduct<T extends Record<string, any>>(
+  formatted: T,
+  flash: ActiveFlashProductInfo | undefined,
+): T {
+  if (!flash) return formatted;
+  const currentRetailPrice = Number(formatted.pricing?.retail?.price ?? formatted.retailPrice ?? flash.flashPrice);
+  const compareAt =
+    flash.flashCompareAt && flash.flashCompareAt > flash.flashPrice
+      ? flash.flashCompareAt
+      : currentRetailPrice > flash.flashPrice
+        ? currentRetailPrice
+        : Number(formatted.pricing?.retail?.compareAt ?? 0) > flash.flashPrice
+          ? Number(formatted.pricing.retail.compareAt)
+          : null;
+
+  if (formatted.pricing?.retail) {
+    formatted.pricing = {
+      ...formatted.pricing,
+      retail: {
+        ...formatted.pricing.retail,
+        price: flash.flashPrice,
+        compareAt: compareAt ?? formatted.pricing.retail.compareAt,
+        ...(flash.flashTierBands ? { tierBands: flash.flashTierBands } : {}),
+      },
+    };
+  }
+  formatted.retailPrice = flash.flashPrice;
+  formatted.flashDeal = true;
+  formatted.flashSaleId = flash.flashSaleId;
+  formatted.flashSaleName = flash.flashSaleName;
+  formatted.flashEndsAt = flash.flashEndsAt;
+  formatted.flashFreeDelivery = flash.flashFreeDelivery;
+  formatted.flashAvailable = flash.flashAvailable;
+  formatted.flashPerCustomerLimit = flash.flashPerCustomerLimit;
+  return formatted;
+}
 
 let schemaReady = false;
 
@@ -490,7 +631,7 @@ export async function fetchSaleById(saleId: string): Promise<any | null> {
 }
 
 export async function loadProductsForSale(
-  sale: { id: string; items?: FlashSaleItemRow[] },
+  sale: { id: string; name?: string; ends_at?: Date | string; items?: FlashSaleItemRow[] },
   lang: string,
   limit?: number,
 ): Promise<any[]> {
@@ -501,10 +642,13 @@ export async function loadProductsForSale(
 
   const metaByProduct = new Map(items.map((i) => [i.product_id, i]));
   const prismaAny = prisma as any;
-  const rows = await prismaAny.product.findMany({
-    where: { id: { in: ids }, status: { in: ['active', 'published'] } },
-    include: PRODUCT_INCLUDE,
-  });
+  const [rows, boostEnabled] = await Promise.all([
+    prismaAny.product.findMany({
+      where: { id: { in: ids }, status: { in: ['active', 'published'] } },
+      include: PRODUCT_INCLUDE,
+    }),
+    isDisplayOrderBoostEnabled(),
+  ]);
 
   const orderIndex = new Map(ids.map((id, idx) => [id, idx]));
   rows.sort(
@@ -512,8 +656,15 @@ export async function loadProductsForSale(
       (orderIndex.get(a.id) ?? 99) - (orderIndex.get(b.id) ?? 99),
   );
 
+  const endsAtIso = sale.ends_at ? new Date(sale.ends_at).toISOString() : undefined;
+
   return rows.map((p: any) => {
-    const formatted = formatProduct(p, lang);
+    const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled);
+    const formatted = formatProduct(p, lang, {
+      orderCount: applyDisplayOrderBoost(p.id, 0, boostEnabled),
+      ratingAvg: rev.ratingAvg,
+      reviewCount: rev.reviewCount,
+    });
     const meta = metaByProduct.get(p.id);
     if (!meta) return formatted;
 
@@ -547,6 +698,8 @@ export async function loadProductsForSale(
     (formatted as { flashDeal?: boolean }).flashDeal = true;
     (formatted as { flashFreeDelivery?: boolean }).flashFreeDelivery = meta.include_delivery === false;
     (formatted as { flashSaleId?: string }).flashSaleId = sale.id;
+    (formatted as { flashSaleName?: string }).flashSaleName = sale.name || 'Flash Sale';
+    if (endsAtIso) (formatted as { flashEndsAt?: string }).flashEndsAt = endsAtIso;
     (formatted as { flashAvailable?: number }).flashAvailable =
       Math.max(0, Number(meta.max_units || 0) - Number(meta.reserved || 0) - Number(meta.sold || 0));
     (formatted as { flashPerCustomerLimit?: number }).flashPerCustomerLimit =

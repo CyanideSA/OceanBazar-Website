@@ -1075,8 +1075,34 @@ export function HeroSlidesRowEditor({ jsonString, onJsonChange, disabled }) {
     return (textOverlay?.textEn || textOverlay?.text || textOverlay?.textBn || row.title || `Slide ${index + 1}`).slice(0, 48);
   };
 
+  const currentTransition = rows[0]?.transition || "slide";
+  const setAllTransitions = (nextTransition) => {
+    if (!rows.length) return;
+    commit(rows.map((row) => ({ ...row, transition: nextTransition })));
+  };
+
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-crm-border bg-crm-bg-alt/60 px-3.5 py-2.5">
+        <div>
+          <p className="text-xs font-bold text-crm-text-bright">Desktop Hero Transition Effect</p>
+          <p className="text-[11px] text-crm-text-dim">
+            Customize how desktop hero slides transition (phone view keeps smooth touch swipe).
+          </p>
+        </div>
+        <select
+          className="crm-input h-9 w-full sm:w-56 text-xs font-semibold"
+          value={currentTransition}
+          disabled={disabled || rows.length === 0}
+          onChange={(e) => setAllTransitions(e.target.value)}
+        >
+          <option value="slide">Slide (Horizontal Glide)</option>
+          <option value="fade">Fade (Luxury Crossfade)</option>
+          <option value="zoom">Zoom (Cinema Ken Burns)</option>
+          <option value="flip">3D Flip (Perspective)</option>
+          <option value="coverflow">Coverflow (Depth Slide)</option>
+        </select>
+      </div>
       <p className="text-xs text-crm-text-dim">
         Place headline text and buttons anywhere on the hero. Expand a slide to edit the 8:3 canvas (mobile 4:5).
       </p>
