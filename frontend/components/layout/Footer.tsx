@@ -290,10 +290,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
 
           <div className="border-t border-[#e4d4f0]" />
 
-          <div
-            className="flex flex-col items-center gap-3 py-5 text-center sm:flex-row sm:justify-between sm:text-left"
-            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
-          >
+          <div className="flex flex-col items-center gap-3 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] text-center sm:flex-row sm:justify-between sm:text-left md:pb-5">
             <p className="text-xs text-[#3d2a48]">
               &copy; {year} Blooming Buy &middot; Made in Bangladesh
             </p>

@@ -74,8 +74,19 @@ router.get('/settings', async (_req: Request, res: Response) => {
       getPublicPixelsConfig().catch(() => ({ metaPixelId: '', ga4MeasurementId: 'G-K5R5FBQYKP' })),
     ]);
 
+    const pageContentObj =
+      db.pageContent && typeof db.pageContent === 'object' && !Array.isArray(db.pageContent)
+        ? (db.pageContent as Record<string, unknown>)
+        : {};
+
     const publicSettings = {
       heroSlides: m('heroSlides', []),
+      heroSlidesMid1: Array.isArray(pageContentObj.heroSlidesMid1) ? pageContentObj.heroSlidesMid1 : [],
+      heroSlidesMid2: Array.isArray(pageContentObj.heroSlidesMid2) ? pageContentObj.heroSlidesMid2 : [],
+      heroSlidesMid3: Array.isArray(pageContentObj.heroSlidesMid3) ? pageContentObj.heroSlidesMid3 : [],
+      categoryProductBanners: Array.isArray(pageContentObj.categoryProductBanners)
+        ? pageContentObj.categoryProductBanners
+        : [],
       testimonials: m('testimonials', []),
       trustBadges: m('trustBadges', []),
       storefrontPopups: activePopups,

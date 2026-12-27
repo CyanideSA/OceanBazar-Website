@@ -51,7 +51,10 @@ export default function RecentlyViewedProducts({ excludeId }: { excludeId?: stri
         titleEn: item.title,
         images: item.image ? [item.image] : [],
         retailPrice: item.price ?? 0,
-        pricing: item.price != null ? { retail: { price: item.price } } : undefined,
+        pricing: {
+          retail: { price: item.price ?? 0, compareAtPrice: null },
+          wholesale: null,
+        },
       } as unknown as Product;
     });
   }, [recentRaw, hydratedData]);

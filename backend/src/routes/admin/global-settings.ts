@@ -181,7 +181,20 @@ router.get('/', async (_req: Request, res: Response) => {
     if (!settings) {
       settings = await prisma.site_settings.create({ data: { id: 'default' } });
     }
-    res.json({ ...settings, ...camelizeObj(settings as unknown as Record<string, unknown>) });
+    const pageContent =
+      settings.page_content && typeof settings.page_content === 'object' && !Array.isArray(settings.page_content)
+        ? (settings.page_content as Record<string, unknown>)
+        : {};
+    res.json({
+      ...settings,
+      ...camelizeObj(settings as unknown as Record<string, unknown>),
+      heroSlidesMid1: Array.isArray(pageContent.heroSlidesMid1) ? pageContent.heroSlidesMid1 : [],
+      heroSlidesMid2: Array.isArray(pageContent.heroSlidesMid2) ? pageContent.heroSlidesMid2 : [],
+      heroSlidesMid3: Array.isArray(pageContent.heroSlidesMid3) ? pageContent.heroSlidesMid3 : [],
+      categoryProductBanners: Array.isArray(pageContent.categoryProductBanners)
+        ? pageContent.categoryProductBanners
+        : [],
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load settings';
     console.error('[global-settings] GET failed:', err);
@@ -207,9 +220,44 @@ router.get('/', async (_req: Request, res: Response) => {
 // PUT /api/admin/global-settings
 router.put('/', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
   try {
-    const built = buildUpdateData((req.body || {}) as Record<string, unknown>);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const built = buildUpdateData(body);
     if (!built.ok) {
       return res.status(400).json({ error: built.error });
+    }
+
+    // Merge separated hero slide sections & category product banners cleanly into page_content JSON
+    const extraKeys = ['heroSlidesMid1', 'heroSlidesMid2', 'heroSlidesMid3', 'categoryProductBanners'] as const;
+    const hasExtraPageContent = extraKeys.some((k) => body[k] !== undefined);
+    if (hasExtraPageContent) {
+      const existingRow = await prisma.site_settings.findFirst({
+        where: { id: 'default' },
+        select: { page_content: true },
+      });
+      const basePageContent =
+        built.data.page_content && typeof built.data.page_content === 'object' && !Array.isArray(built.data.page_content)
+          ? { ...(built.data.page_content as Record<string, unknown>) }
+          : existingRow?.page_content &&
+              typeof existingRow.page_content === 'object' &&
+              !Array.isArray(existingRow.page_content)
+            ? { ...(existingRow.page_content as Record<string, unknown>) }
+            : {};
+
+      for (const k of extraKeys) {
+        if (body[k] === undefined) continue;
+        let val = body[k];
+        if (typeof val === 'string') {
+          try {
+            val = JSON.parse(val);
+          } catch {
+            return res.status(400).json({ error: `${k} is not valid JSON` });
+          }
+        }
+        if (Array.isArray(val)) {
+          basePageContent[k] = val;
+        }
+      }
+      built.data.page_content = basePageContent;
     }
 
     // #region agent log

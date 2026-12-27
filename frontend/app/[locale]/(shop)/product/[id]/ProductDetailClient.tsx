@@ -24,6 +24,7 @@ import ProductStarRating from '@/components/product/ProductStarRating';
 import ProductDetailTabs from '@/components/product/ProductDetailTabs';
 import ProductBannerCarousel from '@/components/product/ProductBannerCarousel';
 import ProductRelatedSections from '@/components/product/ProductRelatedSections';
+import CategoryProductBannerSlider from '@/components/product/CategoryProductBannerSlider';
 import ProductBlogPosts from '@/components/product/ProductBlogPosts';
 import ProductActionsBar from '@/components/product/ProductActionsBar';
 import type { ProductDetail } from '@/types';
@@ -369,16 +370,41 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
   const brandLogo = product.brandLogoUrl ? getMediaUrl(product.brandLogoUrl) : null;
   const catIcon = product.category?.icon ? getMediaUrl(product.category.icon) : null;
 
+  // Discount % matching Product Card
+  const baseUnitPrice = variantPriceOverride ?? product.pricing?.retail?.price ?? product.retailPrice ?? 0;
+  const baseCompareAt =
+    matchedVariant?.compareAtPrice ??
+    product.pricing?.retail?.compareAt ??
+    product.pricing?.retail?.compareAtPrice ??
+    (product as any).compareAtPrice ??
+    null;
+  const pdpDiscountPct =
+    baseCompareAt && baseCompareAt > baseUnitPrice && baseUnitPrice > 0
+      ? Math.round(((baseCompareAt - baseUnitPrice) / baseCompareAt) * 100)
+      : 0;
+
   return (
     <>
-    <div className="container-tight pb-28 pt-4 sm:pb-6 sm:pt-6 lg:pb-10 lg:pt-10">
+    {/* Category / Subcategory Auto-Sliding Banner right at the top after header */}
+    <CategoryProductBannerSlider product={product} />
+    <div className="container-tight pb-44 pt-4 sm:pb-6 sm:pt-6 lg:pb-10 lg:pt-10">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-12">
-        <ProductZoomGallery
-          images={visibleImages.length ? visibleImages : allImages}
-          title={product.title}
-          activeIndex={activeImage}
-          onSelectIndex={setActiveImage}
-        />
+        <div className="relative">
+          {pdpDiscountPct > 0 && (
+            <span
+              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center rounded-full px-3 py-1 text-xs font-extrabold text-white shadow-md"
+              style={{ background: 'linear-gradient(100deg, #E11D74 0%, #F97316 100%)' }}
+            >
+              -{pdpDiscountPct}% OFF
+            </span>
+          )}
+          <ProductZoomGallery
+            images={visibleImages.length ? visibleImages : allImages}
+            title={product.title}
+            activeIndex={activeImage}
+            onSelectIndex={setActiveImage}
+          />
+        </div>
 
         <div className="space-y-4">
 
@@ -636,10 +662,10 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
       {sizeGuideOpen && <SizeGuideModal onClose={() => setSizeGuideOpen(false)} />}
     </div>
 
-    {/* ── Sticky bottom bar — mobile only ── */}
+    {/* ── Sticky bottom bar — mobile only, positioned cleanly ABOVE MobileBottomNav so nothing overlaps ── */}
     <div
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 px-4 pb-[env(safe-area-inset-bottom,0px)] pt-3 sm:hidden"
-      style={{ backgroundColor: 'hsl(var(--background, 0 0% 100%))' }}
+      className="fixed inset-x-0 z-[52] border-t-2 border-[#E5D3B3] bg-[#FAF8F4]/98 px-3.5 py-2.5 shadow-[0_-10px_28px_-10px_rgba(75,0,75,0.22)] backdrop-blur-md sm:hidden"
+      style={{ bottom: 'calc(64px + env(safe-area-inset-bottom, 0px))' }}
     >
       <div className="flex items-center gap-3">
         <div className="flex items-center overflow-hidden rounded-lg border border-border">

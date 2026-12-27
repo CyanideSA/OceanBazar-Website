@@ -128,12 +128,15 @@ function withVariantBase(p: ProductPricing, override: number | null | undefined)
 
 export function calculatePrice(
   userType: 'retail' | 'wholesale',
-  pricing: { retail: ProductPricing | null; wholesale: ProductPricing | null },
+  pricing: { retail?: ProductPricing | null; wholesale?: ProductPricing | null } | null | undefined,
   qty: number,
   moq: number,
   variantPriceOverride?: number | null
 ): PricingResult {
-  if (!pricing.retail) return { unitPrice: 0, discountPct: 0, lineTotal: 0, tierApplied: 0 };
+  if (!pricing || !pricing.retail) {
+    const fallbackUnit = variantPriceOverride != null && Number.isFinite(variantPriceOverride) ? variantPriceOverride : 0;
+    return { unitPrice: fallbackUnit, discountPct: 0, lineTotal: round2(fallbackUnit * qty), tierApplied: 0 };
+  }
   const retail = withVariantBase(pricing.retail, variantPriceOverride);
   const wholesale = pricing.wholesale ? withVariantBase(pricing.wholesale, variantPriceOverride) : null;
   // Only apply wholesale bands when caller explicitly selects wholesale mode.

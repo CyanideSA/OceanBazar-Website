@@ -358,41 +358,45 @@ export default function HeroSection({
   );
 
   const slides: HeroSlide[] = useMemo(() => {
-    const raw = (settings?.heroSlides?.length
-      ? settings.heroSlides
-      : initial?.heroSlides?.length
+    const slotKey =
+      slot === 'mid1'
+        ? 'heroSlidesMid1'
+        : slot === 'mid2'
+          ? 'heroSlidesMid2'
+          : slot === 'mid3'
+            ? 'heroSlidesMid3'
+            : 'heroSlides';
+
+    const remoteSlot = (settings as Record<string, unknown> | undefined)?.[slotKey];
+    const raw = (Array.isArray(remoteSlot) && remoteSlot.length > 0
+      ? remoteSlot
+      : Array.isArray(initial?.heroSlides) && initial.heroSlides.length > 0
         ? initial.heroSlides
         : []) as HeroSlide[];
+
     const enabled = [...raw]
       .filter((s) => s && s.enabled !== false && (s.imageUrl || s.videoUrl || s.mobileImageUrl || s.mobileVideoUrl))
       .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
 
     if (enabled.length === 0) return [];
-
-    // If admin explicitly tagged slides for this specific slot, show those;
-    // otherwise reuse Blooming Buy's main hero slides rotated by initialSlideOffset so desktop & phone art stay 100% consistent.
-    const slotSpecific = enabled.filter((s) => s.slot === slot);
-    const mainEligible = enabled.filter((s) => !s.slot || s.slot === 'all' || s.slot === 'main');
-    const chosen = slotSpecific.length > 0 ? slotSpecific : mainEligible.length > 0 ? mainEligible : enabled;
-
-    if (initialSlideOffset > 0 && chosen.length > 1) {
-      const shift = initialSlideOffset % chosen.length;
-      return [...chosen.slice(shift), ...chosen.slice(0, shift)];
+    if (initialSlideOffset > 0 && enabled.length > 1) {
+      const shift = initialSlideOffset % enabled.length;
+      return [...enabled.slice(shift), ...enabled.slice(0, shift)];
     }
-    return chosen;
-  }, [settings?.heroSlides, initial?.heroSlides, slot, initialSlideOffset]);
+    return enabled;
+  }, [settings, initial?.heroSlides, slot, initialSlideOffset]);
   const rotationMs = settings?.defaultBannerRotationMs || initial?.defaultBannerRotationMs || 6000;
   const hasSlides = slides.length > 0;
-  const isNarrow = frameWidth > 0 && frameWidth < 640;
-  const desktopTransitionRaw = String(slides[current]?.transition || slides[0]?.transition || 'slide').toLowerCase();
-  const desktopTransition: 'slide' | 'fade' | 'zoom' | 'flip' | 'coverflow' =
-    desktopTransitionRaw === 'fade' ||
-    desktopTransitionRaw === 'zoom' ||
-    desktopTransitionRaw === 'flip' ||
-    desktopTransitionRaw === 'coverflow'
-      ? desktopTransitionRaw
+  const transitionRaw = String(slides[current]?.transition || slides[0]?.transition || 'slide').toLowerCase();
+  const activeTransition: 'slide' | 'fade' | 'zoom' | 'flip' | 'coverflow' =
+    transitionRaw === 'fade' ||
+    transitionRaw === 'zoom' ||
+    transitionRaw === 'flip' ||
+    transitionRaw === 'coverflow'
+      ? transitionRaw
       : 'slide';
-  const useStackedDesktopTransition = mounted && !isNarrow && desktopTransition !== 'slide';
+  // Same consistent transition on BOTH desktop and phone view
+  const useStackedDesktopTransition = mounted && activeTransition !== 'slide';
 
   const fontFamilies = useMemo(() => {
     const fams: string[] = [];
@@ -495,32 +499,28 @@ export default function HeroSection({
   }, [mounted, slides.length, rotationMs, prefersReducedMotion, useStackedDesktopTransition]);
 
 
-  /* ─── Carousel Hero (admin-configured slides) ─── */
+  /* ─── Carousel Hero (admin-configured slides — identical look & frame on Desktop & Phone) ─── */
   if (hasSlides) {
     const activeDesktopSlide = slides[current] || slides[0];
     const desktopStageAspect = parseAspectRatio(activeDesktopSlide?.aspectRatio || DEFAULT_ASPECT, DEFAULT_ASPECT);
 
     return (
       <section
-        className="ob-hero-section relative w-full overflow-visible md:px-[1in] md:pt-5 md:pb-12"
+        className="ob-hero-section relative w-full overflow-visible px-3 pt-3 pb-7 md:px-[1in] md:pt-5 md:pb-12"
         data-ob-hero-slot={slot}
         data-ob-hero-slides={String(slides.length)}
         data-ob-hero-ssr={String(Boolean(initial?.heroSlides?.length))}
         data-ob-hero-fit="cover-8-3"
-        data-ob-hero-transition={desktopTransition}
+        data-ob-hero-transition={activeTransition}
         data-ob-hero-js={mounted ? '1' : '0'}
         data-ob-hero-variant={heroVariant}
         style={{ position: 'relative', width: '100%', backgroundColor: '#FAF8F4' }}
       >
-        {/* Outer frame: edge-to-edge on phone (untouched), 1-inch inset + rounded + unclipped dramatic dark shadow on desktop */}
+        {/* Unified Luxury Frame: rounded + crisp dark shadow on BOTH Phone and Desktop */}
         <div
-          className="relative w-full overflow-hidden md:rounded-[28px] md:shadow-[0_28px_60px_-10px_rgba(12,4,22,0.52),0_12px_26px_-8px_rgba(75,0,75,0.28)] md:ring-1 md:ring-black/15"
+          className="relative w-full overflow-hidden rounded-[18px] shadow-[0_18px_40px_-8px_rgba(12,4,22,0.44),0_8px_18px_-6px_rgba(75,0,75,0.24)] ring-1 ring-black/15 md:rounded-[28px] md:shadow-[0_28px_60px_-10px_rgba(12,4,22,0.52),0_12px_26px_-8px_rgba(75,0,75,0.28)]"
           style={useStackedDesktopTransition ? { perspective: '1400px' } : undefined}
         >
-        {/*
-          Scroll-snap track on phone (untouched) & desktop 'slide' mode.
-          Stacked animated stage on desktop when transition is fade / zoom / flip / coverflow.
-        */}
         <div
           ref={trackRef}
           className="ob-hero-track"
@@ -549,27 +549,15 @@ export default function HeroSection({
           }
         >
           {slides.map((s, i) => {
-            const hasMobileArt = Boolean(s.mobileImageUrl || s.mobileVideoUrl);
-            const activeRatioStr = isNarrow
-              ? s.mobileAspectRatio || (hasMobileArt ? DEFAULT_MOBILE_ASPECT : s.aspectRatio || DEFAULT_ASPECT)
-              : s.aspectRatio || DEFAULT_ASPECT;
-            const aspect = parseAspectRatio(
-              activeRatioStr,
-              isNarrow && hasMobileArt ? DEFAULT_MOBILE_ASPECT : DEFAULT_ASPECT,
-            );
+            // Identical landscape aspect ratio & slide artwork on both desktop and phone
+            const aspect = parseAspectRatio(s.aspectRatio || DEFAULT_ASPECT, DEFAULT_ASPECT);
             const fit = (s.fit === 'contain' ? 'contain' : 'cover') as 'cover' | 'contain';
             const fx = Number.isFinite(Number(s.focalX)) ? Number(s.focalX) : 50;
             const fy = Number.isFinite(Number(s.focalY)) ? Number(s.focalY) : 50;
             const bg = s.bgColor || '#FAF8F4';
-            const desktopImg = s.imageUrl;
-            const mobileImg = s.mobileImageUrl || s.imageUrl;
-            const desktopVid = s.videoUrl;
-            const mobileVid = s.mobileVideoUrl || s.videoUrl;
-            const useVideo = Boolean(
-              (s.mediaType === 'video' || desktopVid || mobileVid) && (isNarrow ? mobileVid || desktopVid : desktopVid || mobileVid),
-            );
-            const videoSrc = isNarrow ? mobileVid || desktopVid : desktopVid || mobileVid;
-            const imageSrc = isNarrow ? mobileImg || desktopImg : desktopImg || mobileImg;
+            const videoSrc = s.videoUrl || s.mobileVideoUrl;
+            const imageSrc = s.imageUrl || s.mobileImageUrl;
+            const useVideo = Boolean((s.mediaType === 'video' || videoSrc) && videoSrc);
 
             const isActiveSlide = i === current;
             const stackedStyle: CSSProperties | undefined = useStackedDesktopTransition
@@ -583,23 +571,23 @@ export default function HeroSection({
                   pointerEvents: isActiveSlide ? 'auto' : 'none',
                   opacity: isActiveSlide ? 1 : 0,
                   transition:
-                    desktopTransition === 'zoom'
+                    activeTransition === 'zoom'
                       ? 'opacity 800ms ease, transform 900ms cubic-bezier(0.22, 1, 0.36, 1)'
-                      : desktopTransition === 'flip'
+                      : activeTransition === 'flip'
                         ? 'opacity 650ms ease, transform 750ms cubic-bezier(0.22, 1, 0.36, 1)'
-                        : desktopTransition === 'coverflow'
+                        : activeTransition === 'coverflow'
                           ? 'opacity 650ms ease, transform 700ms cubic-bezier(0.22, 1, 0.36, 1)'
                           : 'opacity 750ms ease-in-out',
                   transform:
-                    desktopTransition === 'zoom'
+                    activeTransition === 'zoom'
                       ? isActiveSlide
                         ? 'scale(1)'
                         : 'scale(1.08)'
-                      : desktopTransition === 'flip'
+                      : activeTransition === 'flip'
                         ? isActiveSlide
                           ? 'rotateY(0deg) scale(1)'
                           : 'rotateY(-22deg) scale(0.94)'
-                        : desktopTransition === 'coverflow'
+                        : activeTransition === 'coverflow'
                           ? isActiveSlide
                             ? 'translateX(0) scale(1)'
                             : i < current
@@ -652,32 +640,27 @@ export default function HeroSection({
                 />
               ) : (
               /* eslint-disable-next-line @next/next/no-img-element */
-              <picture>
-                {s.mobileImageUrl ? (
-                  <source media="(max-width:640px)" srcSet={s.mobileImageUrl} />
-                ) : null}
-                <img
-                  src={imageSrc}
-                  alt={s.title || `Banner ${i + 1}`}
-                  className="ob-hero-img"
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    height: '100%',
-                    objectFit: fit,
-                    objectPosition: `${fx}% ${fy}%`,
-                    background: bg,
-                  }}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  fetchPriority={i === 0 ? 'high' : 'auto'}
-                  decoding="async"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).style.visibility = 'hidden';
-                  }}
-                />
-              </picture>
+              <img
+                src={imageSrc}
+                alt={s.title || `Banner ${i + 1}`}
+                className="ob-hero-img"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: fit,
+                  objectPosition: `${fx}% ${fy}%`,
+                  background: bg,
+                }}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                fetchPriority={i === 0 ? 'high' : 'auto'}
+                decoding="async"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).style.visibility = 'hidden';
+                }}
+              />
               )}
               <div
                 aria-hidden
@@ -728,7 +711,7 @@ export default function HeroSection({
               style={{
                 position: 'absolute',
                 zIndex: 20,
-                bottom: isNarrow ? 8 : 16,
+                bottom: frameWidth < 640 ? 8 : 16,
                 left: '50%',
                 transform: 'translateX(-50%)',
                 display: 'flex',
@@ -760,6 +743,9 @@ export default function HeroSection({
       </section>
     );
   }
+
+  /* Mid-page hero sections stay hidden until the admin places slides in them */
+  if (slot !== 'main') return null;
 
   /* ─── Fallback editorial hero (only for main top slot) ─── */
   if (slot !== 'main') return null;

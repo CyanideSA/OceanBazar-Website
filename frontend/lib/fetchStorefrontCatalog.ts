@@ -120,9 +120,37 @@ export async function fetchCategoriesList(): Promise<Category[]> {
   return Array.isArray(data?.categories) ? data.categories : [];
 }
 
+export type CategoryProductBannerSlide = {
+  id?: string;
+  imageUrl?: string;
+  videoUrl?: string;
+  mediaType?: 'image' | 'video' | string;
+  linkUrl?: string;
+  alt?: string;
+  aspectRatio?: string;
+  bgColor?: string;
+  enabled?: boolean;
+  sortOrder?: number;
+};
+
+export type CategoryProductBannerGroup = {
+  id: string;
+  categoryId: string;
+  categoryName?: string;
+  categorySlug?: string;
+  transition?: 'slide' | 'fade' | 'zoom' | 'flip' | 'coverflow' | string;
+  rotationMs?: number;
+  enabled?: boolean;
+  slides: CategoryProductBannerSlide[];
+};
+
 /** Public site settings used by footer, contact, and business pages. */
 export type StorefrontPublicSettings = {
   heroSlides?: unknown[];
+  heroSlidesMid1?: unknown[];
+  heroSlidesMid2?: unknown[];
+  heroSlidesMid3?: unknown[];
+  categoryProductBanners?: CategoryProductBannerGroup[];
   testimonials?: unknown[];
   trustBadges?: unknown[];
   storefrontPopups?: unknown[];

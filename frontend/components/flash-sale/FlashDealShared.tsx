@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { FlashCampaignBanner } from '@/components/home/HomeFlashDealsSection';
 import { cn } from '@/lib/utils';
 import {
   calcTimeLeft,
@@ -78,6 +79,10 @@ export function FlashSectionHeader({
   title: string;
   subtitle: string;
 }) {
+  const locale = useLocale();
+  if (sale) {
+    return <FlashCampaignBanner sale={sale} isBn={locale === 'bn'} fallbackTitle={title} />;
+  }
   return (
     <div className="relative mb-6 overflow-hidden rounded-xl border border-orange-400/40 bg-gradient-to-r from-orange-600/90 via-red-500/90 to-orange-600/90 px-4 py-4 text-center shadow-[0_0_24px_rgba(249,115,22,0.45)]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.25),transparent_55%)]" />
@@ -85,12 +90,6 @@ export function FlashSectionHeader({
         🔥 {title} 🔥
       </p>
       <p className="relative mt-1 text-sm font-semibold text-white/90 sm:text-base">⏱ {subtitle}</p>
-      {sale?.banner_text && (
-        <p className="relative mt-2 text-xs text-white/80">{sale.banner_text}</p>
-      )}
-      {sale?.name && (
-        <p className="relative mt-1 text-xs font-bold uppercase tracking-widest text-white/70">{sale.name}</p>
-      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   HeroSlidesRowEditor, TestimonialsRowEditor, WelcomePopupsRowEditor,
   FrequentlySearchedRowEditor,
 } from "../components/SiteContentRowEditors";
+import CategoryProductBannersEditor from "../components/CategoryProductBannersEditor";
 
 function countJsonItems(raw) {
   try {
@@ -76,6 +77,10 @@ export default function GlobalSettingsPage() {
   const [activeTab, setActiveTab] = useState("general");
   const [openContentSections, setOpenContentSections] = useState({
     heroSlides: false,
+    heroSlidesMid1: false,
+    heroSlidesMid2: false,
+    heroSlidesMid3: false,
+    categoryProductBanners: false,
     testimonials: false,
     popups: false,
     frequentlySearched: false,
@@ -87,6 +92,10 @@ export default function GlobalSettingsPage() {
     const next = !allContentOpen;
     setOpenContentSections({
       heroSlides: next,
+      heroSlidesMid1: next,
+      heroSlidesMid2: next,
+      heroSlidesMid3: next,
+      categoryProductBanners: next,
       testimonials: next,
       popups: next,
       frequentlySearched: next,
@@ -103,7 +112,12 @@ export default function GlobalSettingsPage() {
   });
   const [logoUploading, setLogoUploading] = useState(null);
   const [sf, setSf] = useState({
-    heroSlidesJson: "[]", featuredProductIds: "", bestDealsProductIds: "", 
+    heroSlidesJson: "[]",
+    heroSlidesMid1Json: "[]",
+    heroSlidesMid2Json: "[]",
+    heroSlidesMid3Json: "[]",
+    categoryProductBannersJson: "[]",
+    featuredProductIds: "", bestDealsProductIds: "",
     newArrivalsProductIds: "", testimonialsJson: "[]", trustBadgesJson: "[]",
     popupsJson: "[]", frequentJson: "[]", editsJson: "[]",
     defaultBannerRotationMs: 6000, testimonialCarouselMs: 6000
@@ -128,6 +142,10 @@ export default function GlobalSettingsPage() {
       });
       setSf({
         heroSlidesJson: JSON.stringify(d.heroSlides || [], null, 2),
+        heroSlidesMid1Json: JSON.stringify(d.heroSlidesMid1 || [], null, 2),
+        heroSlidesMid2Json: JSON.stringify(d.heroSlidesMid2 || [], null, 2),
+        heroSlidesMid3Json: JSON.stringify(d.heroSlidesMid3 || [], null, 2),
+        categoryProductBannersJson: JSON.stringify(d.categoryProductBanners || [], null, 2),
         featuredProductIds: Array.isArray(d.featuredProductIds) ? d.featuredProductIds.join(", ") : "",
         bestDealsProductIds: Array.isArray(d.bestDealsProductIds) ? d.bestDealsProductIds.join(", ") : "",
         newArrivalsProductIds: Array.isArray(d.newArrivalsProductIds) ? d.newArrivalsProductIds.join(", ") : "",
@@ -172,7 +190,11 @@ export default function GlobalSettingsPage() {
       }
     };
 
-    const heroResult = safeJsonParse(sf.heroSlidesJson, "Hero Slides");
+    const heroResult = safeJsonParse(sf.heroSlidesJson, "Hero Slides #1 (Top)");
+    const heroMid1Result = safeJsonParse(sf.heroSlidesMid1Json, "Hero Slides #2 (After Featured)");
+    const heroMid2Result = safeJsonParse(sf.heroSlidesMid2Json, "Hero Slides #3 (After Best Rated)");
+    const heroMid3Result = safeJsonParse(sf.heroSlidesMid3Json, "Hero Slides #4 (After Top Trending)");
+    const catBannersResult = safeJsonParse(sf.categoryProductBannersJson, "Category Product Banners");
     const testimonialsResult = safeJsonParse(sf.testimonialsJson, "Testimonials");
     const trustResult = safeJsonParse(sf.trustBadgesJson, "Trust Badges");
     const popupResult = safeJsonParse(sf.popupsJson, "Welcome Popups");
@@ -180,6 +202,10 @@ export default function GlobalSettingsPage() {
     const editsResult = safeJsonParse(sf.editsJson, "The Edit");
 
     if (!heroResult.ok) { toast.error(heroResult.error); return; }
+    if (!heroMid1Result.ok) { toast.error(heroMid1Result.error); return; }
+    if (!heroMid2Result.ok) { toast.error(heroMid2Result.error); return; }
+    if (!heroMid3Result.ok) { toast.error(heroMid3Result.error); return; }
+    if (!catBannersResult.ok) { toast.error(catBannersResult.error); return; }
     if (!testimonialsResult.ok) { toast.error(testimonialsResult.error); return; }
     if (!trustResult.ok) { toast.error(trustResult.error); return; }
     if (!popupResult.ok) { toast.error(popupResult.error); return; }
@@ -193,6 +219,10 @@ export default function GlobalSettingsPage() {
         ...form,
         ...sf,
         heroSlides: heroResult.value,
+        heroSlidesMid1: heroMid1Result.value,
+        heroSlidesMid2: heroMid2Result.value,
+        heroSlidesMid3: heroMid3Result.value,
+        categoryProductBanners: catBannersResult.value,
         testimonials: testimonialsResult.value,
         trustBadges: trustResult.value,
         storefrontPopups: popupResult.value,
@@ -510,8 +540,8 @@ export default function GlobalSettingsPage() {
 
                 <CollapsibleContentCard
                   id="heroSlides"
-                  title="Homepage Hero Slides"
-                  subtitle="Full-bleed banners, mobile art, and clickable overlays"
+                  title="Hero Slides #1 — Top of Homepage"
+                  subtitle="Main top homepage hero banner slides (identical frame on Desktop & Phone)"
                   icon={FiImage}
                   count={countJsonItems(sf.heroSlidesJson)}
                   isOpen={openContentSections.heroSlides}
@@ -520,6 +550,70 @@ export default function GlobalSettingsPage() {
                   <HeroSlidesRowEditor
                     jsonString={sf.heroSlidesJson}
                     onJsonChange={next => setSf({...sf, heroSlidesJson: next})}
+                    disabled={!canEdit}
+                  />
+                </CollapsibleContentCard>
+
+                <CollapsibleContentCard
+                  id="heroSlidesMid1"
+                  title="Hero Slides #2 — After Featured Products"
+                  subtitle="Dedicated hero banner section placed between Featured Products & Best Rated"
+                  icon={FiImage}
+                  count={countJsonItems(sf.heroSlidesMid1Json)}
+                  isOpen={openContentSections.heroSlidesMid1}
+                  onToggle={toggleContentSection}
+                >
+                  <HeroSlidesRowEditor
+                    jsonString={sf.heroSlidesMid1Json}
+                    onJsonChange={next => setSf({...sf, heroSlidesMid1Json: next})}
+                    disabled={!canEdit}
+                  />
+                </CollapsibleContentCard>
+
+                <CollapsibleContentCard
+                  id="heroSlidesMid2"
+                  title="Hero Slides #3 — After Best Rated"
+                  subtitle="Dedicated hero banner section placed between Best Rated & Top Trending"
+                  icon={FiImage}
+                  count={countJsonItems(sf.heroSlidesMid2Json)}
+                  isOpen={openContentSections.heroSlidesMid2}
+                  onToggle={toggleContentSection}
+                >
+                  <HeroSlidesRowEditor
+                    jsonString={sf.heroSlidesMid2Json}
+                    onJsonChange={next => setSf({...sf, heroSlidesMid2Json: next})}
+                    disabled={!canEdit}
+                  />
+                </CollapsibleContentCard>
+
+                <CollapsibleContentCard
+                  id="heroSlidesMid3"
+                  title="Hero Slides #4 — After Top Trending"
+                  subtitle="Dedicated hero banner section placed between Top Trending & Shop by Trust"
+                  icon={FiImage}
+                  count={countJsonItems(sf.heroSlidesMid3Json)}
+                  isOpen={openContentSections.heroSlidesMid3}
+                  onToggle={toggleContentSection}
+                >
+                  <HeroSlidesRowEditor
+                    jsonString={sf.heroSlidesMid3Json}
+                    onJsonChange={next => setSf({...sf, heroSlidesMid3Json: next})}
+                    disabled={!canEdit}
+                  />
+                </CollapsibleContentCard>
+
+                <CollapsibleContentCard
+                  id="categoryProductBanners"
+                  title="Category & Subcategory Product-Page Banners"
+                  subtitle="Auto-sliding banners shown at the top of product pages based on each product's category/subcategory"
+                  icon={FiLayout}
+                  count={countJsonItems(sf.categoryProductBannersJson)}
+                  isOpen={openContentSections.categoryProductBanners}
+                  onToggle={toggleContentSection}
+                >
+                  <CategoryProductBannersEditor
+                    jsonString={sf.categoryProductBannersJson}
+                    onJsonChange={next => setSf({...sf, categoryProductBannersJson: next})}
                     disabled={!canEdit}
                   />
                 </CollapsibleContentCard>

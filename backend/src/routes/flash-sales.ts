@@ -244,6 +244,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     ends_at,
     banner_text,
     banner_color = '#ef4444',
+    banner_config = {},
     items = [],
     save_as_draft = false,
   } = req.body as {
@@ -254,6 +255,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     ends_at: string;
     banner_text?: string;
     banner_color?: string;
+    banner_config?: Record<string, unknown>;
     items: ItemInput[];
     save_as_draft?: boolean;
   };
@@ -280,14 +282,18 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 
   try {
     await ensureFlashSaleSchema();
+    const bannerConfigJson = JSON.stringify(
+      banner_config && typeof banner_config === 'object' ? banner_config : {},
+    );
     await prisma.$executeRaw`
       INSERT INTO flash_sales (
         id, name, discount_type, discount_value, starts_at, ends_at,
-        banner_text, banner_color, is_active, campaign_status, created_at
+        banner_text, banner_color, banner_config, is_active, campaign_status, created_at
       )
       VALUES (
         ${saleId}, ${safeName}, ${discount_type}, ${discount_value ?? null},
         ${startDate}, ${endDate}, ${banner_text ?? null}, ${banner_color},
+        ${bannerConfigJson}::jsonb,
         ${is_active}, ${campaign_status}, NOW()
       )
     `;
@@ -367,6 +373,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
     ends_at,
     banner_text,
     banner_color,
+    banner_config,
     items,
     save_as_draft,
   } = req.body as {
@@ -375,6 +382,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
     ends_at?: string;
     banner_text?: string;
     banner_color?: string;
+    banner_config?: Record<string, unknown>;
     items?: ItemInput[];
     save_as_draft?: boolean;
   };
@@ -409,6 +417,9 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
         ? { campaign_status: 'draft' as const, is_active: false }
         : resolveInitialStatus(false, startDate, endDate);
 
+    const bannerConfigJson =
+      banner_config && typeof banner_config === 'object' ? JSON.stringify(banner_config) : null;
+
     await prisma.$executeRaw`
       UPDATE flash_sales SET
         name = COALESCE(${name ?? null}, name),
@@ -416,6 +427,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
         ends_at = ${endDate},
         banner_text = COALESCE(${banner_text ?? null}, banner_text),
         banner_color = COALESCE(${banner_color ?? null}, banner_color),
+        banner_config = COALESCE(${bannerConfigJson}::jsonb, banner_config),
         is_active = ${is_active},
         campaign_status = ${campaign_status}
       WHERE id = ${id}

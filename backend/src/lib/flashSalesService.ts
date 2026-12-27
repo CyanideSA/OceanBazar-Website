@@ -327,6 +327,7 @@ export async function ensureFlashSaleSchema(): Promise<void> {
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS discount_value DECIMAL(12,2)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS banner_text VARCHAR(500)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS banner_color VARCHAR(20)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS banner_config JSONB DEFAULT '{}'::jsonb`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT FALSE`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS campaign_status VARCHAR(40) DEFAULT 'draft'`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sale_items ADD COLUMN IF NOT EXISTS flash_price NUMERIC(12,2)`);

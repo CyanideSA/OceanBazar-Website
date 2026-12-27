@@ -581,17 +581,17 @@ function EnabledChatPage() {
   return (
     <div
       className="mx-auto max-w-3xl px-3 pt-3 sm:px-6 sm:py-6"
-      style={{ paddingBottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
+      style={{ paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }}
     >
       <div
         ref={shellRef}
         data-ob-chat-shell="1"
         className="flex flex-col overflow-hidden rounded-[24px] border-2 border-[#E9D7B7] bg-[#FAF8F4] shadow-[0_24px_60px_-16px_rgba(75,0,75,0.22)]"
         style={{
-          // Leave room for site header + mobile bottom nav; avoid minHeight:560 which overflows iPhone 7 (667px).
-          height: 'calc(100vh - 9.5rem)',
+          // Leave room for site header + mobile bottom nav (64px) so input bar is never covered
+          height: 'calc(100dvh - 11.25rem - env(safe-area-inset-bottom, 0px))',
           minHeight: 320,
-          maxHeight: 'calc(100vh - 9.5rem)',
+          maxHeight: 'calc(100dvh - 11.25rem - env(safe-area-inset-bottom, 0px))',
         }}
       >
 

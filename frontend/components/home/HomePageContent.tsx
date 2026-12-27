@@ -15,9 +15,22 @@ import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) {
   const { settings } = useStorefrontSettings(catalog?.settings);
 
+  const rotationMs = catalog?.defaultBannerRotationMs || 6000;
   const heroInitial = {
     heroSlides: (catalog?.heroSlides as never) || [],
-    defaultBannerRotationMs: catalog?.defaultBannerRotationMs || 6000,
+    defaultBannerRotationMs: rotationMs,
+  };
+  const heroMid1Initial = {
+    heroSlides: (catalog?.settings?.heroSlidesMid1 as never) || [],
+    defaultBannerRotationMs: rotationMs,
+  };
+  const heroMid2Initial = {
+    heroSlides: (catalog?.settings?.heroSlidesMid2 as never) || [],
+    defaultBannerRotationMs: rotationMs,
+  };
+  const heroMid3Initial = {
+    heroSlides: (catalog?.settings?.heroSlidesMid3 as never) || [],
+    defaultBannerRotationMs: rotationMs,
   };
 
   const testimonials =
@@ -56,19 +69,19 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
       <ProductSection titleKey="featured" initialProducts={catalog?.sections?.featured?.products} cardVariant="vertical" />
 
       {/* Mid-Page Hero Slide #1 (After Featured Products, Before Best Rated) */}
-      <HeroSection initial={heroInitial} slot="mid1" initialSlideOffset={1} />
+      <HeroSection initial={heroMid1Initial} slot="mid1" initialSlideOffset={0} />
 
       {/* Best Rated: Phone 3×4 (12) | Desktop 3×3 (9) + Show More */}
       <ProductSection titleKey="bestRated" initialProducts={catalog?.sections?.bestRated?.products} cardVariant="vertical" />
 
       {/* Mid-Page Hero Slide #2 (After Best Rated, Before Top Trending) */}
-      <HeroSection initial={heroInitial} slot="mid2" initialSlideOffset={0} />
+      <HeroSection initial={heroMid2Initial} slot="mid2" initialSlideOffset={0} />
 
       {/* Top Trending: Horizontal Template Cards + Show More */}
       <ProductSection titleKey="trending" initialProducts={catalog?.sections?.trending?.products} cardVariant="horizontal" />
 
       {/* Mid-Page Hero Slide #3 (After Top Trending, Before Shop by Trust) */}
-      <HeroSection initial={heroInitial} slot="mid3" initialSlideOffset={1} />
+      <HeroSection initial={heroMid3Initial} slot="mid3" initialSlideOffset={0} />
 
       {/* Shop by Trust: 2-Column Side-by-Side */}
       <TrustBadgesSection initialBadges={trustBadges as never} />

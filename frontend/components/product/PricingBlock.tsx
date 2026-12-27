@@ -151,18 +151,36 @@ function ActivePricingPanel({
         )}
       </div>
 
-      {/* Current vs previous price */}
-      <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-3xl font-extrabold text-foreground">
+      {/* Current vs previous price + Discount % Badge (matching Product Card) */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className="text-3xl font-black tracking-tight text-[#4B004B]">
           {tc('taka')}
           {money(pricingResult.unitPrice)}
         </span>
-        {previousPrice != null && (
-          <span className="text-base text-muted-foreground line-through">
+        {previousPrice != null && previousPrice > pricingResult.unitPrice && (
+          <span className="text-base font-medium text-[#8B758B] line-through">
             {tc('taka')}
             {money(previousPrice)}
           </span>
         )}
+        {(() => {
+          const badgePct =
+            previousPrice != null && previousPrice > pricingResult.unitPrice
+              ? Math.round(((previousPrice - pricingResult.unitPrice) / previousPrice) * 100)
+              : pricingResult.discountPct > 0
+                ? Math.round(pricingResult.discountPct)
+                : 0;
+          if (badgePct <= 0) return null;
+          return (
+            <span
+              className="inline-flex items-center rounded-full px-3 py-1 text-xs font-extrabold text-white shadow-sm"
+              style={{ background: 'linear-gradient(100deg, #E11D74 0%, #F97316 100%)' }}
+              data-ob-pdp-discount-pct={String(badgePct)}
+            >
+              -{badgePct}% OFF
+            </span>
+          );
+        })()}
       </div>
 
       {/* Total price */}
