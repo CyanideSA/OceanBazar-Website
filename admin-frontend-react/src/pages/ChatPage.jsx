@@ -269,9 +269,11 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
   const lastTypingEmit = useRef(0);
   const socketRef = useRef(null);
   const activeSessionRef = useRef(activeSession);
+  const statusFilterRef = useRef(statusFilter);
 
-  // Keep ref in sync with state so socket handlers always read the latest value
+  // Keep refs in sync with state so socket handlers always read the latest values
   useEffect(() => { activeSessionRef.current = activeSession; }, [activeSession]);
+  useEffect(() => { statusFilterRef.current = statusFilter; }, [statusFilter]);
 
   useEffect(() => {
     const userId = activeSession?.user_id;
@@ -327,8 +329,21 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
     const onNewHuman = (payload) => {
       setSessions((prev) => {
         const exists = prev.find((s) => s.id === payload.sessionId);
-        if (exists) return prev.map((s) => s.id === payload.sessionId ? { ...s, ...payload.session } : s);
+        if (exists) return prev.map((s) => s.id === payload.sessionId ? { ...s, ...payload.session, status: payload.session?.status || "waiting_agent" } : s);
         return payload.session ? [payload.session, ...prev] : prev;
+      });
+      if (activeSessionRef.current?.id === payload.sessionId && payload.session) {
+        setActiveSession((s) => s ? { ...s, ...payload.session } : payload.session);
+        if (Array.isArray(payload.session.messages)) setMessages(payload.session.messages);
+      }
+      toast.success(`Live chat request from ${payload.customerName || "Customer"}`);
+    };
+
+    const onSessionStarted = (payload) => {
+      if (!payload?.session) return;
+      setSessions((prev) => {
+        if (prev.some((s) => s.id === payload.sessionId)) return prev;
+        return statusFilterRef.current === "bot" ? [payload.session, ...prev] : prev;
       });
     };
 
@@ -336,17 +351,25 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
       if (activeSessionRef.current?.id === payload.sessionId) {
         setMessages((p) => {
           const alreadyPresent = p.some((m) => m.id === payload.message?.id);
-          // #region agent log
-          // #endregion
           if (alreadyPresent) return p;
           return [...p, payload.message];
         });
-        // Mark as read
         adminApi.chatMarkRead(payload.sessionId).catch(() => null);
       }
-      setSessions((prev) => prev.map((s) =>
-        s.id === payload.sessionId ? { ...s, last_message_at: new Date().toISOString() } : s
-      ));
+      setSessions((prev) => {
+        const exists = prev.some((s) => s.id === payload.sessionId);
+        if (exists) {
+          return prev.map((s) =>
+            s.id === payload.sessionId
+              ? { ...s, ...(payload.session || {}), last_message_at: new Date().toISOString() }
+              : s
+          );
+        }
+        if (payload.session && (payload.session.status === "waiting_agent" || payload.session.status === "active" || payload.session.status === "not_resolved")) {
+          return [payload.session, ...prev];
+        }
+        return prev;
+      });
     };
 
     const onClaimed = (payload) => {
@@ -373,9 +396,11 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
     };
 
     socket.on("chat:human_requested", onNewHuman);
+    socket.on("chat:session_started", onSessionStarted);
     socket.on("chat:message", onMsg);
     socket.on("chat:agent_claimed", onClaimed);
     socket.on("chat:session_finished", onFinished);
+    socket.on("chat:session_closed_by_customer", onFinished);
     socket.on("chat:customer_typing", onCustomerTyping);
     };
 
@@ -409,7 +434,9 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
     try {
       const res = statusFilter === "queue"
         ? await adminApi.chatSessions()
-        : await adminApi.chatSessionsAll({ status: "finished" });
+        : statusFilter === "bot"
+          ? await adminApi.chatSessionsAll({ status: "bot" })
+          : await adminApi.chatSessionsAll({ status: "finished" });
       setSessions(Array.isArray(res?.sessions) ? res.sessions : []);
     } catch { toast.error("Failed to load sessions"); }
     finally { setLoading(false); }
@@ -544,7 +571,7 @@ export default function ChatPage({ liveTick, wsConnected, chatInboundRef, onOpen
           </div>
           {/* Filter tabs */}
           <div className="flex rounded-lg bg-crm-bg-hover p-0.5 mb-3">
-            {[["queue", "Queue"], ["history", "History"]].map(([val, label]) => (
+            {[["queue", "Queue"], ["bot", "Bot Live"], ["history", "History"]].map(([val, label]) => (
               <button
                 key={val}
                 onClick={() => { setStatusFilter(val); setActiveSession(null); setMessages([]); }}

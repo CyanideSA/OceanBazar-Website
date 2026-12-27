@@ -338,9 +338,13 @@ io.on('connection', (socket) => {
   realtimeConnections.inc();
   socket.on('disconnect', () => realtimeConnections.dec());
 
+  const cookieHeader = socket.handshake.headers.cookie ?? '';
+  const cookieTokenMatch = cookieHeader.match(/(?:^|;\s*)(?:access_token|ob_access_token|admin_token)=([^;]+)/);
+  const cookieToken = cookieTokenMatch?.[1] ? decodeURIComponent(cookieTokenMatch[1]) : undefined;
   const identity = verifyRealtimeToken(
     (socket.handshake.auth?.token as string | undefined)
     || (socket.handshake.headers.authorization as string | undefined)
+    || cookieToken
   );
   const visitorIdentity = String(socket.handshake.auth?.visitorId || '').trim();
 

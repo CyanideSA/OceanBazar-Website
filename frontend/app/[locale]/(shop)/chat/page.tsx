@@ -7,8 +7,29 @@ import { connectSocket } from '@/lib/socket';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { ProductCardChat, type ProductCardData } from '@/components/chat/design-system/ProductCardChat';
+import { OrderTimeline, type OrderTimelineData } from '@/components/chat/design-system/OrderTimeline';
 import { getVisitorId } from '@/lib/visitorId';
 import { LIVE_CHAT_ENABLED } from '@/lib/features';
+
+const QUICK_ACTIONS = [
+  'Track Order',
+  'Browse Products',
+  'My Cart',
+  'Return Item',
+  'Payment Help',
+  'Talk to Human',
+] as const;
+
+const QUICK_ACTION_KEYS = new Set([
+  'track_order',
+  'browse_products',
+  'my_cart',
+  'view_cart',
+  'return_item',
+  'start_return',
+  'payment_help',
+  'talk_to_human',
+]);
 
 /* ─── Types ─────────────────────────────────────────────────────────────────── */
 
@@ -145,6 +166,9 @@ function MessageBubble({
           ) : null}
           {msg.message_type === 'product_card' && Array.isArray(msg.content) ? (
             <ProductCardChat products={msg.content as ProductCardData[]} onAction={onAction} />
+          ) : null}
+          {msg.message_type === 'order_card' && msg.content && typeof msg.content === 'object' ? (
+            <OrderTimeline order={msg.content as OrderTimelineData} />
           ) : null}
           {msg.message_type === 'system_action' && msg.content && typeof msg.content === 'object' ? (
             <button
@@ -417,8 +441,12 @@ function EnabledChatPage() {
     });
 
 
-    socket.emit('join:user', userId);
-    socket.emit('join:chat', sessionId);
+    const joinRooms = () => {
+      socket.emit('join:user', userId);
+      socket.emit('join:chat', sessionId);
+    };
+    if (socket.connected) joinRooms();
+    socket.on('connect', joinRooms);
 
     const onMsg = (payload: { sessionId: string; message: Msg }) => {
       if (payload.sessionId !== sessionId) return;
@@ -469,6 +497,7 @@ function EnabledChatPage() {
 
     return () => {
       socket.emit('leave:chat', sessionId);
+      socket.off('connect', joinRooms);
       socket.off('chat:message', onMsg);
       socket.off('chat:agent_joined', onAgentJoined);
       socket.off('chat:agent_typing', onTyping);
@@ -541,17 +570,25 @@ function EnabledChatPage() {
 
   /* ── Quick reply select ────────────────────── */
   const handleQuickReply = (reply: string) => {
-    if (reply === 'Talk to a human' || reply === 'Yes, connect me to an agent') {
+    const key = reply.trim().toLowerCase().replace(/\s+/g, '_');
+    if (key.includes('human') || reply === 'Yes, connect me to an agent') {
       api.post('/chat/escalate', {
         sessionId,
         visitorId: isAuthenticated ? undefined : visitorId,
       })
         .then(({ data }) => {
-          if (data.session) setSession((s) => s ? { ...s, status: 'waiting_agent' } : s);
+          if (data.session) {
+            setSession(data.session);
+            setMessages(Array.isArray(data.session.messages) ? data.session.messages : []);
+          }
         }).catch(() => null);
-    } else {
-      handleSend(reply);
+      return;
     }
+    if (QUICK_ACTION_KEYS.has(key)) {
+      void handleBotAction(key, {});
+      return;
+    }
+    void handleSend(reply);
   };
 
   const handleBotAction = useCallback(async (action: string, payload: Record<string, unknown>) => {
@@ -621,7 +658,7 @@ function EnabledChatPage() {
               {/* Quick replies for last bot message */}
               {(() => {
                 const last = [...messages].reverse().find((m) => m.sender === 'bot' && m.quickReplies?.length);
-                if (!last || session.status !== 'bot') return null;
+                if (!last || session.status === 'active' || session.status === 'finished') return null;
                 return (
                   <div className="mb-3 ml-9">
                     <QuickReplies replies={last.quickReplies!} onSelect={handleQuickReply} />
@@ -664,11 +701,33 @@ function EnabledChatPage() {
               <div ref={bottomRef} />
             </div>
 
-            {/* Input */}
+            {/* Input + Quick Actions */}
             {!isFinished && (
-              <div className="border-t border-border bg-background px-4 py-3">
-                {/* Escalate button for bot mode */}
-                {null}
+              <div className="border-t border-[#EAD9BC] bg-white px-4 py-3 space-y-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_ACTIONS.map((a) => {
+                    const isHuman = a === 'Talk to Human';
+                    const isPayment = a === 'Payment Help';
+                    return (
+                      <button
+                        key={a}
+                        type="button"
+                        disabled={sending}
+                        onClick={() => handleQuickReply(a)}
+                        className={cn(
+                          'rounded-full border px-3 py-1 text-[11px] font-bold transition-all disabled:opacity-50',
+                          isHuman
+                            ? 'border-[#D9266E] bg-gradient-to-r from-[#4B004B] to-[#D9266E] text-white hover:brightness-110'
+                            : isPayment
+                              ? 'border-[#C9A86A] bg-[#FFF8E7] text-[#78530E] hover:bg-[#FDEFC7]'
+                              : 'border-[#E6D3B3] bg-[#FAF8F4] text-[#4B004B] hover:border-[#830283] hover:bg-[#FAF5FF]'
+                        )}
+                      >
+                        {a}
+                      </button>
+                    );
+                  })}
+                </div>
                 <div className="flex items-end gap-2">
                   <textarea
                     ref={inputRef}
@@ -676,16 +735,17 @@ function EnabledChatPage() {
                     value={draft}
                     onChange={(e) => { setDraft(e.target.value); handleTyping(); }}
                     onKeyDown={handleKeyDown}
-                    disabled={session.status === 'waiting_agent' || isFinished}
-                    placeholder={session.status === 'waiting_agent' ? 'Waiting for an agent…' : 'Type a message…'}
-                    className="flex-1 resize-none rounded-xl border border-border bg-muted/30 px-4 py-2.5 text-sm leading-snug placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+                    disabled={isFinished}
+                    placeholder="Type a message…"
+                    className="flex-1 resize-none rounded-xl border border-[#E6D3B3] bg-[#FAF8F4] px-4 py-2.5 text-sm leading-snug placeholder:text-[#8A7A8A] focus:border-[#830283] focus:outline-none focus:ring-2 focus:ring-[#830283]/20 disabled:opacity-50"
                     style={{ maxHeight: 100, overflowY: 'auto' }}
                   />
                   <button
                     type="button"
-                    disabled={!draft.trim() || sending || session.status === 'waiting_agent'}
+                    disabled={!draft.trim() || sending}
                     onClick={() => handleSend()}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground disabled:opacity-40 transition-opacity hover:brightness-110"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white disabled:opacity-40 transition-all hover:brightness-110"
+                    style={{ background: 'linear-gradient(135deg, #4B004B 0%, #830283 55%, #D9266E 100%)' }}
                   >
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   </button>

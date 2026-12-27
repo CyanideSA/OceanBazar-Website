@@ -109,6 +109,7 @@ router.post('/sessions/:id/claim', requireAdmin, async (req: Request, res: Respo
   const decorated = await decorateChatSession(updated);
 
   emitToUser(session.user_id, 'chat:agent_joined', { sessionId, agentName, agentAvatar, message: greetingMsg, systemMessage: systemMsg });
+  emitToRoom(`chat:${sessionId}`, 'chat:agent_joined', { sessionId, agentName, agentAvatar, message: greetingMsg, systemMessage: systemMsg });
   emitToRoom('admin:chat', 'chat:agent_claimed', { sessionId, agentId: String(agentId), agentName, agentAvatar, session: decorated });
   res.json({ session: decorated, claimed: true });
 });
@@ -119,7 +120,7 @@ router.post('/sessions/:id/messages', requireAdmin, async (req: Request, res: Re
   const agentId = req.admin!.adminId;
   const session = await prismaAny.chat_sessions.findUnique({ where: { id: sessionId } });
   if (!session) { res.status(404).json({ error: 'Session not found' }); return; }
-  if (session.status !== 'active') { res.status(400).json({ error: 'Session is not active' }); return; }
+  if (session.status !== 'active') { res.status(400).json({ error: 'Claim this conversation before sending a message' }); return; }
   if (String(session.agent_id) !== String(agentId)) { res.status(403).json({ error: 'Not the assigned agent' }); return; }
   const admin = await prisma.adminUser.findUnique({ where: { id: agentId } });
   const agentName = admin?.name || `Agent #${agentId}`;
@@ -127,6 +128,7 @@ router.post('/sessions/:id/messages', requireAdmin, async (req: Request, res: Re
   const newMsg = agentMsg(req.body.message || (attachments.length ? 'Attachment' : ''), agentId, agentName, admin?.profileImage, attachments);
   await pushMessages(sessionId, [newMsg]);
   emitToUser(session.user_id, 'chat:message', { sessionId, message: newMsg });
+  emitToRoom(`chat:${sessionId}`, 'chat:message', { sessionId, message: newMsg });
   emitToRoom('admin:chat', 'chat:message', { sessionId, message: newMsg });
   if (session.user_id && /^[A-Za-z0-9]{8}$/.test(String(session.user_id))) {
     void sendMobilePushToUser(String(session.user_id), {
@@ -153,6 +155,7 @@ router.post('/sessions/:id/finish', requireAdmin, async (req: Request, res: Resp
     data: { status: 'finished', is_active: false, resolved_at: new Date(), closed_by_agent_at: new Date(), messages: [...existing, sysMsg], last_message_at: new Date() },
   });
   emitToUser(session.user_id, 'chat:session_finished', { sessionId, message: 'Your support session has been resolved. Thank you! 💙' });
+  emitToRoom(`chat:${sessionId}`, 'chat:session_finished', { sessionId, message: 'Your support session has been resolved. Thank you! 💙' });
   emitToRoom('admin:chat', 'chat:session_finished', { sessionId, resolvedBy: String(agentId), session: updated });
   res.json({ session: updated, finished: true });
 });
@@ -169,6 +172,7 @@ router.post('/sessions/:id/not-resolved', requireAdmin, async (req: Request, res
     data: { status: 'not_resolved', is_active: true, agent_id: null, agent_name: null, agent_claimed_at: null, agent_engaged: false, messages: [...existing, sysMsg], last_message_at: new Date() },
   });
   emitToUser(session.user_id, 'chat:not_resolved', { sessionId, message: sysMsg.message });
+  emitToRoom(`chat:${sessionId}`, 'chat:not_resolved', { sessionId, message: sysMsg.message });
   emitToRoom('admin:chat', 'chat:human_requested', { sessionId, customerName: session.customer_name, customerIssue: session.customer_issue, session: updated, requeued: true });
   emitBroadcast('chat:human_requested', { sessionId, customerName: session.customer_name, requeued: true });
   res.json({ session: updated, requeued: true });
@@ -178,7 +182,10 @@ router.post('/sessions/:id/not-resolved', requireAdmin, async (req: Request, res
 router.post('/sessions/:id/typing', requireAdmin, async (req: Request, res: Response) => {
   const sessionId = routeParam(req.params.id);
   const session = await prismaAny.chat_sessions.findUnique({ where: { id: sessionId } });
-  if (session) emitToUser(session.user_id, 'chat:agent_typing', { sessionId });
+  if (session) {
+    emitToUser(session.user_id, 'chat:agent_typing', { sessionId });
+    emitToRoom(`chat:${sessionId}`, 'chat:agent_typing', { sessionId });
+  }
   res.json({ ok: true });
 });
 
@@ -192,6 +199,7 @@ router.post('/sessions/:id/read', requireAdmin, async (req: Request, res: Respon
   const updated = msgs.map((m: any) => (m.sender === 'user' && !m.readAt ? { ...m, readAt: now, status: 'read' } : m));
   await prismaAny.chat_sessions.update({ where: { id: sessionId }, data: { messages: updated } });
   emitToUser(session.user_id, 'chat:messages_read', { sessionId, readBy: 'agent', at: now });
+  emitToRoom(`chat:${sessionId}`, 'chat:messages_read', { sessionId, readBy: 'agent', at: now });
   res.json({ ok: true });
 });
 
