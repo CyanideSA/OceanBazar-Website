@@ -139,6 +139,7 @@ function parseOrder(raw: unknown): OrderDetail {
     gst: num(o.gst),
     shippingFee: num(o.shippingFee),
     serviceFee: num(o.serviceFee),
+    codFee: num(o.codFee),
     obPointsUsed: Number(o.obPointsUsed ?? 0),
     obDiscount: num(o.obDiscount),
     total: num(o.total),
@@ -848,6 +849,16 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
                     <dd className="font-bold text-[#2E0030] tabular-nums">
                       {tc('taka')}
                       {order.serviceFee.toLocaleString()}
+                    </dd>
+                  </div>
+                )}
+
+                {(order.codFee ?? 0) > 0 && (
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[#6E5C6E]">{isBn ? 'সিওডি চার্জ' : 'COD Handling Fee'}</dt>
+                    <dd className="font-bold text-[#2E0030] tabular-nums">
+                      {tc('taka')}
+                      {(order.codFee ?? 0).toLocaleString()}
                     </dd>
                   </div>
                 )}

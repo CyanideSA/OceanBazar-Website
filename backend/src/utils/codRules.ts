@@ -32,8 +32,8 @@ export interface CodEligibilityResult {
 
 export const MAX_PENDING_COD = 3;
 
-/** COD cash-collection surcharge in BDT */
-export const COD_FEE = 40;
+/** COD cash-collection surcharge in BDT (0 — no extra COD surcharge charged to customers) */
+export const COD_FEE = 0;
 
 /** Districts where COD is not offered (remote / logistically hard). */
 export const COD_RESTRICTED_DISTRICTS: ReadonlySet<string> = new Set([

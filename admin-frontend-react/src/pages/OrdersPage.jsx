@@ -386,6 +386,27 @@ export default function OrdersPage({ initialSearch = "", liveTick = 0, onOpenCus
     }
   };
 
+  const handleSyncSteadfast = async (clearManualOverride = false) => {
+    if (!currentOrder) return;
+    setActionBusy(true);
+    try {
+      const res = await adminApi.syncOrderSteadfast(currentOrder.id, { clearManualOverride });
+      toast.success(
+        clearManualOverride
+          ? "Steadfast auto-sync resumed & status refreshed"
+          : res?.courierStatus
+            ? `Synced with Steadfast (${res.courierStatus})`
+            : "Checked Steadfast live status"
+      );
+      openDetail(currentOrder.id);
+      fetchOrders();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "Steadfast sync failed");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleSaveAddress = async () => {
     if (!currentOrder) return;
     setActionBusy(true);
@@ -706,6 +727,53 @@ export default function OrdersPage({ initialSearch = "", liveTick = 0, onOpenCus
 
                   {/* Drawer Body */}
                   <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-5">
+                    {/* Steadfast Auto-Pilot Delivery Status Banner */}
+                    {currentOrder.steadfastAutoSync?.hasSteadfast && (
+                      <div
+                        className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                          currentOrder.steadfastAutoSync.manualOverride
+                            ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
+                            : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold flex items-center gap-1.5">
+                            <FiTruck size={13} />
+                            {currentOrder.steadfastAutoSync.manualOverride
+                              ? "Manual Admin Override Active (Steadfast auto-sync paused)"
+                              : "Steadfast Auto-Pilot Active — delivery status updates automatically"}
+                          </p>
+                          <p className="text-[11px] opacity-80 mt-0.5">
+                            Tracking: <span className="font-mono font-bold">{currentOrder.steadfastAutoSync.trackingCode}</span>
+                            {currentOrder.steadfastAutoSync.courierStatus
+                              ? ` · Steadfast status: ${currentOrder.steadfastAutoSync.courierStatus}`
+                              : ""}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {currentOrder.steadfastAutoSync.manualOverride ? (
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => handleSyncSteadfast(true)}
+                              className="crm-btn text-[11px] py-1 px-2.5 bg-emerald-600 text-white border-0"
+                            >
+                              Resume Auto-Sync
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => handleSyncSteadfast(false)}
+                              className="crm-btn text-[11px] py-1 px-2.5"
+                            >
+                              <FiRefreshCw size={11} /> Sync Now
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {/* 1-Click Live Stage Progression Bar (always visible) */}
                     <div className="rounded-xl border border-crm-border bg-crm-bg/60 p-3.5 space-y-2.5">
                       <div className="flex items-center justify-between">

@@ -28,9 +28,9 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'Blooming Buy';
   const options = {
     body: data.body || data.message || '',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
-    tag: data.tag || 'ob-notification',
+    icon: '/brand/logo-light.png',
+    badge: '/brand/logo-light.png',
+    tag: data.tag || 'bb-notification',
     data: { url: data.url || '/' },
     vibrate: [100, 50, 100],
   };

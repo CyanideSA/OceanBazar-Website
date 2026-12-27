@@ -5,7 +5,7 @@ import { requireAuth, requireAdmin } from '../middleware/auth';
 import { requireAdminReauth } from '../middleware/adminReauth';
 
 import { generateEntityId } from '../utils/hexId';
-import { isVapidConfigured, broadcast } from '../services/pushNotificationService';
+import { isVapidConfigured, broadcast, sendToUser } from '../services/pushNotificationService';
 
 const router = Router();
 
@@ -15,6 +15,38 @@ router.get('/vapid-key', (_req, res) => {
     publicKey: process.env.VAPID_PUBLIC_KEY || null,
     configured: isVapidConfigured(),
   });
+});
+
+/** GET /api/push/status — check current user's web push subscription status */
+router.get('/status', requireAuth, async (req: Request, res: Response) => {
+  const count = await prisma.push_subscriptions.count({
+    where: { userId: req.user!.userId },
+  });
+  res.json({
+    configured: isVapidConfigured(),
+    subscribed: count > 0,
+    subscribedCount: count,
+  });
+});
+
+/** POST /api/push/test — send a live test browser push notification to the signed-in customer */
+router.post('/test', requireAuth, async (req: Request, res: Response) => {
+  if (!isVapidConfigured()) {
+    res.status(503).json({ ok: false, error: 'Push notifications are not configured on the server yet.' });
+    return;
+  }
+  const count = await prisma.push_subscriptions.count({ where: { userId: req.user!.userId } });
+  if (count === 0) {
+    res.status(400).json({ ok: false, error: 'No active browser push subscription found for your account.' });
+    return;
+  }
+  await sendToUser(req.user!.userId, {
+    title: 'Blooming Buy Alerts Active! 🦋',
+    body: 'You will now receive instant updates on your orders, courier tracking, and exclusive deals.',
+    url: '/en/account/orders',
+    tag: 'bb-push-test',
+  });
+  res.json({ ok: true, message: 'Test notification sent!' });
 });
 
 /** POST /api/push/subscribe — save/update a push subscription */

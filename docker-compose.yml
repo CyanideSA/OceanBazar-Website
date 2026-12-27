@@ -183,6 +183,10 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       EMAIL_FROM: ${EMAIL_FROM:-"Blooming Buy <no-reply@bloomingbuy.shop>"}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@bloomingbuy.shop}
+      # Web Push Notifications (VAPID)
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:contact@bloomingbuy.shop}
       # Microsoft 365 (Graph API)
       MS_TENANT_ID: ${MS_TENANT_ID:-}
       MS_CLIENT_ID: ${MS_CLIENT_ID:-}

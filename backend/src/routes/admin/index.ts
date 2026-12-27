@@ -2091,12 +2091,25 @@ router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Re
     (order.shipments[0]?.trackingNumber || '').trim() ||
     null;
 
+  const sfShipment = courierShipments.find((cs) => String(cs.courier_provider || '').toLowerCase() === 'steadfast') || null;
+  const sfMeta =
+    sfShipment?.courier_response && typeof sfShipment.courier_response === 'object' && !Array.isArray(sfShipment.courier_response)
+      ? (sfShipment.courier_response as Record<string, any>)
+      : {};
+
   res.json({
     order: {
       ...order,
       trackingNumber: bestTracking,
       couponCode: order.coupon?.code ?? null,
       taxIncluded: true,
+      steadfastAutoSync: {
+        hasSteadfast: Boolean(sfShipment && (sfShipment.tracking_code || sfShipment.consignment_id)),
+        trackingCode: sfShipment?.tracking_code || sfShipment?.consignment_id || null,
+        courierStatus: sfShipment?.courier_status || null,
+        manualOverride: Boolean(sfMeta.manualOverride?.active),
+        manualOverrideAt: sfMeta.manualOverride?.at || null,
+      },
       customer: order.user
         ? { id: order.user.id, name: order.user.name, email: order.user.email, phone: order.user.phone, userType: order.user.userType }
         : null,
@@ -2104,6 +2117,19 @@ router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Re
       courierShipments,
     },
   });
+});
+
+router.post('/orders/:id/sync-steadfast', requireAdmin, async (req: Request, res: Response) => {
+  const orderId = routeParam(req.params.id);
+  const clearManualOverride = Boolean(req.body?.clearManualOverride);
+  try {
+    const { refreshLiveTrackingForOrder } = await import('../../services/courierService');
+    const result = await refreshLiveTrackingForOrder(orderId, { force: true, clearManualOverride });
+    const updated = await prisma.order.findUnique({ where: { id: orderId } });
+    res.json({ ok: true, ...result, order: updated });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Steadfast sync failed' });
+  }
 });
 
 async function handleOrderStatusUpdate(req: Request, res: Response) {
@@ -2141,6 +2167,31 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
       ...(nextFulfillment ? { fulfillmentStatus: nextFulfillment } : {}),
     },
   });
+
+  // If this order is booked on Steadfast, record Admin's explicit manual override so
+  // background Steadfast polling will not silently overwrite the admin's correction.
+  try {
+    const sf = await prisma.courier_shipments.findFirst({
+      where: { order_id: order.id, courier_provider: 'steadfast' },
+      orderBy: { created_at: 'desc' },
+    });
+    if (sf) {
+      const meta =
+        sf.courier_response && typeof sf.courier_response === 'object' && !Array.isArray(sf.courier_response)
+          ? { ...(sf.courier_response as Record<string, any>) }
+          : {};
+      meta.manualOverride = {
+        active: true,
+        status,
+        adminId: req.admin!.adminId,
+        at: new Date().toISOString(),
+      };
+      await prisma.courier_shipments.update({
+        where: { id: sf.id },
+        data: { courier_response: meta, updated_at: new Date() },
+      });
+    }
+  } catch { /* non-fatal */ }
   await prisma.orderTimeline.create({
     data: { orderId: order.id, status, note: transitionNote, actorType: 'admin', actorId: String(req.admin!.adminId) },
   });

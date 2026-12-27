@@ -8,7 +8,7 @@ import { sendShippingUpdateSms } from '../services/smsService';
 import { notifyCustomer } from '../services/customerNotify';
 import { syncOrderLifecycleEffects } from '../services/orderLifecycleService';
 import crypto from 'crypto';
-import { emitToUser, emitToRoom } from '../lib/adminEvents';
+import { emitToUser, emitToRoom, emitAdminEvent } from '../lib/adminEvents';
 
 const router = Router();
 type CourierProvider = 'paperfly' | 'steadfast' | 'pathao' | 'redx';
@@ -20,8 +20,9 @@ function mapToOrderStatus(internalStatus: string): string | null {
     pending: 'processing',
     picked_up: 'shipped',
     in_transit: 'shipped',
-    out_for_delivery: 'shipped',
+    out_for_delivery: 'out_for_delivery',
     delivered: 'delivered',
+    partial_delivery: 'delivered',
     returned: 'returned',
     cancelled: 'cancelled',
   };
@@ -94,21 +95,38 @@ async function processWebhookEvent(
   }
 
   // Update order status & sync COD revenue / Bloom Points lifecycle
+  // Respect explicit Admin CRM manual override if admin edited the status after courier booking
+  const courierMeta =
+    cs.courier_response && typeof cs.courier_response === 'object' && !Array.isArray(cs.courier_response)
+      ? (cs.courier_response as Record<string, any>)
+      : {};
+  const hasManualOverride = Boolean(courierMeta.manualOverride?.active);
+
   const orderStatus = mapToOrderStatus(internalStatus);
-  if (orderStatus) {
+  const isHoldEvent = internalStatus === 'on_hold';
+  if (!hasManualOverride && (orderStatus || isHoldEvent)) {
     const prevOrder = await prisma.order.findUnique({
       where: { id: cs.order_id },
-      select: { status: true },
+      select: { status: true, onHold: true },
     });
+    const nextStatus = orderStatus || prevOrder?.status || 'processing';
+    const nextHold = isHoldEvent ? true : nextStatus === 'delivered' ? false : prevOrder?.onHold;
+
     await prisma.order.update({
       where: { id: cs.order_id },
-      data: { status: orderStatus },
+      data: {
+        ...(orderStatus ? { status: orderStatus } : {}),
+        ...(isHoldEvent || nextStatus === 'delivered' ? { onHold: Boolean(nextHold) } : {}),
+        ...(orderStatus && ['shipped', 'out_for_delivery', 'delivered'].includes(orderStatus)
+          ? { fulfillmentStatus: 'packed' }
+          : {}),
+      },
     });
     await prisma.orderTimeline.create({
       data: {
         orderId: cs.order_id,
-        status: orderStatus,
-        note: `${courierProvider}: ${eventType} → ${internalStatus}`,
+        status: nextStatus,
+        note: `${courierProvider} auto-sync: ${eventType} → ${internalStatus.replace(/_/g, ' ')}`,
         actorType: 'system',
       },
     });
@@ -120,6 +138,22 @@ async function processWebhookEvent(
         reason: `courier_webhook_${courierProvider}`,
       });
     }
+    try {
+      emitAdminEvent('admin:order:updated', {
+        orderId: cs.order_id,
+        status: nextStatus,
+        source: `courier_${courierProvider}`,
+      });
+    } catch { /* non-fatal */ }
+  } else if (hasManualOverride && orderStatus) {
+    await prisma.orderTimeline.create({
+      data: {
+        orderId: cs.order_id,
+        status: orderStatus,
+        note: `${courierProvider} reported "${eventType}" (kept manual Admin status override)`,
+        actorType: 'system',
+      },
+    }).catch(() => {});
   }
 
   // Send notifications to customer

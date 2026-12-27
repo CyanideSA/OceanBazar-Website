@@ -253,6 +253,7 @@ export interface Order {
   gst: number;
   shippingFee: number;
   serviceFee: number;
+  codFee?: number;
   obPointsUsed: number;
   obDiscount: number;
   total: number;

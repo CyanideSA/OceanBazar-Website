@@ -15,7 +15,7 @@ import webpush from 'web-push';
 
 const VAPID_PUBLIC  = process.env.VAPID_PUBLIC_KEY  || '';
 const VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || '';
-const VAPID_SUBJECT = process.env.VAPID_SUBJECT     || 'mailto:admin@oceanbazar.com';
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT     || 'mailto:contact@bloomingbuy.shop';
 
 let vapidConfigured = false;
 

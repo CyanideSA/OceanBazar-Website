@@ -483,6 +483,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
     startCampaignJourneyCron();
     startFlashSaleLifecycleCron();
     startPaymentReconcileCron();
+    import('./services/courierService').then(({ startSteadfastAutoSyncCron }) => startSteadfastAutoSyncCron()).catch(() => {});
     if (process.env.ADS_CATALOG_SYNC_CRON !== 'false') startAdsCatalogBackfillCron();
     startDlqWorker();
     if (process.env.META_SCHEDULER !== 'false') startMetaScheduler();

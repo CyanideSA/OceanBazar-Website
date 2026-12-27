@@ -12,7 +12,7 @@ import { routeParam } from '../utils/params';
 import { emitAdminEvent } from '../lib/adminEvents';
 import { publishDomainEvent } from '../events/publisher';
 import { COD_FEE } from '../utils/codRules';
-import { COD_LIMIT, type OrderTotals } from '../utils/pricing';
+import { COD_LIMIT, FREE_SHIPPING_THRESHOLD, type OrderTotals } from '../utils/pricing';
 import { attachVariantLabels } from '../utils/variantLabel';
 import { appLog } from '../lib/appLog';
 import { v4 as uuidv4 } from 'uuid';
@@ -441,7 +441,10 @@ router.post('/place-guest', async (req: Request, res: Response) => {
       pathaoZoneId = resolved.pathaoZoneId;
     }
   }
-  const waiveShipping = Boolean(validation.freeShipping);
+  const waiveShipping =
+    Boolean(validation.freeShipping) ||
+    validation.totals.shippingFee === 0 ||
+    validation.totals.subtotal >= FREE_SHIPPING_THRESHOLD;
   let shippingFee = waiveShipping ? 0 : validation.totals.shippingFee;
   if (!waiveShipping && pathaoCityId && pathaoZoneId) {
     try {
@@ -1175,7 +1178,10 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
 
   // Prefer live Pathao quote (auto-resolving city/district if IDs not yet stored on saved address).
   // Waiver coupons (free delivery / all extra charges) keep shipping at 0.
-  const waiveShipping = Boolean(coreValidation.freeShipping);
+  const waiveShipping =
+    Boolean(coreValidation.freeShipping) ||
+    result.totals.shippingFee === 0 ||
+    result.totals.subtotal >= FREE_SHIPPING_THRESHOLD;
   let resolvedPathaoCityId = pathaoCityId;
   let resolvedPathaoZoneId = pathaoZoneId;
   if (!waiveShipping && (!resolvedPathaoCityId || !resolvedPathaoZoneId) && (address.city || address.district)) {
