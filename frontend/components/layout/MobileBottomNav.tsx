@@ -69,14 +69,16 @@ export default function MobileBottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-[55] h-[64px] border-t-2 border-[#E5D3B3] bg-[#FAF8F4]/98 shadow-[0_-10px_28px_-10px_rgba(75,0,75,0.22)] backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-[55] border-t border-[#E8D8BC] bg-white shadow-[0_-8px_28px_-8px_rgba(75,0,75,0.16)] transform-gpu md:hidden"
       style={{
-        height: 'calc(64px + env(safe-area-inset-bottom, 0px))',
-        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        backgroundColor: '#FFFFFF',
+        paddingTop: '6px',
+        paddingBottom: 'max(6px, env(safe-area-inset-bottom, 0px))',
+        WebkitTransform: 'translate3d(0, 0, 0)',
       }}
       data-ob-mobile-bottom-nav="1"
     >
-      <div className="flex h-[62px] items-center justify-around px-2">
+      <div className="flex min-h-[54px] items-center justify-around px-2">
         {tabs.map((tab) => {
           const isLiveChat = tab.href === '__live_chat__';
           const isActive = isLiveChat

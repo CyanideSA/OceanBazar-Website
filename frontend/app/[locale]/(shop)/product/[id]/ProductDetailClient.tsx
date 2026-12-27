@@ -664,8 +664,12 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
 
     {/* ── Sticky bottom bar — mobile only, positioned cleanly ABOVE MobileBottomNav so nothing overlaps ── */}
     <div
-      className="fixed inset-x-0 z-[52] border-t-2 border-[#E5D3B3] bg-[#FAF8F4]/98 px-3.5 py-2.5 shadow-[0_-10px_28px_-10px_rgba(75,0,75,0.22)] backdrop-blur-md sm:hidden"
-      style={{ bottom: 'calc(64px + env(safe-area-inset-bottom, 0px))' }}
+      className="fixed inset-x-0 z-[52] border-t border-[#E8D8BC] bg-white px-3.5 py-2.5 shadow-[0_-10px_26px_-10px_rgba(75,0,75,0.18)] transform-gpu sm:hidden"
+      style={{
+        backgroundColor: '#FFFFFF',
+        bottom: 'calc(66px + env(safe-area-inset-bottom, 0px))',
+        WebkitTransform: 'translate3d(0, 0, 0)',
+      }}
     >
       <div className="flex items-center gap-3">
         <div className="flex items-center overflow-hidden rounded-lg border border-border">
