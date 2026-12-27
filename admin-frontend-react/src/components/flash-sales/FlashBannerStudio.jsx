@@ -80,12 +80,12 @@ function BannerCropModal({ imageUrl, onApplyCroppedFile, onClose }) {
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(50);
   const [panY, setPanY] = useState(50);
-  const [aspectW, setAspectW] = useState(8); // 8:1.4 (wide sleek strip)
+  const [aspectW, setAspectW] = useState(8); // 8:1 exact match with locked Storefront Flash Banner
   const [exporting, setExporting] = useState(false);
   const dragRef = useRef(null);
   const imgRef = useRef(null);
 
-  const ratioHeight = aspectW === 8 ? 300 : aspectW === 6 ? 360 : 420; // out of 1920px wide
+  const ratioHeight = aspectW === 8 ? 240 : aspectW === 6 ? 300 : 360; // out of 1920px wide
 
   const handlePointerDown = (e) => {
     dragRef.current = { x: e.clientX, y: e.clientY, startX: panX, startY: panY };
@@ -201,9 +201,9 @@ function BannerCropModal({ imageUrl, onApplyCroppedFile, onClose }) {
               onChange={(e) => setAspectW(Number(e.target.value))}
               className="crm-input mt-1 w-full text-xs"
             >
-              <option value={8}>Ultra Sleek (1920×300)</option>
-              <option value={6}>Standard Sleek (1920×360)</option>
-              <option value={5}>Medium Strip (1920×420)</option>
+              <option value={8}>Fixed 8:1 Match (1920×240)</option>
+              <option value={6}>Sleek (1920×300)</option>
+              <option value={5}>Medium Strip (1920×360)</option>
             </select>
           </label>
           <label className="text-xs font-semibold text-crm-text-dim">
@@ -352,10 +352,13 @@ export default function FlashBannerStudio({
         </button>
       </div>
 
-      {/* LIVE WIDE LOW-HEIGHT PREVIEW (1-to-1 with Storefront) */}
+      {/* LIVE FIXED 8:1 PREVIEW (100% 1-to-1 locked with Storefront across every screen width) */}
       <div
-        className="relative overflow-hidden rounded-[20px] border border-[#F2E4C6]/45 px-5 py-3.5 shadow-lg"
+        className="relative w-full overflow-hidden border border-[#F2E4C6]/45 shadow-lg"
         style={{
+          aspectRatio: "8 / 1",
+          containerType: "inline-size",
+          borderRadius: "clamp(12px, 1.8cqw, 22px)",
           background: hasImage
             ? "#FAF8F4"
             : `linear-gradient(105deg, #3A003A 0%, ${bannerColor || "#7C027C"} 46%, #D9266E 88%, #F97316 100%)`,
@@ -391,50 +394,86 @@ export default function FlashBannerStudio({
           <div className="pointer-events-none absolute inset-0" style={{ background: fx.colorGradient }} />
         )}
 
-        <div className="relative z-10 flex items-center justify-between gap-4">
+        <div
+          className="relative z-10 flex h-full w-full items-center justify-between"
+          style={{ padding: "0 2.6cqw", gap: "2cqw" }}
+        >
           <div className="min-w-0 flex-1">
             <span
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-widest"
+              className="inline-flex items-center rounded-full font-extrabold uppercase tracking-[0.14em]"
               style={{
                 color: cfg.badgeTextColor,
                 backgroundColor: hexToRgba(cfg.badgeBgColor, 0.55),
                 border: `1px solid ${hexToRgba(cfg.badgeBorderColor, 0.65)}`,
+                fontSize: "0.88cqw",
+                padding: "0.26cqw 0.9cqw",
+                gap: "0.35cqw",
+                lineHeight: 1.15,
               }}
             >
               ⚡ LIVE FLASH DEALS
             </span>
-            <p className="mt-1.5 truncate font-serif text-xl font-black sm:text-2xl" style={{ color: cfg.titleColor }}>
+            <p
+              className="truncate font-serif font-black tracking-tight"
+              style={{ color: cfg.titleColor, fontSize: "2.55cqw", lineHeight: 1.15, marginTop: "0.5cqw" }}
+            >
               {campaignName || "New campaign"}
             </p>
             {bannerText ? (
-              <p className="mt-0.5 truncate text-xs font-medium" style={{ color: cfg.subtitleColor }}>
+              <p
+                className="truncate font-medium"
+                style={{ color: cfg.subtitleColor, fontSize: "1.12cqw", lineHeight: 1.25, marginTop: "0.28cqw" }}
+              >
                 {bannerText}
               </p>
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="hidden text-[10px] font-extrabold uppercase tracking-wider sm:inline" style={{ color: cfg.endsInLabelColor }}>
+          <div className="flex shrink-0 items-center" style={{ gap: "0.9cqw" }}>
+            <span
+              className="font-extrabold uppercase tracking-wider whitespace-nowrap"
+              style={{ color: cfg.endsInLabelColor, fontSize: "0.9cqw", lineHeight: 1 }}
+            >
               Ends in:
             </span>
-            {[
-              { v: "04", l: "DAYS" },
-              { v: "09", l: "HRS" },
-              { v: "47", l: "MIN" },
-              { v: "02", l: "SEC" },
-            ].map((b, i) => (
-              <React.Fragment key={b.l}>
-                <div className="flex min-w-[44px] flex-col items-center px-2 py-1" style={timerBoxStyle}>
-                  <span className="font-mono text-sm font-black leading-none" style={{ color: cfg.timerDigitColor }}>
-                    {b.v}
-                  </span>
-                  <span className="mt-0.5 text-[8px] font-extrabold" style={{ color: cfg.timerUnitColor }}>
-                    {b.l}
-                  </span>
-                </div>
-                {i < 3 && <span className="text-sm font-black" style={{ color: cfg.timerColonColor }}>:</span>}
-              </React.Fragment>
-            ))}
+            <div className="flex items-center" style={{ gap: "0.6cqw" }}>
+              {[
+                { v: "04", l: "DAYS" },
+                { v: "09", l: "HRS" },
+                { v: "47", l: "MIN" },
+                { v: "02", l: "SEC" },
+              ].map((b, i) => (
+                <React.Fragment key={b.l}>
+                  <div
+                    className="flex flex-col items-center justify-center"
+                    style={{
+                      ...timerBoxStyle,
+                      minWidth: "4.6cqw",
+                      padding: "0.65cqw 0.75cqw",
+                      borderRadius: cfg.timerStyle === "pill" ? "999px" : "1cqw",
+                    }}
+                  >
+                    <span
+                      className="font-mono font-black leading-none"
+                      style={{ color: cfg.timerDigitColor, fontSize: "2.05cqw" }}
+                    >
+                      {b.v}
+                    </span>
+                    <span
+                      className="font-extrabold uppercase tracking-wider"
+                      style={{ color: cfg.timerUnitColor, fontSize: "0.72cqw", marginTop: "0.28cqw", lineHeight: 1 }}
+                    >
+                      {b.l}
+                    </span>
+                  </div>
+                  {i < 3 && (
+                    <span className="font-black leading-none" style={{ color: cfg.timerColonColor, fontSize: "1.6cqw" }}>
+                      :
+                    </span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
           </div>
         </div>
       </div>

@@ -125,32 +125,40 @@ function FlashBannerCountdown({
   const boxInline = getBoxStyle();
 
   return (
-    <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+    <div className="flex shrink-0 items-center" style={{ gap: '0.9cqw' }}>
       <span
-        className="hidden text-[10px] font-extrabold uppercase tracking-wider lg:inline"
-        style={{ color: endsInColor }}
+        className="font-extrabold uppercase tracking-wider whitespace-nowrap"
+        style={{ color: endsInColor, fontSize: '0.9cqw', lineHeight: 1 }}
       >
         {isBn ? 'শেষ হবে:' : 'Ends in:'}
       </span>
-      <div className="flex items-center gap-1 sm:gap-1.5">
+      <div className="flex items-center" style={{ gap: '0.6cqw' }}>
         {boxes.map((b, i) => (
-          <div key={b.l} className="flex items-center gap-1 sm:gap-1.5">
+          <div key={b.l} className="flex items-center" style={{ gap: '0.6cqw' }}>
             <div
-              className="flex min-w-[34px] flex-col items-center px-1.5 py-1 sm:min-w-[48px] sm:px-2 sm:py-1.5"
-              style={boxInline}
+              className="flex flex-col items-center justify-center"
+              style={{
+                ...boxInline,
+                minWidth: '4.6cqw',
+                padding: '0.65cqw 0.75cqw',
+                borderRadius: stylePreset === 'pill' ? '999px' : '1cqw',
+              }}
             >
               <span
-                className="font-mono text-xs font-black leading-none tabular-nums sm:text-base"
-                style={{ color: digitColor }}
+                className="font-mono font-black leading-none tabular-nums"
+                style={{ color: digitColor, fontSize: '2.05cqw' }}
               >
                 {b.v}
               </span>
-              <span className="mt-0.5 text-[7px] font-extrabold tracking-wider sm:text-[9px]" style={{ color: unitColor }}>
+              <span
+                className="font-extrabold tracking-wider uppercase"
+                style={{ color: unitColor, fontSize: '0.72cqw', marginTop: '0.28cqw', lineHeight: 1 }}
+              >
                 {b.l}
               </span>
             </div>
             {i < boxes.length - 1 && (
-              <span className="text-xs font-black sm:text-sm" style={{ color: colonColor }}>
+              <span className="font-black leading-none" style={{ color: colonColor, fontSize: '1.6cqw' }}>
                 :
               </span>
             )}
@@ -178,7 +186,9 @@ export function FlashCampaignBanner({
     ? sale.banner_config
     : {}) as FlashBannerConfig;
 
-  const hasImage = Boolean(cfg.imageUrl && String(cfg.imageUrl).trim());
+  const rawImg = cfg.imageUrl && String(cfg.imageUrl).trim() ? String(cfg.imageUrl).trim() : '';
+  const bannerImgUrl = rawImg.replace(/^http:\/\/res\.cloudinary\.com\//i, 'https://res.cloudinary.com/');
+  const hasImage = Boolean(bannerImgUrl);
   const focalX = Number.isFinite(Number(cfg.imageFocalX)) ? Number(cfg.imageFocalX) : 50;
   const focalY = Number.isFinite(Number(cfg.imageFocalY)) ? Number(cfg.imageFocalY) : 50;
   const imgFit = cfg.imageFit === 'contain' ? 'contain' : 'cover';
@@ -193,8 +203,11 @@ export function FlashCampaignBanner({
 
   return (
     <div
-      className="relative mb-4 overflow-hidden rounded-[18px] border border-[#F2E4C6]/45 px-3 py-2.5 shadow-[0_14px_30px_-12px_rgba(75,0,75,0.45)] sm:mb-5 sm:rounded-[22px] sm:px-6 sm:py-3.5"
+      className="relative mb-4 w-full overflow-hidden border border-[#F2E4C6]/45 shadow-[0_14px_30px_-12px_rgba(75,0,75,0.45)] sm:mb-5"
       style={{
+        aspectRatio: '8 / 1',
+        containerType: 'inline-size',
+        borderRadius: 'clamp(12px, 1.8cqw, 22px)',
         background: hasImage
           ? '#FAF8F4'
           : `linear-gradient(105deg, #3A003A 0%, ${sale.banner_color || '#7C027C'} 46%, #D9266E 88%, #F97316 100%)`,
@@ -204,7 +217,7 @@ export function FlashCampaignBanner({
       {hasImage && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={cfg.imageUrl}
+          src={bannerImgUrl}
           alt={sale.name || 'Flash Sale Banner'}
           className="pointer-events-none absolute inset-0 h-full w-full"
           style={{
@@ -227,7 +240,7 @@ export function FlashCampaignBanner({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={cfg.imageUrl}
+            src={bannerImgUrl}
             alt=""
             className="h-full w-full scale-[1.08]"
             style={{
@@ -260,31 +273,52 @@ export function FlashCampaignBanner({
         />
       )}
 
-      {/* Wide low-height horizontal bar on BOTH phone and desktop */}
-      <div className="relative z-10 flex items-center justify-between gap-2.5 sm:gap-4">
+      {/* Fixed-proportion horizontal bar locked to 8:1 so image & content never re-crop or expand across screen widths */}
+      <div
+        className="relative z-10 flex h-full w-full items-center justify-between"
+        style={{ padding: '0 2.6cqw', gap: '2cqw' }}
+      >
         <div className="min-w-0 flex-1">
           <div
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] sm:gap-1.5 sm:px-3 sm:py-0.5 sm:text-[10px]"
+            className="inline-flex items-center rounded-full font-extrabold uppercase tracking-[0.14em]"
             style={{
               color: badgeText,
               backgroundColor: badgeBg,
               border: `1px solid ${badgeBorder}`,
+              fontSize: '0.88cqw',
+              padding: '0.26cqw 0.9cqw',
+              gap: '0.35cqw',
+              lineHeight: 1.15,
             }}
           >
-            <Zap className="h-2.5 w-2.5 sm:h-3 sm:w-3" style={{ color: badgeText, fill: badgeText }} />
+            <Zap style={{ width: '0.95cqw', height: '0.95cqw', color: badgeText, fill: badgeText }} />
             <span>{isBn ? 'লাইভ ফ্ল্যাশ ডিল' : 'LIVE FLASH DEALS'}</span>
           </div>
 
           <h2
-            className="mt-1 flex items-center gap-1.5 truncate font-serif text-sm font-black tracking-tight sm:mt-1.5 sm:text-2xl"
-            style={{ color: titleColor }}
+            className="flex items-center truncate font-serif font-black tracking-tight"
+            style={{
+              color: titleColor,
+              fontSize: '2.55cqw',
+              lineHeight: 1.15,
+              marginTop: '0.5cqw',
+              gap: '0.55cqw',
+            }}
           >
-            <Flame className="hidden h-5 w-5 shrink-0 sm:inline" style={{ color: badgeText }} />
+            <Flame className="shrink-0" style={{ width: '2cqw', height: '2cqw', color: badgeText }} />
             <span className="truncate">{sale.name || fallbackTitle}</span>
           </h2>
 
           {sale.banner_text && (
-            <p className="mt-0.5 truncate text-[10px] font-medium sm:text-xs" style={{ color: subtitleColor }}>
+            <p
+              className="truncate font-medium"
+              style={{
+                color: subtitleColor,
+                fontSize: '1.12cqw',
+                lineHeight: 1.25,
+                marginTop: '0.28cqw',
+              }}
+            >
               {sale.banner_text}
             </p>
           )}
