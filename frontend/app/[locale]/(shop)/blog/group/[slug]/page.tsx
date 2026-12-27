@@ -5,6 +5,7 @@ import { ArrowLeft, BookOpen, Layers } from 'lucide-react';
 import { fetchBlogGroupDetail } from '@/lib/blog';
 import BlogCard from '@/components/blog/BlogCard';
 import { BreadcrumbJsonLd } from '@/components/seo/JsonLd';
+import { buildBilingualMetadata } from '@/lib/seoMetadata';
 
 export const revalidate = 30;
 
@@ -18,19 +19,16 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { locale, slug } = await props.params;
   const data = await fetchBlogGroupDetail(slug, locale);
   if (!data) return { title: 'Blooming Blog Library | Blooming Buy' };
-  const title = `${data.group.name} — ${locale === 'bn' ? 'ব্লুমিং ব্লগ' : 'Blooming Blog'} | Blooming Buy`;
+  const title = `${data.group.name} — ${locale === 'bn' ? 'ব্লুমিং ব্লগ' : 'Blooming Blog'}`;
   const description = data.group.description || `Explore ${data.group.name} posts on Blooming Blog.`;
-  return {
+  const coverImage = data.posts?.[0]?.coverImage || null;
+  return buildBilingualMetadata({
+    locale,
+    path: `/blog/group/${data.group.slug}`,
     title,
     description,
-    alternates: {
-      canonical: `${SITE_URL}/${locale}/blog/group/${data.group.slug}`,
-      languages: {
-        en: `${SITE_URL}/en/blog/group/${data.group.slug}`,
-        bn: `${SITE_URL}/bn/blog/group/${data.group.slug}`,
-      },
-    },
-  };
+    image: coverImage,
+  });
 }
 
 export default async function BlogGroupPage(props: Props) {

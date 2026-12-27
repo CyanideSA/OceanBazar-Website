@@ -10,6 +10,7 @@ import { getGrowthOpsConfig, saveGrowthOpsConfig } from '../../services/growthOp
 import { notifyTelegramOrderEvent, sendTestTelegramAlert } from '../../services/telegramService';
 import { notifyCustomerOrderSms, sendBdSms } from '../../services/bdSmsService';
 import { checkPhoneFraud, normalizeBdPhone11 } from '../../services/fraudCheckService';
+import { pingIndexNowForPath } from '../../services/indexNowService';
 import {
   DEFAULT_BANGLISH_SYNONYMS,
   ensureDefaultSynonymsSeeded,
@@ -1366,6 +1367,7 @@ router.post('/landing-pages', async (req: Request, res: Response) => {
         createdBy: String(req.admin?.adminId || 'admin'),
       },
     });
+    if (created.status === 'published') pingIndexNowForPath(`/lp/${created.slug}`);
     res.status(201).json({ ok: true, item: created });
   } catch (err) {
     res.status(500).json({ error: (err as Error)?.message || 'landing_page_create_failed' });
@@ -1392,6 +1394,7 @@ router.put('/landing-pages/:id', async (req: Request, res: Response) => {
         ...(flashSaleId !== undefined ? { flashSaleId: flashSaleId ? String(flashSaleId).trim() : null } : {}),
       },
     });
+    if (updated.status === 'published') pingIndexNowForPath(`/lp/${updated.slug}`);
     res.json({ ok: true, item: updated });
   } catch (err) {
     res.status(500).json({ error: (err as Error)?.message || 'landing_page_update_failed' });
@@ -1443,6 +1446,7 @@ router.post('/ads-pages', async (req: Request, res: Response) => {
         createdBy: String(req.admin?.adminId || 'admin'),
       },
     });
+    if (created.active) pingIndexNowForPath(`/ads/${created.slug}`);
     res.status(201).json({ ok: true, item: created });
   } catch (err) {
     res.status(500).json({ error: (err as Error)?.message || 'ads_page_create_failed' });
@@ -1470,6 +1474,7 @@ router.put('/ads-pages/:id', async (req: Request, res: Response) => {
         ...(typeof active === 'boolean' ? { active } : {}),
       },
     });
+    if (updated.active) pingIndexNowForPath(`/ads/${updated.slug}`);
     res.json({ ok: true, item: updated });
   } catch (err) {
     res.status(500).json({ error: (err as Error)?.message || 'ads_page_update_failed' });

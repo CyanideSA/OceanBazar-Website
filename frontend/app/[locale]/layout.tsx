@@ -15,40 +15,79 @@ export function generateStaticParams() {
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://bloomingbuy.shop';
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: 'Blooming Buy — Quality & Integrity',
-    template: '%s | Blooming Buy',
-  },
-  description:
-    'Blooming Buy — বাংলাদেশের পার্সোনাল ও ঘরের জিনিসের দোকান। আসল পণ্য, টাকায় দাম, সারা দেশে ডেলিভারি। Quality & Integrity.',
-  keywords: [
-    'Blooming Buy', 'BloomingBuy', 'bloomingbuy.shop',
-    'online shop bangladesh', 'বাংলাদেশ অনলাইন শপ',
-    'press on nails bangladesh', 'sheet mask', 'wholesale bangladesh',
-  ],
-  authors: [{ name: 'Blooming Buy', url: SITE_URL }],
-  creator: 'Blooming Buy',
-  publisher: 'Blooming Buy',
-  robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
-  openGraph: {
-    type: 'website',
-    locale: 'bn_BD',
-    alternateLocale: 'en_US',
-    url: SITE_URL,
-    siteName: 'Blooming Buy',
-    title: 'Blooming Buy — Quality & Integrity',
-    description: 'Genuine personal and household goods in Bangladesh. Quality & Integrity.',
-    images: [{ url: '/brand/og-image.png', width: 1200, height: 630, alt: 'Blooming Buy' }],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Blooming Buy',
-    description: 'Quality & Integrity. Personal and household goods in Bangladesh.',
-    images: ['/brand/og-image.png'],
-  },
-};
+export async function generateMetadata(props: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await props.params;
+  const isBn = locale === 'bn';
+  const settings = await fetchStorefrontSettings().catch(
+    () => ({} as { seoVerification?: { google?: string; bing?: string } }),
+  );
+  const googleToken =
+    settings?.seoVerification?.google || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '';
+  const bingToken =
+    settings?.seoVerification?.bing || process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION || '';
+
+  const defaultTitle = isBn
+    ? 'Blooming Buy — কোয়ালিটি ও আস্থার অনলাইন শপ বাংলাদেশ'
+    : 'Blooming Buy — Quality & Integrity | Online Shop Bangladesh';
+  const defaultDesc = isBn
+    ? 'Blooming Buy — বাংলাদেশের আসল স্কিনকেয়ার, প্রেস-অন নখ, গহনা ও পার্সোনাল কেয়ার শপ। ক্যাশ অন ডেলিভারি ও সারা দেশে দ্রুত ডেলিভারি।'
+    : 'Blooming Buy — Curated skincare, press-on nails, ornaments, hair care & essentials in Bangladesh. Genuine products in BDT with nationwide Cash on Delivery.';
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: {
+      default: defaultTitle,
+      template: '%s | Blooming Buy',
+    },
+    description: defaultDesc,
+    keywords: [
+      'Blooming Buy',
+      'BloomingBuy',
+      'bloomingbuy.shop',
+      'online shop bangladesh',
+      'বাংলাদেশ অনলাইন শপ',
+      'press on nails bangladesh',
+      'skincare bangladesh',
+      'sheet mask',
+      'ornaments bangladesh',
+      'wholesale bangladesh',
+    ],
+    authors: [{ name: 'Blooming Buy', url: SITE_URL }],
+    creator: 'Blooming Buy',
+    publisher: 'Blooming Buy',
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
+    },
+    ...(googleToken || bingToken
+      ? {
+          verification: {
+            ...(googleToken ? { google: googleToken } : {}),
+            ...(bingToken ? { other: { 'msvalidate.01': bingToken } } : {}),
+          },
+        }
+      : {}),
+    openGraph: {
+      type: 'website',
+      locale: isBn ? 'bn_BD' : 'en_US',
+      alternateLocale: [isBn ? 'en_US' : 'bn_BD'],
+      url: `${SITE_URL}/${isBn ? 'bn' : 'en'}`,
+      siteName: 'Blooming Buy',
+      title: defaultTitle,
+      description: defaultDesc,
+      images: [{ url: '/brand/og-image.png', width: 1200, height: 630, alt: 'Blooming Buy — Quality & Integrity' }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: defaultTitle,
+      description: defaultDesc,
+      images: ['/brand/og-image.png'],
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: [

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import {
   ShieldCheck, CheckCircle2, Clock, AlertTriangle, Info,
@@ -5,6 +6,7 @@ import {
   RefreshCcw, Star, List, User, Mail,
 } from 'lucide-react';
 import { getPolicies, type PolicyKey, type SectionIcon } from '@/lib/policies';
+import { buildBilingualMetadata } from '@/lib/seoMetadata';
 
 const SLUG_TO_KEY: Record<string, PolicyKey> = {
   privacy: 'privacy',
@@ -17,6 +19,25 @@ const SLUG_TO_KEY: Record<string, PolicyKey> = {
   'terms-and-conditions': 'terms',
   warranty: 'warranty',
 };
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+}): Promise<Metadata> {
+  const { locale, slug } = await params;
+  const key = SLUG_TO_KEY[slug];
+  if (!key) return { title: 'Policy | Blooming Buy' };
+  const policies = getPolicies(locale);
+  const policy = policies[key];
+  if (!policy) return { title: 'Policy | Blooming Buy' };
+  return buildBilingualMetadata({
+    locale,
+    path: `/policies/${key}`,
+    title: policy.title,
+    description: policy.subtitle || `${policy.title} — Blooming Buy Bangladesh.`,
+  });
+}
 
 const ICON_MAP: Record<SectionIcon, React.ElementType> = {
   shield: ShieldCheck,

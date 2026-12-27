@@ -565,6 +565,9 @@ export const adminApi = {
   seoGenerate: (payload) => api.post("/api/admin/seo/generate", payload).then((r) => r.data),
   seoBulkGenerate: (payload) => api.post("/api/admin/seo/bulk-generate", payload).then((r) => r.data),
   seoSitemapPing: () => api.post("/api/admin/seo/sitemap/ping").then((r) => r.data),
+  seoDiscoveryConfig: () => api.get("/api/admin/seo/discovery-config").then((r) => r.data),
+  seoSaveDiscoveryConfig: (payload) => api.put("/api/admin/seo/discovery-config", payload).then((r) => r.data),
+  seoIndexNowPing: (urls) => api.post("/api/admin/seo/indexnow/ping", urls ? { urls } : {}).then((r) => r.data),
 
   // ─── CRM intelligence + predictive analytics ───────────────────────────
   intelOverview: () => api.get("/api/admin/intelligence/overview").then((r) => r.data),

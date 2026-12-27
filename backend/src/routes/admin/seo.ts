@@ -11,6 +11,8 @@ import {
   buildInternalLinks,
   type SeoEntityType,
 } from '../../services/seoService';
+import { getGrowthOpsConfig, saveGrowthOpsConfig } from '../../services/growthOpsConfigService';
+import { pingAllPriorityUrls, submitIndexNowUrls } from '../../services/indexNowService';
 
 const router = Router();
 
@@ -87,24 +89,68 @@ router.post('/bulk-generate', aiGenerationLimiter, requireRole('super_admin', 'a
   res.json(result);
 });
 
-/** POST /api/admin/seo/sitemap/ping — notify search engines of the sitemap */
+/** GET /api/admin/seo/discovery-config — GSC, Bing Webmaster & IndexNow settings */
+router.get('/discovery-config', async (_req: Request, res: Response) => {
+  try {
+    const cfg = await getGrowthOpsConfig();
+    const site = (process.env.CLIENT_URL || 'https://bloomingbuy.shop').replace(/\/$/, '');
+    res.json({
+      seo: cfg.seo,
+      endpoints: {
+        sitemapUrl: `${site}/sitemap.xml`,
+        robotsUrl: `${site}/robots.txt`,
+        llmsTxtUrl: `${site}/llms.txt`,
+        llmsFullTxtUrl: `${site}/llms-full.txt`,
+        indexNowKeyUrl: `${site}/indexnow-key.txt`,
+        googleMerchantFeedUrl: `${site}/google-merchant.xml`,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to load discovery settings' });
+  }
+});
+
+/** PUT /api/admin/seo/discovery-config — save GSC, Bing msvalidate.01 & IndexNow settings */
+router.put('/discovery-config', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const saved = await saveGrowthOpsConfig({
+      seo: {
+        googleSiteVerification: String(body.googleSiteVerification ?? '').trim(),
+        bingSiteVerification: String(body.bingSiteVerification ?? '').trim(),
+        indexNowKey: String(body.indexNowKey ?? '').trim(),
+        indexNowEnabled: body.indexNowEnabled !== false,
+      },
+    });
+    res.json({ seo: saved.seo });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to save discovery settings' });
+  }
+});
+
+/** POST /api/admin/seo/indexnow/ping — instant Bing/Copilot/ChatGPT IndexNow ping */
+router.post('/indexnow/ping', requireRole('super_admin', 'admin', 'staff'), async (req: Request, res: Response) => {
+  try {
+    const customUrls = Array.isArray(req.body?.urls) ? req.body.urls : null;
+    const result = customUrls?.length ? await submitIndexNowUrls(customUrls) : await pingAllPriorityUrls();
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'IndexNow ping failed' });
+  }
+});
+
+/** POST /api/admin/seo/sitemap/ping — notify search engines + fire IndexNow */
 router.post('/sitemap/ping', requireRole('super_admin', 'admin'), async (_req: Request, res: Response) => {
   const site = (process.env.CLIENT_URL || 'https://bloomingbuy.shop').replace(/\/$/, '');
   const sitemapUrl = `${site}/sitemap.xml`;
-  const targets = [
-    `https://www.google.com/ping?sitemap=${encodeURIComponent(sitemapUrl)}`,
-    `https://www.bing.com/ping?sitemap=${encodeURIComponent(sitemapUrl)}`,
-  ];
-  const results: { target: string; ok: boolean }[] = [];
-  await Promise.all(targets.map(async (t) => {
-    try {
-      const r = await fetch(t, { method: 'GET' });
-      results.push({ target: t, ok: r.ok });
-    } catch {
-      results.push({ target: t, ok: false });
-    }
-  }));
-  res.json({ sitemapUrl, results });
+  const indexNow = await pingAllPriorityUrls();
+  res.json({
+    sitemapUrl,
+    indexNow,
+    results: [
+      { target: 'IndexNow (Bing, Microsoft Copilot, ChatGPT Search, Yandex)', ok: indexNow.ok, status: indexNow.status, submitted: indexNow.submitted },
+    ],
+  });
 });
 
 export default router;

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import LandingPageClient from '@/components/lp/LandingPageClient';
 import { SERVER_API_URL } from '@/lib/fetchStorefrontCatalog';
+import { buildBilingualMetadata } from '@/lib/seoMetadata';
 
 export const revalidate = 30;
 
@@ -20,23 +21,21 @@ export async function generateMetadata({
 }: {
   params: Promise<{ locale: string; slug: string }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
+  const { locale, slug } = await params;
   const data = await fetchLpData(slug);
   if (!data) return { title: 'Blooming Buy' };
   const productTitle = String(data.product?.titleEn || data.landingPage?.titleEn || 'Blooming Buy').trim();
-  const primaryImage = data.product?.assets?.[0]?.url || 'https://bloomingbuy.shop/brand/og-image.png';
+  const primaryImage = data.product?.assets?.[0]?.url || null;
   const desc =
     data.landingPage?.subtitleEn ||
     `Shop ${productTitle} at Blooming Buy — 100% Authentic · Fast Cash on Delivery across Bangladesh.`;
-  return {
+  return buildBilingualMetadata({
+    locale,
+    path: `/lp/${slug}`,
     title: productTitle,
     description: desc,
-    openGraph: {
-      title: `${productTitle} | Blooming Buy`,
-      description: desc,
-      images: [primaryImage],
-    },
-  };
+    image: primaryImage,
+  });
 }
 
 export default async function SingleProductLandingPage({

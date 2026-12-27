@@ -41,6 +41,12 @@ export interface GrowthOpsConfig {
     codFeePercent: number;
     paymentFeePercent: number;
   };
+  seo: {
+    googleSiteVerification: string;
+    bingSiteVerification: string;
+    indexNowKey: string;
+    indexNowEnabled: boolean;
+  };
 }
 
 const CACHE_KEY = 'storefront:growth-ops-config:v1';
@@ -92,6 +98,12 @@ export function getDefaultGrowthOpsConfig(): GrowthOpsConfig {
       codFeePercent: 1,
       paymentFeePercent: 0,
     },
+    seo: {
+      googleSiteVerification: (process.env.GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '').trim(),
+      bingSiteVerification: (process.env.BING_SITE_VERIFICATION || process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION || '').trim(),
+      indexNowKey: (process.env.INDEXNOW_KEY || 'bb8f4e2a9c1d7e6f3a0b5c8d2e1f4a7b').trim(),
+      indexNowEnabled: true,
+    },
   };
 }
 
@@ -142,6 +154,12 @@ function mergeConfig(raw: any): GrowthOpsConfig {
       codFeePercent: Math.max(0, Math.min(20, Number(raw.defaultCosts?.codFeePercent ?? d.defaultCosts.codFeePercent) || 0)),
       paymentFeePercent: Math.max(0, Math.min(20, Number(raw.defaultCosts?.paymentFeePercent ?? d.defaultCosts.paymentFeePercent) || 0)),
     },
+    seo: {
+      googleSiteVerification: String(raw.seo?.googleSiteVerification ?? d.seo.googleSiteVerification ?? '').trim(),
+      bingSiteVerification: String(raw.seo?.bingSiteVerification ?? d.seo.bingSiteVerification ?? '').trim(),
+      indexNowKey: String(raw.seo?.indexNowKey || d.seo.indexNowKey || 'bb8f4e2a9c1d7e6f3a0b5c8d2e1f4a7b').trim().replace(/[^a-zA-Z0-9-]/g, ''),
+      indexNowEnabled: raw.seo?.indexNowEnabled !== false,
+    },
   };
 }
 
@@ -181,6 +199,7 @@ export async function saveGrowthOpsConfig(patch: Partial<GrowthOpsConfig>): Prom
     pixels: { ...current.pixels, ...(patch.pixels || {}) },
     fraud: { ...current.fraud, ...(patch.fraud || {}) },
     defaultCosts: { ...current.defaultCosts, ...(patch.defaultCosts || {}) },
+    seo: { ...current.seo, ...(patch.seo || {}) },
   });
 
   await prisma.site_settings.upsert({
@@ -207,5 +226,20 @@ export async function getPublicPixelsConfig(): Promise<{
   return {
     metaPixelId: cfg.pixels.metaPixelId,
     ga4MeasurementId: cfg.pixels.ga4MeasurementId,
+  };
+}
+
+export async function getPublicSeoVerificationConfig(): Promise<{
+  google: string;
+  bing: string;
+  indexNowKey: string;
+  indexNowEnabled: boolean;
+}> {
+  const cfg = await getGrowthOpsConfig();
+  return {
+    google: cfg.seo.googleSiteVerification,
+    bing: cfg.seo.bingSiteVerification,
+    indexNowKey: cfg.seo.indexNowKey,
+    indexNowEnabled: cfg.seo.indexNowEnabled,
   };
 }

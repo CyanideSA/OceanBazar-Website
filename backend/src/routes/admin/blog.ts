@@ -9,6 +9,7 @@ import {
   sanitizeCommentBody,
 } from '../../lib/blogSanitizer';
 import { invalidateCache, invalidateStorefrontCatalogCache } from '../../cache/cacheMiddleware';
+import { pingIndexNowForPath } from '../../services/indexNowService';
 
 const router = Router();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -459,6 +460,9 @@ router.post('/posts', editors, async (req: Request, res: Response) => {
 
     await bustBlogCache(productLinks.length > 0);
     await audit(req, 'CREATE_BLOG_POST', 'blog_post', created.id, { slug: created.slug, status });
+    if (status === 'published' && created.slug) {
+      pingIndexNowForPath(`/blog/${created.slug}`);
+    }
 
     const full = await db.blogPost.findUnique({
       where: { id: created.id },
@@ -622,6 +626,9 @@ router.put('/posts/:id', editors, async (req: Request, res: Response) => {
 
     await bustBlogCache(updateProducts || body.status !== undefined);
     await audit(req, 'UPDATE_BLOG_POST', 'blog_post', id, { status: data.status || existing.status });
+    if ((data.status || existing.status) === 'published' && (data.slug || existing.slug)) {
+      pingIndexNowForPath(`/blog/${String(data.slug || existing.slug)}`);
+    }
 
     const full = await db.blogPost.findUnique({
       where: { id },

@@ -82,11 +82,12 @@ interface ProductJsonLdProps {
     stock?: number;
   };
   locale?: string;
+  includeReviews?: boolean;
 }
 
-export function ProductJsonLd({ product, locale = 'en' }: ProductJsonLdProps) {
+export function ProductJsonLd({ product, locale = 'en', includeReviews = false }: ProductJsonLdProps) {
   const baseUrl = SITE_URL;
-  const productUrl = `${baseUrl}/${locale}/product/${product.id}`;
+  const productUrl = `${baseUrl}/${locale}/product/${product.slug || product.id}`;
   const price = product.pricing?.retail?.price ?? 0;
   const compareAt = product.pricing?.retail?.compareAt;
   const stock = product.stock ?? (product as { stockQuantity?: number }).stockQuantity ?? 1;
@@ -124,12 +125,33 @@ export function ProductJsonLd({ product, locale = 'en' }: ProductJsonLdProps) {
     offers.sku = sku;
   }
 
+  offers.hasMerchantReturnPolicy = {
+    '@type': 'MerchantReturnPolicy',
+    applicableCountry: 'BD',
+    returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+    merchantReturnDays: 7,
+    returnMethod: 'https://schema.org/ReturnByMail',
+    returnFees: 'https://schema.org/FreeReturn',
+  };
+
+  offers.shippingDetails = {
+    '@type': 'OfferShippingDetails',
+    shippingDestination: {
+      '@type': 'DefinedRegion',
+      addressCountry: 'BD',
+    },
+    deliveryTime: {
+      '@type': 'ShippingDeliveryTime',
+      handlingTime: { '@type': 'QuantitativeValue', minValue: 0, maxValue: 1, unitCode: 'DAY' },
+      transitTime: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 4, unitCode: 'DAY' },
+    },
+  };
+
   if (compareAt && compareAt > price) {
-    offers.hasMerchantReturnPolicy = {
-      '@type': 'MerchantReturnPolicy',
-      applicableCountry: 'BD',
-      returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
-      merchantReturnDays: 7,
+    offers.priceSpecification = {
+      '@type': 'UnitPriceSpecification',
+      price: Number(price).toFixed(2),
+      priceCurrency: 'BDT',
     };
   }
 
@@ -142,15 +164,16 @@ export function ProductJsonLd({ product, locale = 'en' }: ProductJsonLdProps) {
     offers,
   };
 
+  const toHttps = (u: string) => u.replace(/^http:\/\/res\.cloudinary\.com\//i, 'https://res.cloudinary.com/');
   const imageUrls = (product.images ?? [])
     .filter((img: any) => typeof img === 'string' || (img && (img.mediaType ?? 'image') === 'image'))
-    .map((img: any) => typeof img === 'string' ? img : img.url)
+    .map((img: any) => toHttps(typeof img === 'string' ? img : img.url))
     .filter(Boolean);
 
   if (imageUrls.length > 0) {
     data.image = imageUrls;
   } else if (product.primaryImage) {
-    data.image = product.primaryImage;
+    data.image = toHttps(product.primaryImage);
   }
 
   const brandDetailName = (product as { brandDetail?: { nameEn?: string } | null }).brandDetail?.nameEn;
@@ -168,7 +191,7 @@ export function ProductJsonLd({ product, locale = 'en' }: ProductJsonLdProps) {
     data.mpn = sku;
   }
 
-  if (ratingAvg != null && Number(reviewCount) > 0) {
+  if (includeReviews && ratingAvg != null && Number(reviewCount) > 0) {
     data.aggregateRating = {
       '@type': 'AggregateRating',
       ratingValue: Number(ratingAvg).toFixed(1),
