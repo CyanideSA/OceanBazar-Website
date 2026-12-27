@@ -229,11 +229,15 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             ))}
           </div>
 
-          <div className="mb-8 rounded-2xl border border-[#e4d4f0] bg-white p-4 shadow-sm sm:p-5">
+          <div className="mb-8 rounded-2xl border border-[#E5D3B3] bg-white/95 p-4 shadow-[0_12px_30px_-14px_rgba(75,0,75,0.16)] sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="flex-1">
-                <p className="text-sm font-semibold text-[#201428]">Newsletter</p>
-                <p className="mt-1 text-xs text-[#3d2a48]">Get flash sales, restock alerts, and curated picks first.</p>
+                <p className="text-sm font-extrabold text-[#4B004B]">{isBn ? 'নিউজলেটার' : 'Newsletter'}</p>
+                <p className="mt-1 text-xs text-[#5E4863]">
+                  {isBn
+                    ? 'ফ্ল্যাশ সেল, রিস্টক অ্যালার্ট ও এক্সক্লুসিভ অফার সবার আগে পান।'
+                    : 'Get flash sales, restock alerts, and curated picks first.'}
+                </p>
               </div>
               <form
                 className="flex w-full flex-col gap-2 xs:flex-row sm:max-w-md"
@@ -250,28 +254,39 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                   }
                 }}
               >
-                <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#d9c4ea] bg-[#fbf9f7] px-3">
-                  <Mail className="h-4 w-4 text-[#4c1d95]" />
+                <div className="flex flex-1 items-center gap-2 rounded-full border border-[#DFC79E] bg-[#FAF8F4] px-4 focus-within:border-[#830283] focus-within:bg-white">
+                  <Mail className="h-4 w-4 text-[#830283]" />
                   <input
                     type="email"
                     value={newsletterEmail}
                     onChange={(e) => setNewsletterEmail(e.target.value)}
                     required
                     placeholder="your@email.com"
-                    className="h-11 w-full bg-transparent text-sm text-[#201428] placeholder:text-[#5c4d68] outline-none"
+                    className="h-11 w-full bg-transparent text-sm text-[#201428] placeholder:text-[#6E5A7A] outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={newsletterState === 'loading'}
-                  className="h-11 rounded-full bg-[#7320ab] px-5 text-sm font-semibold text-white transition hover:bg-[#5b21b6] disabled:opacity-50"
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#F2E4C6]/65 px-6 text-sm font-extrabold text-white shadow-[0_10px_24px_-8px_rgba(131,2,131,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                  style={{
+                    background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #C2185B 100%)',
+                  }}
                 >
-                  {newsletterState === 'loading' ? 'Joining…' : 'Subscribe'}
+                  {newsletterState === 'loading' ? (isBn ? 'যুক্ত হচ্ছে…' : 'Joining…') : (isBn ? 'সাবস্ক্রাইব' : 'Subscribe')}
                 </button>
               </form>
             </div>
-            {newsletterState === 'done' && <p className="mt-2 text-xs font-medium text-[#047857]">Subscribed successfully.</p>}
-            {newsletterState === 'error' && <p className="mt-2 text-xs font-medium text-[#be123c]">Could not subscribe right now.</p>}
+            {newsletterState === 'done' && (
+              <p className="mt-2 text-xs font-bold text-[#047857]">
+                {isBn ? 'সফলভাবে সাবস্ক্রাইব হয়েছে!' : 'Subscribed successfully.'}
+              </p>
+            )}
+            {newsletterState === 'error' && (
+              <p className="mt-2 text-xs font-bold text-[#be123c]">
+                {isBn ? 'এই মুহূর্তে সাবস্ক্রাইব করা যায়নি।' : 'Could not subscribe right now.'}
+              </p>
+            )}
           </div>
 
           {(siteSettings?.registeredAddress || siteSettings?.tradeLicenseNo || siteSettings?.tinNumber) && (

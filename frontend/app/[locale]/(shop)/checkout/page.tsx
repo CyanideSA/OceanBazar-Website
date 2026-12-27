@@ -7,15 +7,21 @@ import { useTranslations, useLocale } from 'next-intl';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useShopRouter } from '@/lib/shopNavigation';
 import {
+  ArrowRight,
   CheckCircle2,
+  Coins,
   CreditCard,
+  Flame,
   Loader2,
   Mail,
   MessageSquare,
   Package,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
+  Star,
   Tag,
+  TrendingUp,
   Truck,
 } from 'lucide-react';
 import { useCartStore } from '@/stores/cartStore';
@@ -509,20 +515,131 @@ export default function CheckoutPage() {
     );
   }
 
+  const renderEmptyCheckout = () => (
+    <div
+      className="relative overflow-hidden py-10 sm:py-14"
+      style={{
+        background:
+          'radial-gradient(ellipse 75% 45% at 10% 0%, rgba(217,38,110,0.14) 0%, transparent 56%), ' +
+          'radial-gradient(ellipse 70% 45% at 92% 6%, rgba(201,168,106,0.26) 0%, transparent 58%), ' +
+          'linear-gradient(180deg, #FFF7FB 0%, #FAF8F4 55%, #F7F1E7 100%)',
+      }}
+    >
+      <div className="container-tight relative z-10 max-w-3xl">
+        <div className="relative overflow-hidden rounded-[30px] border-2 border-[#E8D5B7] bg-white/95 shadow-[0_28px_65px_-22px_rgba(75,0,75,0.24)]">
+          <div
+            className="h-1.5 w-full"
+            style={{ background: 'linear-gradient(90deg, #4B004B 0%, #830283 40%, #D9266E 75%, #C9A86A 100%)' }}
+          />
+          <svg aria-hidden viewBox="0 0 120 90" fill="none" className="pointer-events-none absolute -left-3 top-6 h-16 w-20 -rotate-12 opacity-15">
+            <path d="M58 44C48 22 22 6 8 18C-4 28 8 52 28 54C16 62 18 82 34 82C48 82 56 64 58 52Z" fill="#D9266E" />
+            <path d="M62 44C72 22 98 6 112 18C124 28 112 52 92 54C104 62 102 82 86 82C72 82 64 64 62 52Z" fill="#D9266E" />
+            <ellipse cx="60" cy="48" rx="3.2" ry="17" fill="#D9266E" />
+          </svg>
+          <svg aria-hidden viewBox="0 0 120 90" fill="none" className="pointer-events-none absolute -right-2 bottom-6 h-16 w-20 rotate-12 opacity-20">
+            <path d="M58 44C48 22 22 6 8 18C-4 28 8 52 28 54C16 62 18 82 34 82C48 82 56 64 58 52Z" fill="#C9A86A" />
+            <path d="M62 44C72 22 98 6 112 18C124 28 112 52 92 54C104 62 102 82 86 82C72 82 64 64 62 52Z" fill="#C9A86A" />
+            <ellipse cx="60" cy="48" rx="3.2" ry="17" fill="#C9A86A" />
+          </svg>
+
+          <div className="relative z-10 px-6 py-10 text-center sm:px-10 sm:py-12">
+            <div
+              className="mx-auto flex h-20 w-20 items-center justify-center rounded-[24px] border-2 border-[#F2E4C6] text-white shadow-[0_18px_36px_-10px_rgba(131,2,131,0.5)]"
+              style={{ background: 'linear-gradient(135deg, #4B004B 0%, #830283 52%, #D9266E 100%)' }}
+            >
+              <ShoppingBag className="h-9 w-9 text-[#FDE047]" />
+            </div>
+
+            <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[#E5D3B3] bg-[#FFFDF8] px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#830283]">
+              <Sparkles className="h-3.5 w-3.5 text-[#D9266E]" />
+              {isBn ? 'ব্লুমিং বাই চেকআউট' : 'Blooming Buy Checkout'}
+            </span>
+
+            <h1 className="mt-3 font-serif text-2xl font-black text-[#4B004B] sm:text-3xl">
+              {t('emptyCartTitle')}
+            </h1>
+            <p className="mx-auto mt-2 max-w-md text-sm font-medium text-[#5E4863]">
+              {isBn
+                ? 'চেকআউট শুরু করতে পছন্দের পণ্য কার্টে যোগ করুন — ৳১,৫০০+ অর্ডারে সম্পূর্ণ ফ্রি ডেলিভারি!'
+                : 'Add your favorite picks to checkout — enjoy Free Delivery on orders over ৳1,500 & Cash on Delivery nationwide!'}
+            </p>
+
+            {/* Visual Perk Pills */}
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">
+                <Truck className="h-3.5 w-3.5 text-emerald-600" />
+                {isBn ? '৳১,৫০০+ ফ্রি ডেলিভারি' : 'Free Delivery ৳1,500+'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EAD4F5] bg-[#FAF5FF] px-3 py-1.5 text-xs font-bold text-[#4B004B]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#830283]" />
+                {isBn ? 'দেখে তারপর ক্যাশ পেমেন্ট' : 'Inspect First · COD'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900">
+                <Coins className="h-3.5 w-3.5 text-amber-600" />
+                {isBn ? 'ব্লুম পয়েন্টস রিওয়ার্ড' : 'Earn Bloom Points'}
+              </span>
+            </div>
+
+            {/* Primary High-Conversion CTA */}
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href={`/${locale}/products`}
+                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full border border-[#F2E4C6]/70 px-8 py-3 text-sm font-black text-white shadow-[0_16px_34px_-10px_rgba(131,2,131,0.6)] transition-all hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98]"
+                style={{ background: 'linear-gradient(95deg, #4B004B 0%, #830283 48%, #D9266E 100%)' }}
+              >
+                <ShoppingBag className="h-4 w-4 text-[#FDE047]" />
+                <span>{t('browseProducts')}</span>
+                <ArrowRight className="h-4 w-4 text-[#FDE047]" />
+              </Link>
+              <Link
+                href={`/${locale}/flash-deals`}
+                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full border-2 border-[#E5D3B3] bg-[#FFF8EC] px-6 py-3 text-sm font-extrabold text-[#4B004B] shadow-sm transition hover:border-[#D9266E] hover:bg-[#FFF1F7]"
+              >
+                <Flame className="h-4 w-4 text-[#D9266E]" />
+                <span>{isBn ? 'লাইভ ফ্ল্যাশ ডিল' : 'Shop Flash Deals'}</span>
+              </Link>
+            </div>
+
+            {/* Quick-Shop Discovery Cards */}
+            <div className="mt-7 grid grid-cols-1 gap-2.5 border-t border-[#F0E4CE] pt-6 sm:grid-cols-3">
+              <Link
+                href={`/${locale}/flash-deals`}
+                className="group flex items-center justify-center gap-2 rounded-2xl border border-[#FBCFE8] bg-gradient-to-r from-[#FFF1F7] to-[#FFF8EC] px-4 py-3 text-xs font-extrabold text-[#9D174D] transition hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <Flame className="h-4 w-4 text-[#D9266E]" />
+                <span>{isBn ? 'ফ্ল্যাশ অফার' : 'Flash Deals'}</span>
+              </Link>
+              <Link
+                href={`/${locale}/products/best-rated`}
+                className="group flex items-center justify-center gap-2 rounded-2xl border border-[#FDE68A] bg-gradient-to-r from-[#FFFBEB] to-[#FEF3C7]/60 px-4 py-3 text-xs font-extrabold text-[#92400E] transition hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+                <span>{isBn ? 'সেরা রেটেড' : 'Best Rated'}</span>
+              </Link>
+              <Link
+                href={`/${locale}/products/top-trending`}
+                className="group flex items-center justify-center gap-2 rounded-2xl border border-[#E9D5FF] bg-gradient-to-r from-[#FAF5FF] to-[#FCE7F3]/60 px-4 py-3 text-xs font-extrabold text-[#4B004B] transition hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <TrendingUp className="h-4 w-4 text-[#830283]" />
+                <span>{isBn ? 'শীর্ষ ট্রেন্ডিং' : 'Top Trending'}</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Live 1-Click Add Recommendations right below empty checkout */}
+        <div className="mt-8">
+          <CheckoutRecommendations />
+        </div>
+      </div>
+    </div>
+  );
+
   // Unauthenticated visitors go STRAIGHT to redesigned Guest Checkout (no login chooser wall!)
   if (!isAuthenticated || (cartError && cartStatus === 401)) {
     const guestCart = cart;
     if (!guestCart || guestCart.items.length === 0) {
-      return (
-        <div className="mx-auto max-w-lg px-4 py-20 text-center">
-          <Package className="mx-auto mb-4 h-16 w-16 text-muted-foreground/40" />
-          <h1 className="text-xl font-semibold text-foreground">{t('emptyCartTitle')}</h1>
-          <p className="mt-2 text-muted-foreground">{t('emptyCartHint')}</p>
-          <Link href={`/${locale}/products`} className="mt-6 inline-block rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground">
-            {t('browseProducts')}
-          </Link>
-        </div>
-      );
+      return renderEmptyCheckout();
     }
     return <GuestCheckoutPanel cart={guestCart} />;
   }
@@ -574,16 +691,7 @@ export default function CheckoutPage() {
         </div>
       );
     }
-    return (
-      <div className="mx-auto max-w-lg px-4 py-20 text-center">
-        <Package className="mx-auto mb-4 h-16 w-16 text-muted-foreground/40" />
-        <h1 className="text-xl font-semibold text-foreground">{t('emptyCartTitle')}</h1>
-        <p className="mt-2 text-muted-foreground">{t('emptyCartHint')}</p>
-        <Link href={`/${locale}/products`} className="mt-6 inline-block rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground">
-          {t('browseProducts')}
-        </Link>
-      </div>
-    );
+    return renderEmptyCheckout();
   }
 
   const savingsLine =

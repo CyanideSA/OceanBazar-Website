@@ -4,7 +4,7 @@ import { Suspense, useState, useCallback, useEffect } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
-import { SlidersHorizontal, Package, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { SlidersHorizontal, Package, X, ChevronLeft, ChevronRight, Sparkles, Search } from 'lucide-react';
 import { productsApi } from '@/lib/api';
 import { logStorefrontSearch } from '@/lib/logSearch';
 import ProductCard from '@/components/product/ProductCard';
@@ -179,10 +179,38 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  // Lock body scroll when mobile drawer is open
+  // Bulletproof body scroll lock (desktop + iOS Safari + Android Chrome) so ONLY the filter drawer scrolls when open
   useEffect(() => {
-    document.body.style.overflow = mobileOpen ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
+    if (!mobileOpen) return;
+    const scrollY = window.scrollY;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyLeft = body.style.left;
+    const prevBodyRight = body.style.right;
+    const prevBodyWidth = body.style.width;
+
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.left = prevBodyLeft;
+      body.style.right = prevBodyRight;
+      body.style.width = prevBodyWidth;
+      window.scrollTo(0, scrollY);
+    };
   }, [mobileOpen]);
 
   // Pagination helpers
@@ -251,44 +279,73 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
       ) : null}
 
       <div className="flex gap-6 lg:gap-8">
-        {/* ─── Desktop Sidebar ───────────────────────────────────────────────── */}
-        <aside className="hidden lg:block w-56 flex-shrink-0">
-          <ProductFilterSidebar
-            filters={filtersData ?? null}
-            active={filters}
-            onChange={handleFilterChange}
-          />
+        {/* ─── Desktop Sticky Luxury Filter Sidebar ─────────────────────────── */}
+        <aside className="hidden lg:block w-64 flex-shrink-0">
+          <div className="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-[24px] border-2 border-[#E8D8BC] bg-white/95 shadow-[0_18px_40px_-20px_rgba(75,0,75,0.18)]">
+            <div
+              className="flex shrink-0 items-center justify-between px-4 py-3 text-white"
+              style={{ background: 'linear-gradient(95deg, #4B004B 0%, #830283 55%, #C2185B 100%)' }}
+            >
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-[#FDE047]" />
+                <span className="text-xs font-extrabold uppercase tracking-[0.14em]">
+                  {locale === 'bn' ? 'অ্যাডভান্সড ফিল্টার' : 'Advanced Filters'}
+                </span>
+              </div>
+              {activeCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold text-[#FDE047] hover:bg-white/30"
+                >
+                  {locale === 'bn' ? 'মুছুন' : 'Reset'} ({activeCount})
+                </button>
+              ) : null}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+              <ProductFilterSidebar
+                filters={filtersData ?? null}
+                active={filters}
+                onChange={handleFilterChange}
+              />
+            </div>
+          </div>
         </aside>
 
         {/* ─── Main Content ──────────────────────────────────────────────────── */}
         <div className="min-w-0 flex-1">
           {/* Search + Sort + Mobile filter toggle */}
-          <div className="flex flex-col gap-3 mb-5 sm:flex-row sm:mb-6">
-            {/* Mobile filter button */}
+          <div className="mb-5 flex flex-col gap-2.5 sm:mb-6 sm:flex-row">
+            {/* Mobile Advanced Filter button */}
             <button
+              type="button"
               onClick={() => setMobileOpen(true)}
-              className="flex items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent transition-colors min-h-[44px] lg:hidden"
+              className="flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border border-[#F2E4C6]/70 px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_10px_24px_-8px_rgba(131,2,131,0.5)] transition hover:brightness-110 active:scale-[0.98] lg:hidden"
+              style={{ background: 'linear-gradient(95deg, #4B004B 0%, #830283 55%, #D9266E 100%)' }}
             >
-              <SlidersHorizontal className="h-4 w-4" />
-              Filters
+              <SlidersHorizontal className="h-4 w-4 text-[#FDE047]" />
+              <span>{locale === 'bn' ? 'অ্যাডভান্সড ফিল্টার' : 'Advanced Filters'}</span>
               {activeCount > 0 && (
-                <span className="ml-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                <span className="ml-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#FDE047] px-1.5 text-[11px] font-black text-[#4B004B]">
                   {activeCount}
                 </span>
               )}
             </button>
 
-            <input
-              type="search"
-              placeholder={tc('search') + '...'}
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              className="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 min-h-[44px]"
-            />
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#830283]" />
+              <input
+                type="search"
+                placeholder={locale === 'bn' ? 'পণ্য, ব্র্যান্ড বা বাংলিশে খুঁজুন…' : `${tc('search')} products, brands or Banglish…`}
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                className="min-h-[46px] w-full rounded-2xl border-2 border-[#E7DCC8] bg-white pl-10 pr-4 py-2.5 text-sm font-medium text-[#1E1326] placeholder:text-[#8E7B9C] focus:border-[#830283] focus:outline-none focus:ring-4 focus:ring-[#830283]/10"
+              />
+            </div>
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value)}
-              className="rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 min-h-[44px]"
+              className="min-h-[46px] rounded-2xl border-2 border-[#E7DCC8] bg-white px-4 py-2.5 text-sm font-bold text-[#4B004B] focus:border-[#830283] focus:outline-none focus:ring-4 focus:ring-[#830283]/10"
             >
               <option value="createdAt_desc">{t('sortNewest')}</option>
               <option value="price_asc">{t('sortPriceLow')}</option>
@@ -403,45 +460,98 @@ function ProductsPageInner({ initialData, initialFiltersData }: ProductsPageClie
         </div>
       </div>
 
-      {/* ─── Mobile Filter Drawer ──────────────────────────────────────────── */}
+      {/* ─── High-Conversion Mobile Advanced Filter Drawer (z-[85] above MobileBottomNav) ─── */}
       {mobileOpen && (
-        <>
+        <div
+          className="fixed inset-0 z-[85] flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={locale === 'bn' ? 'অ্যাডভান্সড ফিল্টার' : 'Advanced Filters'}
+        >
           {/* Backdrop */}
           <div
-            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
+            className="fixed inset-0 z-[80] bg-[#1E0826]/60 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
           />
-          {/* Drawer */}
-          <div className="fixed inset-y-0 left-0 z-50 w-[300px] max-w-[85vw] bg-background shadow-xl overflow-y-auto lg:hidden">
-            <div className="flex items-center justify-between p-4 border-b border-border">
-              <h2 className="text-base font-bold text-foreground">Filters</h2>
-              <button onClick={() => setMobileOpen(false)} className="p-1 rounded-lg hover:bg-accent">
-                <X className="h-5 w-5 text-muted-foreground" />
-              </button>
-            </div>
-            <div className="p-4">
-              <ProductFilterSidebar
-                filters={filtersData ?? null}
-                active={filters}
-                onChange={(next) => { handleFilterChange(next); }}
-              />
-            </div>
-            <div className="sticky bottom-0 border-t border-border bg-background p-4 flex gap-2">
+
+          {/* Drawer: Flex column locked to 100dvh so Header (with X) & Footer (with Clear/Show) NEVER scroll away */}
+          <div
+            className="relative z-[85] flex h-[100dvh] w-[320px] max-w-[88vw] flex-col overflow-hidden border-r-2 border-[#E5D3B3] bg-[#FAF8F4] shadow-[0_24px_64px_rgba(75,0,75,0.42)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Always-Visible Pinned Luxury Header with Prominent X Close Button */}
+            <div
+              className="flex shrink-0 items-center justify-between gap-2 px-4 py-3.5 text-white shadow-md"
+              style={{
+                background: 'linear-gradient(95deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
+                paddingTop: 'max(14px, env(safe-area-inset-top, 14px))',
+              }}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15 border border-[#F2E4C6]/40">
+                  <Sparkles className="h-4 w-4 text-[#FDE047]" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-black uppercase tracking-wider text-white">
+                    {locale === 'bn' ? 'অ্যাডভান্সড ফিল্টার' : 'Advanced Filters'}
+                  </h2>
+                  <p className="text-[11px] font-semibold text-[#FCE7F3]">
+                    {pagination?.total ?? products.length} {t('results')}
+                    {activeCount > 0 ? ` · ${activeCount} ${locale === 'bn' ? 'সক্রিয়' : 'active'}` : ''}
+                  </p>
+                </div>
+              </div>
               <button
-                onClick={() => { clearAll(); setMobileOpen(false); }}
-                className="flex-1 rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent transition-colors"
-              >
-                Clear All
-              </button>
-              <button
+                type="button"
                 onClick={() => setMobileOpen(false)}
-                className="flex-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                aria-label={locale === 'bn' ? 'বন্ধ করুন' : 'Close filters'}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#F2E4C6] bg-white text-[#4B004B] shadow-md transition active:scale-95"
               >
-                Show Results
+                <X className="h-5 w-5" strokeWidth={2.6} />
+              </button>
+            </div>
+
+            {/* Dedicated Scrollable Filter Body (scrolls ONLY this panel; never leaks to page behind) */}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 py-4">
+              <div className="rounded-2xl border border-[#EAE0CE] bg-white p-4 shadow-sm">
+                <ProductFilterSidebar
+                  filters={filtersData ?? null}
+                  active={filters}
+                  onChange={(next) => {
+                    handleFilterChange(next);
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Always-Reachable Pinned Bottom Action Bar (cleanly above safe area & MobileBottomNav) */}
+            <div
+              className="flex shrink-0 items-center gap-2.5 border-t-2 border-[#E5D3B3] bg-white px-4 pt-3 shadow-[0_-10px_28px_-10px_rgba(75,0,75,0.16)]"
+              style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom, 14px))' }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  clearAll();
+                  setMobileOpen(false);
+                }}
+                className="min-h-[46px] flex-1 rounded-2xl border-2 border-[#DFC79E] bg-[#FFFDF8] px-3 py-2.5 text-xs font-extrabold text-[#4B004B] transition hover:bg-[#FAF5FF] active:scale-[0.98]"
+              >
+                {locale === 'bn' ? 'সব মুছুন' : 'Clear All'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                className="min-h-[46px] flex-[1.5] rounded-2xl border border-[#F2E4C6]/65 px-4 py-2.5 text-xs font-black text-white shadow-[0_12px_24px_-8px_rgba(131,2,131,0.55)] transition hover:brightness-110 active:scale-[0.98]"
+                style={{ background: 'linear-gradient(95deg, #4B004B 0%, #830283 50%, #D9266E 100%)' }}
+              >
+                {locale === 'bn'
+                  ? `পণ্য দেখুন (${pagination?.total ?? products.length})`
+                  : `Show Results (${pagination?.total ?? products.length})`}
               </button>
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );
