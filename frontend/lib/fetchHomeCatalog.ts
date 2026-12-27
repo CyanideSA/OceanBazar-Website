@@ -10,7 +10,7 @@ import {
   type StorefrontPublicSettings,
 } from '@/lib/fetchStorefrontCatalog';
 
-const GRID_SIZE = 24;
+const GRID_SIZE = 25;
 
 export type HomeSectionKey = 'featured' | 'trending' | 'bestRated' | 'mostSold';
 

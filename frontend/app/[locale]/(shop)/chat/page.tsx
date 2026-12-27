@@ -124,10 +124,10 @@ function MessageBubble({
         <div className={cn(
           'rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm',
           isUser
-            ? 'rounded-tr-sm bg-primary text-primary-foreground'
+            ? 'rounded-tr-sm bg-gradient-to-br from-[#4B004B] via-[#830283] to-[#D9266E] text-white'
             : isBot
-              ? 'rounded-tl-sm bg-violet-50 text-foreground dark:bg-violet-950/40'
-              : 'rounded-tl-sm bg-muted text-foreground',
+              ? 'rounded-tl-sm border border-[#EAD9BC] bg-white text-[#2B0C2B]'
+              : 'rounded-tl-sm border border-[#E5D3B3] bg-[#FFF8EC] text-[#2B0C2B]',
         )}>
           <p className="whitespace-pre-wrap break-words">{richChat(msg.message)}</p>
           {Array.isArray(msg.attachments) && msg.attachments.length > 0 ? (
@@ -328,16 +328,21 @@ function StatusBar({ status, agentName, agentAvatar }: { status: Session['status
   }[status] || { dot: 'bg-muted-foreground', label: 'Blooming Buy Support', sub: '' };
 
   return (
-    <div className="flex items-center gap-3 border-b border-border bg-primary px-5 py-3.5">
-      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/20">
+    <div
+      className="flex items-center gap-3 border-b border-[#F2E4C6]/40 px-5 py-3.5 text-white"
+      style={{
+        background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
+      }}
+    >
+      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#F2E4C6]/50 bg-white/15">
         {agentAvatar ? (
           <img src={agentAvatar} alt="" className="h-full w-full object-cover" />
-        ) : status === 'active' ? <HeadphonesIcon className="h-5 w-5 text-primary-foreground" /> : <Bot className="h-5 w-5 text-primary-foreground" />}
-        <span className={cn('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-primary', cfg.dot)} />
+        ) : status === 'active' ? <HeadphonesIcon className="h-5 w-5 text-[#FDE047]" /> : <Bot className="h-5 w-5 text-[#FDE047]" />}
+        <span className={cn('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#4B004B]', cfg.dot)} />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-primary-foreground truncate">{cfg.label}</p>
-        <p className="text-[11px] text-primary-foreground/70">{cfg.sub}</p>
+        <p className="text-sm font-extrabold text-white truncate">{cfg.label}</p>
+        <p className="text-[11px] font-medium text-[#FCE7F3]">{cfg.sub}</p>
       </div>
     </div>
   );
@@ -581,7 +586,7 @@ function EnabledChatPage() {
       <div
         ref={shellRef}
         data-ob-chat-shell="1"
-        className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+        className="flex flex-col overflow-hidden rounded-[24px] border-2 border-[#E9D7B7] bg-[#FAF8F4] shadow-[0_24px_60px_-16px_rgba(75,0,75,0.22)]"
         style={{
           // Leave room for site header + mobile bottom nav; avoid minHeight:560 which overflows iPhone 7 (667px).
           height: 'calc(100vh - 9.5rem)',

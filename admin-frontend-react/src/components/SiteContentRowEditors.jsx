@@ -662,7 +662,22 @@ function SlideEditorCard({ row, idx, total, disabled, onChange, onRemove, onMove
               />
             </label>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <label className="text-xs text-crm-text-dim block">
+              Homepage Placement
+              <select
+                className="crm-input w-full mt-1"
+                value={slide.slot || "all"}
+                disabled={disabled}
+                onChange={(e) => patch({ slot: e.target.value === "all" ? "" : e.target.value })}
+              >
+                <option value="all">All Hero Sections (Auto-rotate)</option>
+                <option value="main">Top Main Hero</option>
+                <option value="mid1">After Featured Products</option>
+                <option value="mid2">After Best Rated</option>
+                <option value="mid3">After Top Trending</option>
+              </select>
+            </label>
             <label className="text-xs text-crm-text-dim block">
               Rotation (ms, optional)
               <input

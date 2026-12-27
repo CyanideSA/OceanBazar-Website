@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useShopRouter } from '@/lib/shopNavigation';
-import { ShieldCheck, Package } from 'lucide-react';
+import { ShieldCheck, Package, Check, ShoppingCart } from 'lucide-react';
+import { useNormalizedCart } from '@/hooks/useNormalizedCart';
 import type { Product, ProductPricing } from '@/types';
 import { calculatePrice, parseTierBands, RETAIL_MAX_UNITS, FREE_FEES_THRESHOLD } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
@@ -265,6 +266,12 @@ export default function PricingBlock({
   const audienceVariant = useAbVariant(AB_TESTS.PDP_AUDIENCE);
 
   const { user } = useAuthStore();
+  const safeCart = useNormalizedCart();
+  const isInCart = Boolean(
+    safeCart?.items?.some(
+      (i) => i.productId === product.id && (!variantId || !i.variantId || i.variantId === variantId),
+    ),
+  );
   const isWholesaleUser = user?.userType === 'wholesale';
 
   const wholesaleAvailable = Boolean(product.pricing.wholesale) && isWholesaleUser;
@@ -378,21 +385,45 @@ export default function PricingBlock({
         </span>
       </div>
 
-      {/* ── 4. CTA buttons ── */}
+      {/* ── 4. CTA buttons (high-conversion Blooming Buy plum-magenta + reversed Added-to-Cart state) ── */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <button
           type="button"
           onClick={() => {
+            if (isInCart) return;
             onAddToCart?.(qty, variantId ?? null);
             void trackAbOutcome('add_to_cart', {
               value: activeResult.lineTotal,
               metadata: { productId: product.id, quantity: qty, mode: activeMode },
             });
           }}
-          disabled={effectiveStock === 0}
-          className="flex-1 rounded-lg bg-primary py-3.5 font-semibold text-primary-foreground shadow-soft transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground min-h-[48px]"
+          disabled={effectiveStock === 0 || isInCart}
+          aria-pressed={isInCart}
+          className={cn(
+            'flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-extrabold transition-all sm:text-base',
+            isInCart
+              ? 'cursor-not-allowed border-2 border-[#4B004B] bg-[#FAF5FF] text-[#4B004B] shadow-inner'
+              : 'text-white shadow-[0_12px_28px_-10px_rgba(131,2,131,0.55)] hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45',
+          )}
+          style={
+            isInCart || effectiveStock === 0
+              ? undefined
+              : { background: 'linear-gradient(95deg, #4B004B 0%, #830283 52%, #D9266E 100%)' }
+          }
         >
-          {effectiveStock === 0 ? tp('outOfStock') : selectionRequired ? td('selectOption') : tp('addToCart')}
+          {isInCart ? (
+            <>
+              <Check className="h-5 w-5 text-emerald-600" strokeWidth={3} />
+              <span>{locale === 'bn' ? 'কার্টে যোগ হয়েছে' : 'Added to cart'}</span>
+            </>
+          ) : (
+            <>
+              <ShoppingCart className="h-4 w-4 text-[#FDE047]" />
+              <span>
+                {effectiveStock === 0 ? tp('outOfStock') : selectionRequired ? td('selectOption') : tp('addToCart')}
+              </span>
+            </>
+          )}
         </button>
         <button
           type="button"
@@ -402,7 +433,7 @@ export default function PricingBlock({
             else router.push(`/${locale}/checkout`);
           }}
           className={cn(
-            'rounded-lg border-2 border-primary px-6 py-3.5 font-semibold text-primary transition-all hover:bg-primary/10 active:scale-[0.98] min-h-[48px]',
+            'min-h-[52px] rounded-2xl border-2 border-[#4B004B] bg-white px-6 py-3.5 text-sm font-extrabold text-[#4B004B] shadow-sm transition-all hover:bg-[#FAF5FF] active:scale-[0.98] sm:text-base',
             effectiveStock === 0 && 'cursor-not-allowed border-muted text-muted-foreground hover:bg-transparent',
           )}
         >

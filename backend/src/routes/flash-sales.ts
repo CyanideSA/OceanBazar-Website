@@ -111,7 +111,7 @@ router.get('/status', async (_req: Request, res: Response) => {
 router.get('/active', async (req: Request, res: Response) => {
   const lang = String(req.query.lang || 'en');
   try {
-    res.json(await buildActivePayload(lang, 12));
+    res.json(await buildActivePayload(lang, 24));
   } catch (err) {
     handleFlashError(res, err, {
       hasActive: false,

@@ -60,6 +60,7 @@ interface HeroSlide {
   fit?: 'cover' | 'contain' | string;
   bgColor?: string;
   transition?: 'slide' | 'fade' | 'zoom' | 'flip' | 'coverflow' | string;
+  slot?: 'main' | 'mid1' | 'mid2' | 'mid3' | 'all' | string;
   enabled?: boolean;
   sortOrder?: number;
 }
@@ -328,7 +329,15 @@ function SlideOverlays({
   );
 }
 
-export default function HeroSection({ initial }: { initial?: HeroInitial }) {
+export default function HeroSection({
+  initial,
+  slot = 'main',
+  initialSlideOffset = 0,
+}: {
+  initial?: HeroInitial;
+  slot?: 'main' | 'mid1' | 'mid2' | 'mid3';
+  initialSlideOffset?: number;
+}) {
   const t = useTranslations('home.hero');
   const locale = useLocale();
   const heroVariant = useAbVariant(AB_TESTS.HERO_BANNER);
@@ -354,10 +363,24 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
       : initial?.heroSlides?.length
         ? initial.heroSlides
         : []) as HeroSlide[];
-    return [...raw]
+    const enabled = [...raw]
       .filter((s) => s && s.enabled !== false && (s.imageUrl || s.videoUrl || s.mobileImageUrl || s.mobileVideoUrl))
       .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
-  }, [settings?.heroSlides, initial?.heroSlides]);
+
+    if (enabled.length === 0) return [];
+
+    // If admin explicitly tagged slides for this specific slot, show those;
+    // otherwise reuse Blooming Buy's main hero slides rotated by initialSlideOffset so desktop & phone art stay 100% consistent.
+    const slotSpecific = enabled.filter((s) => s.slot === slot);
+    const mainEligible = enabled.filter((s) => !s.slot || s.slot === 'all' || s.slot === 'main');
+    const chosen = slotSpecific.length > 0 ? slotSpecific : mainEligible.length > 0 ? mainEligible : enabled;
+
+    if (initialSlideOffset > 0 && chosen.length > 1) {
+      const shift = initialSlideOffset % chosen.length;
+      return [...chosen.slice(shift), ...chosen.slice(0, shift)];
+    }
+    return chosen;
+  }, [settings?.heroSlides, initial?.heroSlides, slot, initialSlideOffset]);
   const rotationMs = settings?.defaultBannerRotationMs || initial?.defaultBannerRotationMs || 6000;
   const hasSlides = slides.length > 0;
   const isNarrow = frameWidth > 0 && frameWidth < 640;
@@ -479,7 +502,8 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
 
     return (
       <section
-        className="ob-hero-section relative w-full overflow-hidden md:px-[1in] md:py-5"
+        className="ob-hero-section relative w-full overflow-visible md:px-[1in] md:pt-5 md:pb-12"
+        data-ob-hero-slot={slot}
         data-ob-hero-slides={String(slides.length)}
         data-ob-hero-ssr={String(Boolean(initial?.heroSlides?.length))}
         data-ob-hero-fit="cover-8-3"
@@ -488,9 +512,9 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
         data-ob-hero-variant={heroVariant}
         style={{ position: 'relative', width: '100%', backgroundColor: '#FAF8F4' }}
       >
-        {/* Outer frame: edge-to-edge on phone (untouched), 1-inch inset + rounded + dramatic dark shadow on desktop */}
+        {/* Outer frame: edge-to-edge on phone (untouched), 1-inch inset + rounded + unclipped dramatic dark shadow on desktop */}
         <div
-          className="relative w-full overflow-hidden md:rounded-[28px] md:shadow-[0_32px_72px_-12px_rgba(10,4,20,0.62),0_14px_30px_-8px_rgba(75,0,75,0.34)] md:ring-1 md:ring-black/15"
+          className="relative w-full overflow-hidden md:rounded-[28px] md:shadow-[0_28px_60px_-10px_rgba(12,4,22,0.52),0_12px_26px_-8px_rgba(75,0,75,0.28)] md:ring-1 md:ring-black/15"
           style={useStackedDesktopTransition ? { perspective: '1400px' } : undefined}
         >
         {/*
@@ -737,7 +761,8 @@ export default function HeroSection({ initial }: { initial?: HeroInitial }) {
     );
   }
 
-  /* ─── Fallback editorial hero (shown until the admin banner is set) ─── */
+  /* ─── Fallback editorial hero (only for main top slot) ─── */
+  if (slot !== 'main') return null;
   return (
     <section className="relative overflow-hidden">
       <div className="container-tight relative grid items-center gap-8 py-8 sm:py-14 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12 lg:py-20">

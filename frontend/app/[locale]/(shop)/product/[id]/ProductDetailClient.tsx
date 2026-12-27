@@ -7,11 +7,12 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { notFound } from 'next/navigation';
 import { useShopRouter } from '@/lib/shopNavigation';
 import Link from 'next/link';
-import { AlertTriangle, Truck, Bell, Zap, Clock } from 'lucide-react';
+import { AlertTriangle, Truck, Bell, Zap, Clock, Check } from 'lucide-react';
 import TrustBadgeIcon from '@/components/shared/TrustBadgeIcon';
 import { useToast } from '@/hooks/useToast';
 import { productsApi, cartApi, stockNotifyApi, resolvePublicApiBase } from '@/lib/api';
 import { useCartStore } from '@/stores/cartStore';
+import { useNormalizedCart } from '@/hooks/useNormalizedCart';
 import { useAuthStore } from '@/stores/authStore';
 import { isIosWebKit } from '@/lib/iosSafari';
 import { debugSessionLog } from '@/lib/debugSessionLog';
@@ -142,6 +143,7 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
   const setCart = useCartStore((s) => s.setCart);
   const setOpen = useCartStore((s) => s.setOpen);
   const addLocalItem = useCartStore((s) => s.addLocalItem);
+  const safeCart = useNormalizedCart();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
   const { success, error: toastError } = useToast();
@@ -655,7 +657,7 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
         </div>
         <button
           type="button"
-          disabled={showOutOfStock}
+          disabled={showOutOfStock || Boolean(safeCart?.items?.some((i) => i.productId === product.id))}
           onClick={() => {
             if (needsVariantPick) {
               toastError(td('selectOption'));
@@ -676,9 +678,23 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
               }
             );
           }}
-          className="flex h-11 flex-1 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground shadow-soft transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+          className={
+            safeCart?.items?.some((i) => i.productId === product.id)
+              ? 'flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#4B004B] bg-[#FAF5FF] text-sm font-extrabold text-[#4B004B]'
+              : 'flex h-11 flex-1 items-center justify-center rounded-xl text-sm font-extrabold text-white shadow-soft transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50'
+          }
+          style={
+            safeCart?.items?.some((i) => i.productId === product.id)
+              ? undefined
+              : { background: 'linear-gradient(95deg, #4B004B 0%, #830283 52%, #D9266E 100%)' }
+          }
         >
-          {showOutOfStock ? tc('outOfStock') : t('addToCart')}
+          {safeCart?.items?.some((i) => i.productId === product.id) ? (
+            <>
+              <Check className="h-4 w-4 text-emerald-600" strokeWidth={3} />
+              <span>{locale === 'bn' ? 'কার্টে যোগ হয়েছে' : 'Added to cart'}</span>
+            </>
+          ) : showOutOfStock ? tc('outOfStock') : t('addToCart')}
         </button>
         <button
           type="button"

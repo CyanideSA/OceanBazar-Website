@@ -4,29 +4,29 @@
 
 @layer base {
   :root {
-    --background: 30 40% 98%;
-    --foreground: 276 32% 12%;
+    --background: 40 33% 97%;
+    --foreground: 300 45% 15%;
     --card: 0 0% 100%;
-    --card-foreground: 276 32% 12%;
+    --card-foreground: 300 45% 15%;
     --popover: 0 0% 100%;
-    --popover-foreground: 276 32% 12%;
-    --primary: 276 68% 40%;
+    --popover-foreground: 300 45% 15%;
+    --primary: 300 100% 15%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 330 42% 96%;
-    --secondary-foreground: 276 32% 16%;
-    --muted: 280 28% 96%;
-    --muted-foreground: 272 12% 42%;
-    --accent: 280 45% 95%;
-    --accent-foreground: 276 32% 16%;
-    --destructive: 0 72% 51%;
+    --secondary: 334 80% 96%;
+    --secondary-foreground: 300 50% 18%;
+    --muted: 37 38% 94%;
+    --muted-foreground: 300 16% 40%;
+    --accent: 330 75% 96%;
+    --accent-foreground: 300 50% 18%;
+    --destructive: 350 78% 48%;
     --destructive-foreground: 0 0% 100%;
-    --success: 152 55% 32%;
+    --success: 152 60% 30%;
     --success-foreground: 0 0% 100%;
-    --warning: 32 90% 48%;
+    --warning: 35 90% 48%;
     --warning-foreground: 0 0% 100%;
-    --border: 276 22% 88%;
-    --input: 276 22% 88%;
-    --ring: 276 68% 40%;
+    --border: 38 46% 83%;
+    --input: 38 42% 82%;
+    --ring: 300 97% 26%;
     --radius: 0.9rem;
   }
 
@@ -90,8 +90,9 @@
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     transition: background-color 0.2s ease, color 0.2s ease;
     background-image:
-      radial-gradient(ellipse 80% 42% at 0% -8%, rgba(216, 180, 254, 0.38), transparent 52%),
-      radial-gradient(ellipse 60% 36% at 100% -6%, rgba(251, 207, 232, 0.42), transparent 48%);
+      radial-gradient(ellipse 75% 42% at 0% -8%, rgba(217, 38, 110, 0.10), transparent 52%),
+      radial-gradient(ellipse 65% 36% at 100% -6%, rgba(201, 168, 106, 0.18), transparent 48%),
+      radial-gradient(ellipse 50% 30% at 50% 0%, rgba(131, 2, 131, 0.06), transparent 60%);
   }
 
   .dark body {
@@ -772,4 +773,31 @@ html.ob-recaptcha-badge .grecaptcha-badge {
     width: 100% !important;
     margin: 1.15rem 0 !important;
   }
+}
+
+/* Smooth repeating jump for floating cart button (keeps vertical centering) */
+@keyframes bbCartJump {
+  0%, 100% {
+    transform: translateY(-50%) scale(1);
+  }
+  12% {
+    transform: translateY(calc(-50% - 10px)) scale(1.04);
+  }
+  24% {
+    transform: translateY(-50%) scale(0.98);
+  }
+  34% {
+    transform: translateY(calc(-50% - 5px)) scale(1.02);
+  }
+  44% {
+    transform: translateY(-50%) scale(1);
+  }
+}
+
+.bb-cart-jump {
+  animation: bbCartJump 2.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+.bb-cart-jump:hover {
+  animation-play-state: paused;
 }

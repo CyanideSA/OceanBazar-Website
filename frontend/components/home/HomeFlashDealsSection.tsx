@@ -83,8 +83,8 @@ function FlashBannerCountdown({ endsAt, isBn }: { endsAt: string; isBn: boolean 
 
 /**
  * High-conversion Homepage Flash Deals section placed right below the Hero Slides.
- * Each active campaign renders a 3-row × 4-column grid (12 products on desktop, 2-col on mobile)
- * using the new clean Blooming Buy product card + live countdown + prominent "Show More" button.
+ * Phone: 3 cols × 3 rows (9 products) + 1 Show More button.
+ * Desktop: 6 cols × 4 rows (24 products) + 1 Show More button.
  */
 export default function HomeFlashDealsSection({
   initialCampaigns,
@@ -126,8 +126,8 @@ export default function HomeFlashDealsSection({
       <div className="container-tight space-y-8">
         {campaigns.map((campaign) => {
           const { sale, products } = campaign;
-          // 3 rows × 4 columns = 12 products per campaign
-          const visibleProducts = products.slice(0, 12).map((p) => ({
+          // Phone: 3×3 (9 products) | Desktop: 6×4 (24 products)
+          const visibleProducts = products.slice(0, 24).map((p) => ({
             ...p,
             flashDeal: true,
             flashSaleId: sale.id,
@@ -181,10 +181,12 @@ export default function HomeFlashDealsSection({
                 </div>
               </div>
 
-              {/* 3 Rows × 4 Columns Product Grid (Desktop) / 2 Columns (Mobile) */}
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 lg:gap-4">
-                {visibleProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} variant="vertical" />
+              {/* Phone: 3×3 (9 items) | Desktop: 6×4 (24 items) */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-4 lg:grid-cols-6 lg:gap-3.5">
+                {visibleProducts.map((product, idx) => (
+                  <div key={product.id} className={idx >= 9 ? 'hidden md:block' : ''}>
+                    <ProductCard product={product} variant="vertical" compact />
+                  </div>
                 ))}
               </div>
 

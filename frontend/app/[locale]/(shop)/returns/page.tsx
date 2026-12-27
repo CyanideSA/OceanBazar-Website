@@ -434,14 +434,27 @@ export default function ReturnsPage() {
   }));
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className={cn('flex items-center gap-2 text-2xl font-bold text-foreground', isBn && 'leading-[1.5]')}>
-          <RefreshCcw className="h-6 w-6 text-primary" />
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      {/* Luxury Blooming Buy Header Banner */}
+      <div
+        className="relative mb-8 overflow-hidden rounded-[26px] border border-[#F2E4C6]/50 px-6 py-7 text-white shadow-[0_20px_50px_-16px_rgba(75,0,75,0.50)] sm:px-8 sm:py-9"
+        style={{
+          background: 'linear-gradient(108deg, #3A003A 0%, #6D036D 50%, #D9266E 100%)',
+        }}
+      >
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full opacity-25 blur-2xl"
+          style={{ background: 'radial-gradient(circle, #FDE047 0%, transparent 70%)' }}
+        />
+        <span className="relative inline-flex items-center gap-1.5 rounded-full border border-[#FDE047]/45 bg-black/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#FDE047]">
+          Blooming Buy Care
+        </span>
+        <h1 className={cn('relative mt-3 flex items-center gap-2.5 font-serif text-2xl font-extrabold text-white sm:text-3xl', isBn && 'leading-[1.5]')}>
+          <RefreshCcw className="h-6 w-6 text-[#FDE047]" />
           {isBn ? 'রিটার্ন ও রিফান্ড' : 'Returns & Refunds'}
         </h1>
-        <p className={cn('mt-1 text-sm text-muted-foreground', isBn && 'leading-[1.7]')}>
+        <p className={cn('relative mt-2 max-w-2xl text-sm text-[#FCE7F3]', isBn && 'leading-[1.7]')}>
           {isBn
             ? 'রিটার্ন অনুরোধ শুরু করুন, স্ট্যাটাস ট্র্যাক করুন বা আমাদের রিটার্ন নীতিমালা দেখুন। ডেলিভারির ৭ দিনের মধ্যে পণ্য ফেরত দেওয়া যাবে।'
             : 'Initiate a return, track status, or check our return policy. Items must be returned within 7 days of delivery.'}
@@ -453,33 +466,33 @@ export default function ReturnsPage() {
         {[
           {
             icon: Clock,
-            color: 'text-primary',
-            bg: 'bg-primary/10',
+            color: 'text-[#830283]',
+            bg: 'bg-[#FAF5FF] border border-[#EAD4F5]',
             label: isBn ? '৭ দিনের রিটার্ন সময়সীমা' : '7-day window',
             sub: isBn ? 'ডেলিভারি নিশ্চিত হওয়ার তারিখ থেকে' : 'From confirmed delivery date',
           },
           {
             icon: Package,
-            color: 'text-amber-700',
-            bg: 'bg-amber-50',
+            color: 'text-[#9A742A]',
+            bg: 'bg-[#FFF8EC] border border-[#EED9B3]',
             label: isBn ? 'অব্যবহৃত ও আসল প্যাকেজিং' : 'Unused & packaged',
             sub: isBn ? 'আসল অবস্থায় থাকা আবশ্যক' : 'Original condition required',
           },
           {
             icon: CreditCard,
             color: 'text-emerald-700',
-            bg: 'bg-emerald-50',
+            bg: 'bg-emerald-50 border border-emerald-200',
             label: isBn ? '৩–৫ কর্মদিবসে রিফান্ড' : 'Refund in 3–5 days',
             sub: isBn ? 'পণ্য যাচাই সম্পন্ন হওয়ার পর' : 'After inspection passes',
           },
         ].map((c) => (
-          <div key={c.label} className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-soft">
-            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${c.bg}`}>
-              <c.icon className={`h-4 w-4 ${c.color}`} />
+          <div key={c.label} className="flex items-center gap-3 rounded-2xl border border-[#EAD9BC] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(75,0,75,0.14)]">
+            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${c.bg}`}>
+              <c.icon className={`h-4.5 w-4.5 ${c.color}`} />
             </div>
             <div>
-              <p className={cn('text-sm font-semibold text-foreground', isBn && 'leading-[1.5]')}>{c.label}</p>
-              <p className={cn('text-xs text-muted-foreground', isBn && 'leading-[1.6]')}>{c.sub}</p>
+              <p className={cn('text-sm font-extrabold text-[#4B004B]', isBn && 'leading-[1.5]')}>{c.label}</p>
+              <p className={cn('text-xs text-[#6B546B]', isBn && 'leading-[1.6]')}>{c.sub}</p>
             </div>
           </div>
         ))}

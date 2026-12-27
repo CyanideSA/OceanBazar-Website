@@ -316,6 +316,7 @@ router.get('/', productCache, async (req: Request, res: Response) => {
   const {
     page = '1',
     limit = '24',
+    ids: idsParam,
     category,
     brand,
     brands: brandsParam,
@@ -374,6 +375,16 @@ router.get('/', productCache, async (req: Request, res: Response) => {
 
   // Build shared AND conditions for extra filters
   const extraAnd: Record<string, any>[] = [];
+  if (idsParam) {
+    const requestedIds = String(idsParam)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    if (requestedIds.length > 0) {
+      extraAnd.push({ id: { in: requestedIds } });
+    }
+  }
   if (priceProductIds !== null) extraAnd.push({ id: { in: priceProductIds } });
   if (ratingMin) extraAnd.push({ ratingAvg: { gte: ratingMin } });
   const trustBadgeKey = String(trustBadge || '').trim();

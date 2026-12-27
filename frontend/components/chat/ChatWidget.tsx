@@ -346,13 +346,16 @@ export default function ChatWidget() {
       type="button"
       onClick={() => setWidgetState('open')}
       className={cn(
-        'fixed bottom-6 right-6 z-50 hidden h-14 w-14 items-center justify-center rounded-full bg-primary shadow-xl ring-4 ring-primary/20 transition-transform hover:scale-105 active:scale-95 md:flex'
+        'fixed bottom-6 right-6 z-50 hidden h-14 w-14 items-center justify-center rounded-full border-2 border-[#F2E4C6]/80 shadow-[0_14px_32px_-6px_rgba(75,0,75,0.65)] ring-4 ring-[#830283]/20 transition-transform hover:scale-105 active:scale-95 md:flex'
       )}
+      style={{
+        background: 'linear-gradient(145deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
+      }}
       aria-label="Open chat"
     >
-      <MessageCircle className="h-6 w-6 text-primary-foreground" />
+      <MessageCircle className="h-6 w-6 text-[#FFF8E7]" />
       {unread > 0 && (
-        <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white">
+        <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#FDE047] text-[10px] font-black text-[#4B004B] ring-2 ring-[#4B004B]">
           {unread > 9 ? '9+' : unread}
         </span>
       )}
@@ -375,43 +378,43 @@ export default function ChatWidget() {
       />
       <div
         className={cn(
-          'fixed bottom-20 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl border border-border shadow-2xl transition-all sm:bottom-6 sm:right-6 sm:w-[420px]',
+          'fixed bottom-20 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl border-2 border-[#E9D7B7] bg-[#FAF8F4] text-[#381538] shadow-[0_24px_60px_-14px_rgba(75,0,75,0.45)] transition-all sm:bottom-6 sm:right-6 sm:w-[420px]',
           widgetState === 'minimised' ? 'h-14' : 'h-[min(500px,70vh)] max-h-[70vh]',
         )}
-        style={{
-          backgroundColor: 'hsl(var(--background, 0 0% 100%))',
-          color: 'hsl(var(--foreground, 222 84% 5%))',
-          borderColor: 'hsl(var(--border, 214 32% 91%))',
-        }}
         data-ob-chat-widget="1"
       >
         {/* Header */}
-        <div className="flex h-14 flex-none items-center justify-between gap-2 border-b border-border/60 bg-primary px-4">
+        <div
+          className="flex h-14 flex-none items-center justify-between gap-2 border-b border-[#F2E4C6]/40 px-4 text-white"
+          style={{
+            background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
+          }}
+        >
           <div className="flex items-center gap-2.5">
-            <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white/20">
-              <Bot className="h-4 w-4 text-primary-foreground" />
+            <span className="relative flex h-8 w-8 items-center justify-center rounded-full border border-[#F2E4C6]/50 bg-white/15">
+              <Bot className="h-4 w-4 text-[#FDE047]" />
               <span className={cn(
-                'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-primary',
+                'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#4B004B]',
                 wsConnected ? 'bg-emerald-400' : 'bg-amber-400'
               )} />
             </span>
             <div>
-              <p className="text-sm font-semibold text-primary-foreground">{t('title')}</p>
-              <p className="text-[10px] font-medium text-primary-foreground/70">{t('subtitle')}</p>
+              <p className="text-sm font-extrabold text-white">{t('title')}</p>
+              <p className="text-[10px] font-semibold text-[#FCE7F3]">{t('subtitle')}</p>
             </div>
           </div>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setWidgetState(widgetState === 'minimised' ? 'open' : 'minimised')}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-primary-foreground/80 hover:bg-white/10"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-white/90 hover:bg-white/15"
             >
               <Minus className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={closeSession}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-primary-foreground/80 hover:bg-white/10"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-white/90 hover:bg-white/15"
             >
               <X className="h-4 w-4" />
             </button>

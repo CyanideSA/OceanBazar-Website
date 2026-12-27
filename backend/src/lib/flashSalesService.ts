@@ -421,7 +421,7 @@ async function applyPricingRow(productId: string, customerType: string, snap: Pr
       tier3_min_qty = ${snap.tier3MinQty ?? null},
       tier3_discount = ${snap.tier3Discount ?? null},
       tier_bands = ${snap.tierBands != null ? JSON.stringify(snap.tierBands) : null}::jsonb
-    WHERE product_id = ${productId} AND customer_type = ${customerType}::"CustomerType"
+    WHERE product_id = ${productId} AND customer_type::text = ${customerType}
   `;
 }
 

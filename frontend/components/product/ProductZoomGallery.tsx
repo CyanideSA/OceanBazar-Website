@@ -82,6 +82,16 @@ export default function ProductZoomGallery({ images, title, activeIndex, onSelec
   /* Reset zoom when image changes */
   useEffect(() => { setZooming(false); }, [activeIndex]);
 
+  /* Auto-advance product media every 7 seconds with smooth fade-in / fade-out */
+  const [hovered, setHovered] = useState(false);
+  useEffect(() => {
+    if (images.length <= 1 || zooming || lightbox || hovered) return;
+    const id = window.setInterval(() => {
+      onSelectIndex((activeIndex + 1) % images.length);
+    }, 7000);
+    return () => window.clearInterval(id);
+  }, [images.length, activeIndex, onSelectIndex, zooming, lightbox, hovered]);
+
   const onMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (isVideo) return;
@@ -130,46 +140,73 @@ export default function ProductZoomGallery({ images, title, activeIndex, onSelec
 
   return (
     <div className="space-y-3">
-      {/* ── Main image ── */}
+      {/* ── Main media stage with 7s fade-in / fade-out transitions ── */}
       <div
         className={cn(
-          'relative aspect-square w-full overflow-hidden rounded-2xl border border-border bg-muted',
-          !isVideo && src && 'cursor-zoom-in'
+          'relative aspect-square w-full overflow-hidden rounded-[24px] border-2 border-[#EFE1C6] bg-white shadow-[0_14px_38px_-16px_rgba(75,0,75,0.18)]',
+          !isVideo && src && 'cursor-zoom-in',
         )}
         onClick={() => { if (src && !isVideo) setLightbox(true); }}
-        onMouseLeave={() => setZooming(false)}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => { setHovered(false); setZooming(false); }}
+        onMouseMove={onMouseMove}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
-        {!src ? (
+        {images.length === 0 ? (
           <div className="flex h-full w-full items-center justify-center text-6xl text-muted-foreground/30">📦</div>
-        ) : isVideo ? (
-          <video src={src} poster={activePoster || undefined} controls className="h-full w-full object-cover" playsInline />
         ) : (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              ref={imgRef}
-              src={src}
-              alt={title}
-              className="h-full w-full object-contain"
-              onLoad={measureImg}
-              draggable={false}
-              loading="lazy"
-            />
-            {/* ── Lens box ── desktop only ── */}
-            {zooming && (
+          images.map((item, idx) => {
+            const itemSrc = item?.url ? getMediaUrl(item.url) : '';
+            const itemIsVideo = item?.mediaType === 'video';
+            const itemPoster = itemIsVideo
+              ? cloudinaryVideoPosterUrl(item?.url, { width: 1200, height: 1200, crop: 'fill' })
+              : '';
+            const isActive = idx === activeIndex;
+            return (
               <div
-                className="pointer-events-none absolute hidden border-2 border-primary/60 bg-primary/10 shadow-lg lg:block"
-                style={{
-                  width:  LENS,
-                  height: LENS,
-                  left: lensPage.x - imgRect.left - window.scrollX,
-                  top:  lensPage.y - imgRect.top  - window.scrollY,
-                }}
-              />
-            )}
-          </>
+                key={item.id ?? idx}
+                className={cn(
+                  'absolute inset-0 transition-opacity duration-700 ease-in-out',
+                  isActive ? 'z-[2] opacity-100' : 'z-[1] opacity-0 pointer-events-none',
+                )}
+              >
+                {itemIsVideo ? (
+                  <video
+                    src={itemSrc}
+                    poster={itemPoster || undefined}
+                    controls
+                    className="h-full w-full object-cover"
+                    playsInline
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    ref={isActive ? imgRef : undefined}
+                    src={itemSrc}
+                    alt={isActive ? title : ''}
+                    className="h-full w-full object-contain p-3"
+                    onLoad={isActive ? measureImg : undefined}
+                    draggable={false}
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                  />
+                )}
+              </div>
+            );
+          })
+        )}
+
+        {/* ── Lens box ── desktop only ── */}
+        {zooming && !isVideo && (
+          <div
+            className="pointer-events-none absolute z-20 hidden border-2 border-[#830283]/60 bg-[#830283]/10 shadow-lg lg:block"
+            style={{
+              width: LENS,
+              height: LENS,
+              left: lensPage.x - imgRect.left - window.scrollX,
+              top: lensPage.y - imgRect.top - window.scrollY,
+            }}
+          />
         )}
 
         {/* Mobile prev/next arrows */}
