@@ -20,7 +20,7 @@ import {
   FiAlertTriangle,
   FiTag,
 } from "react-icons/fi";
-import { adminApi, getToken, resolveAdminApiBase } from "../lib/api";
+import { adminApi } from "../lib/api";
 import { consumeDeepLink, DEEP_LINK } from "../lib/deepLink";
 import { useToast } from "../components/ToastProvider";
 import OrderSnapshot from "../components/OrderSnapshot";
@@ -404,13 +404,7 @@ export default function OrdersPage({ initialSearch = "", liveTick = 0, onOpenCus
 
   const openThermalLabel = async (orderId) => {
     try {
-      const base = resolveAdminApiBase().replace(/\/$/, "");
-      const token = getToken();
-      const res = await fetch(`${base}/api/admin/growth-ops/orders/${orderId}/thermal-label`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error("Label error");
-      const html = await res.text();
+      const html = await adminApi.orderThermalLabelHtml(orderId);
       const win = window.open("", "_blank", "width=460,height=680");
       if (win) {
         win.document.open();

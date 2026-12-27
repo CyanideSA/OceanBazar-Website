@@ -442,6 +442,8 @@ export const adminApi = {
     api.patch(`/api/admin/orders/${id}/fulfillment`, payload).then((r) => r.data),
   updateOrderShippingAddress: (id, payload) =>
     api.patch(`/api/admin/orders/${id}/shipping-address`, payload).then((r) => r.data),
+  orderThermalLabelHtml: (id) =>
+    api.get(`/api/admin/growth-ops/orders/${id}/thermal-label`, { responseType: "text" }).then((r) => r.data),
   updatePaymentStatus: (id, paymentOrPayload, reauthToken) => {
     const body =
       typeof paymentOrPayload === "string" ? { paymentStatus: paymentOrPayload } : paymentOrPayload;
