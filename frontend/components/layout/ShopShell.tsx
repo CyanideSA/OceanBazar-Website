@@ -7,7 +7,6 @@ import Footer from '@/components/layout/Footer';
 import CartDrawer from '@/components/cart/CartDrawer';
 import CartBootstrap from '@/components/cart/CartBootstrap';
 import FloatingCartButton from '@/components/layout/FloatingCartButton';
-import FloatingSearchButton from '@/components/search/FloatingSearchButton';
 import MobileBottomNav from '@/components/layout/MobileBottomNav';
 import NavigationLoadingOverlay from '@/components/shared/NavigationLoadingOverlay';
 import { NavigationLoadingProvider } from '@/components/shared/NavigationLoadingContext';
@@ -59,7 +58,6 @@ export default function ShopShell({
         <Footer initialSettings={initialSiteSettings} />
         <CartBootstrap />
         <FloatingCartButton />
-        <FloatingSearchButton />
         <MobileBottomNav />
         <CartDrawer />
         {/* Login is dynamic but mounted immediately so the header Login button works. */}

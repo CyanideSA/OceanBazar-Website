@@ -211,12 +211,12 @@ export default function CategoryMegaMenu({
       )}
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-[100] flex flex-col bg-background md:hidden">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
-            <span className="text-base font-semibold text-foreground">{t('categories')}</span>
+        <div className="fixed inset-0 z-[100] flex flex-col bg-[#FAF8F4] md:hidden">
+          <div className="flex items-center justify-between border-b border-[#E5D3B3] bg-white px-4 py-3.5">
+            <span className="text-base font-bold text-[#4B004B]">{t('categories')}</span>
             <button
               type="button"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5D3B3] bg-[#FAF8F4] text-[#4B004B] transition-colors hover:bg-[#F3E8FF]"
               onClick={() => onMobileOpenChange(false)}
               aria-label="Close categories"
             >
@@ -224,58 +224,71 @@ export default function CategoryMegaMenu({
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-            <div className="flex max-h-[38vh] flex-col border-b border-border/60 sm:max-h-none sm:w-48 sm:border-b-0 sm:border-r">
-              <div className="flex-1 overflow-y-auto p-2">
-                <div className="flex flex-row gap-1 sm:flex-col">
-                  {categories.map((c) => (
-                    <Link
-                      key={c.id}
-                      href={`/${locale}/products?category=${c.id}`}
-                      onClick={() => onMobileOpenChange(false)}
-                      onMouseEnter={() => setActiveId(c.id)}
-                      className={cn(
-                        'flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors sm:whitespace-normal',
-                        activeId === c.id
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-foreground hover:bg-accent',
-                      )}
-                    >
-                      <CategoryLabelVisual category={c} size="sm" />
-                      {label(c)}
-                    </Link>
-                  ))}
+            <div className="flex shrink-0 flex-col border-b border-[#E5D3B3] bg-white sm:w-52 sm:border-b-0 sm:border-r">
+              <div className="overflow-x-auto p-2.5 sm:flex-1 sm:overflow-y-auto sm:overflow-x-hidden">
+                <div className="flex flex-row gap-1.5 sm:flex-col">
+                  {categories.map((c) => {
+                    const isSelected = active?.id === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setActiveId(c.id)}
+                        className={cn(
+                          'flex min-h-[44px] shrink-0 touch-manipulation items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-all active:scale-[0.98] sm:w-full sm:whitespace-normal',
+                          isSelected
+                            ? 'border-[#830283] bg-gradient-to-r from-[#4B004B] to-[#830283] text-white shadow-sm'
+                            : 'border-[#EFE1C6] bg-[#FAF8F4] text-[#201428] hover:border-[#830283]/40 hover:bg-[#FAF0FF]',
+                        )}
+                        aria-pressed={isSelected}
+                      >
+                        <CategoryLabelVisual category={c} size="sm" />
+                        <span className="flex-1">{label(c)}</span>
+                        <ChevronRight className={cn('hidden h-4 w-4 shrink-0 sm:inline', isSelected ? 'text-[#FDE047]' : 'opacity-40')} />
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex-1 overflow-y-auto p-3">
+              <div className="flex-1 overflow-y-auto p-3.5">
                 {active && (
-                  <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {label(active)}
-                  </p>
-                )}
-                {active && (
-                  <Link
-                    href={`/${locale}/products?category=${active.id}`}
-                    onClick={() => onMobileOpenChange(false)}
-                    className="mb-3 inline-flex text-sm text-primary hover:underline"
-                  >
-                    {locale === 'bn' ? 'এই বিভাগে সব পণ্য দেখুন' : 'View all in this category'}
-                  </Link>
-                )}
-                <div className="grid grid-cols-2 gap-2">
-                  {subs.map((sub) => (
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-[#4B004B]">
+                      {label(active)}
+                    </p>
                     <Link
-                      key={sub.id}
-                      href={`/${locale}/products?category=${sub.id}`}
+                      href={`/${locale}/products?category=${active.id}`}
                       onClick={() => onMobileOpenChange(false)}
-                      className="flex min-h-[52px] items-center gap-2 rounded-xl border border-border bg-card p-2.5 text-sm transition-colors hover:border-primary/50 hover:bg-muted/50"
+                      className="inline-flex min-h-[36px] touch-manipulation items-center gap-1 rounded-full bg-[#4B004B] px-3 py-1 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
                     >
-                      <CategoryLabelVisual category={sub} size="sm" />
-                      <span className="min-w-0 flex-1 truncate font-medium">{label(sub)}</span>
+                      {locale === 'bn' ? 'সব পণ্য দেখুন' : 'View all'}
+                      <ChevronRight className="h-3.5 w-3.5 text-[#FDE047]" />
                     </Link>
-                  ))}
-                </div>
+                  </div>
+                )}
+                {subs.length === 0 ? (
+                  <div className="rounded-2xl border border-[#EFE1C6] bg-white p-6 text-center">
+                    <p className="text-sm text-[#5b4768]">
+                      {locale === 'bn' ? 'এই বিভাগের সব পণ্য দেখতে উপরের বাটনে ক্লিক করুন।' : 'Tap "View all" above to explore all products in this category.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {subs.map((sub) => (
+                      <Link
+                        key={sub.id}
+                        href={`/${locale}/products?category=${sub.id}`}
+                        onClick={() => onMobileOpenChange(false)}
+                        className="flex min-h-[54px] touch-manipulation items-center gap-2.5 rounded-xl border border-[#E5D3B3] bg-white p-2.5 text-sm font-semibold text-[#201428] shadow-sm transition-colors hover:border-[#830283] hover:bg-[#FAF5FF] active:scale-[0.98]"
+                      >
+                        <CategoryLabelVisual category={sub} size="sm" />
+                        <span className="min-w-0 flex-1 truncate leading-snug">{label(sub)}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
