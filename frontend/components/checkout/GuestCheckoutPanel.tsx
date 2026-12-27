@@ -1,10 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation } from '@tanstack/react-query';
-import { Loader2, Package } from 'lucide-react';
+import {
+  CheckCircle2,
+  Gift,
+  Loader2,
+  LogIn,
+  Mail,
+  MapPin,
+  MessageSquare,
+  Package,
+  Phone,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Tag,
+  Truck,
+  User,
+} from 'lucide-react';
 import PathaoVerifiedAddressForm, { type PathaoAddressValue } from '@/components/address/PathaoVerifiedAddressForm';
 import PaymentMethodSelector from '@/components/checkout/PaymentMethodSelector';
 import CheckoutCouponSlider from '@/components/checkout/CheckoutCouponSlider';
@@ -16,6 +31,7 @@ import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { COD_LIMIT, isCodAllowed } from '@/lib/pricing';
 import { getMediaUrl } from '@/lib/mediaUrl';
 import { useCartStore } from '@/stores/cartStore';
+import { useUIStore } from '@/stores/uiStore';
 import { useShopRouter } from '@/lib/shopNavigation';
 import { rememberGuestOrderAccess } from '@/lib/guestOrder';
 import { cartItemsToGa4, trackGa4BeginCheckout, trackGa4Purchase } from '@/lib/ga4';
@@ -38,19 +54,19 @@ const emptyAddress: PathaoAddressValue = {
 
 type Props = {
   cart: CartSummary;
-  onBackToLogin: () => void;
+  onBackToLogin?: () => void;
 };
 
-export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
+export default function GuestCheckoutPanel({ cart }: Props) {
   const t = useTranslations('checkout');
-  const tExtra = useTranslations('checkoutExtra');
-  const tPolicy = useTranslations('policies');
   const tc = useTranslations('common');
   const locale = useLocale();
+  const isBn = locale === 'bn';
   const router = useShopRouter();
   const clearCart = useCartStore((s) => s.clearCart);
   const appliedCoupon = useCartStore((s) => s.appliedCoupon);
   const setAppliedCoupon = useCartStore((s) => s.setAppliedCoupon);
+  const setLoginDialogOpen = useUIStore((s) => s.setLoginDialogOpen);
   const { settings } = useStorefrontSettings();
   const liveVatRate = settings.taxPolicy?.vatRate ?? checkoutMeta.gstRate;
   const livePriceInclusive = settings.taxPolicy?.priceInclusive ?? true;
@@ -62,7 +78,6 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
   const [address, setAddress] = useState<PathaoAddressValue>(emptyAddress);
   const [pathaoNames, setPathaoNames] = useState({ city: '', zone: '', area: '' });
   const [paymentMethod, setPaymentMethod] = useState('cod');
-  const [policiesAgreed, setPoliciesAgreed] = useState(false);
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
   const [notes, setNotes] = useState('');
@@ -88,7 +103,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
     },
     onError: (e: unknown) => {
       const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      setCouponError(msg || 'Invalid coupon code.');
+      setCouponError(msg || (isBn ? 'প্রোমো কোডটি সঠিক নয়।' : 'Invalid promo code.'));
     },
   });
 
@@ -109,7 +124,6 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
 
   const orderTotal = totalsPreview.total;
   const codOk = isCodAllowed(orderTotal);
-  const needsPolicyAgreement = Boolean(paymentMethod);
 
   // Automatic Incomplete Order Capture as soon as visitor enters a valid 11-digit BD phone
   useEffect(() => {
@@ -125,7 +139,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
           phone: norm,
           customerName: name.trim(),
           email: email.trim(),
-          address: [address.line1, address.line2].filter(Boolean).join(', '),
+          address: address.line1.trim(),
           district: address.district || pathaoNames.zone,
           thana: address.city || pathaoNames.city,
           source: 'storefront_guest',
@@ -141,7 +155,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
       }).catch(() => {});
     }, 700);
     return () => clearTimeout(timer);
-  }, [phone, name, email, address.line1, address.line2, address.district, address.city, pathaoNames.zone, pathaoNames.city, cart.items, cart.subtotal]);
+  }, [phone, name, email, address.line1, address.district, address.city, pathaoNames.zone, pathaoNames.city, cart.items, cart.subtotal]);
 
   useEffect(() => {
     const value = orderTotal;
@@ -160,7 +174,6 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
         })),
       ),
     });
-    // Fire once on guest checkout mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -180,7 +193,6 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
           pathaoZoneId: address.pathaoZoneId,
           city: address.city,
           district: address.district,
-          area: address.area,
           itemCount: cart.itemCount ?? cart.items.length,
         })
         .then((r) => {
@@ -206,21 +218,29 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [address.pathaoCityId, address.pathaoZoneId, address.city, address.district, address.area, cart.itemCount, cart.items.length]);
+  }, [address.pathaoCityId, address.pathaoZoneId, address.city, address.district, cart.itemCount, cart.items.length]);
 
   const placeMutation = useMutation({
     mutationFn: async () => {
-      if (!name.trim() || !email.trim() || !phone.trim()) {
-        throw new Error('Please enter your name, email, and phone.');
+      if (!name.trim() || !phone.trim()) {
+        throw new Error(
+          isBn ? 'দয়া করে আপনার নাম এবং মোবাইল নম্বর লিখুন।' : 'Please enter your full name and phone number.',
+        );
+      }
+      const trimmedEmail = email.trim();
+      if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        throw new Error(
+          isBn ? 'সঠিক ইমেইল লিখুন অথবা খালি রাখুন।' : 'Please enter a valid email address or leave it blank.',
+        );
       }
       const resolvedCity = (address.city || pathaoNames.city || '').trim();
       const resolvedDistrict = (address.district || pathaoNames.zone || '').trim();
-      const resolvedArea = (address.area || pathaoNames.area || '').trim();
       if (!address.line1.trim() || !resolvedCity || !resolvedDistrict) {
-        throw new Error('Please enter your street address, city, and district.');
-      }
-      if (!policiesAgreed) {
-        throw new Error(tExtra('agreePoliciesRequired'));
+        throw new Error(
+          isBn
+            ? 'দয়া করে সম্পূর্ণ ঠিকানা, জেলা ও শহর/থানা নির্বাচন করুন।'
+            : 'Please enter your Full Address, District, and City / Thana.',
+        );
       }
       if (paymentMethod === 'cod' && orderTotal > COD_LIMIT) {
         throw new Error(`COD is available for orders up to ৳${COD_LIMIT}.`);
@@ -228,7 +248,7 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
 
       const r = await ordersApi.placeGuest({
         name: name.trim(),
-        email: email.trim(),
+        email: trimmedEmail || undefined,
         phone: phone.trim(),
         paymentMethod,
         couponCode: appliedCoupon?.code || undefined,
@@ -238,16 +258,13 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
         ...getMetaBrowserCookies(),
         shippingAddress: {
           line1: address.line1.trim(),
-          line2: address.line2?.trim() || undefined,
           city: resolvedCity,
           district: resolvedDistrict,
-          postalCode: address.postalCode || undefined,
+          postalCode: address.postalCode.trim() || undefined,
           pathaoCityId: address.pathaoCityId || undefined,
           pathaoZoneId: address.pathaoZoneId || undefined,
-          pathaoAreaId: address.pathaoAreaId || undefined,
           pathaoCityName: resolvedCity,
           pathaoZoneName: resolvedDistrict,
-          pathaoAreaName: resolvedArea || undefined,
         },
         items: cart.items.map((i) => ({
           productId: i.productId,
@@ -354,376 +371,562 @@ export default function GuestCheckoutPanel({ cart, onBackToLogin }: Props) {
     [cart.items, clearCart, locale, orderTotal, router, sslGuestToken, sslOrderId, t],
   );
 
-  const policyLinkClass = 'font-medium text-foreground hover:text-primary hover:underline';
+  const fieldCls =
+    'min-h-[50px] w-full rounded-xl border-2 border-[#E7DCC8] bg-white px-4 py-3 text-[15px] font-medium text-[#1E1326] placeholder:text-[#9A8CA6] transition focus:border-[#4B004B] focus:outline-none focus:ring-2 focus:ring-[#4B004B]/15';
+  const labelTitle = 'flex items-center gap-1.5 text-sm font-extrabold text-[#2D1F36] sm:text-[15px]';
+  const helperLine = 'mb-1.5 mt-0.5 block text-xs leading-relaxed text-[#6E5A7A]';
 
   return (
-    <div className="container-tight pb-10 pt-3 sm:py-6 lg:py-10">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2 border-b border-border pb-3 sm:mb-5 sm:gap-3 sm:pb-4">
-        <div>
-          <p className="text-xs font-medium text-primary sm:text-sm">{t('checkoutBadge')}</p>
-          <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl md:text-2xl">
-            Checkout as guest
-          </h1>
-          <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
-            No account needed — create one later to unlock Bloom Points and more.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onBackToLogin}
-          className="text-sm font-medium text-primary hover:underline"
-        >
-          Sign in instead
-        </button>
-      </div>
+    <div
+      className="relative min-h-screen overflow-hidden pb-32 pt-4 sm:pb-16 sm:pt-7"
+      style={{
+        background: 'linear-gradient(155deg, #FFFDF8 0%, #FFF1F7 38%, #FEF5E4 72%, #F7ECFF 100%)',
+      }}
+    >
+      {/* Subtle Blooming Buy Butterfly Luxury Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        style={{
+          backgroundImage: 'url(/brand/butterfly-wallpaper-bg.png)',
+          backgroundRepeat: 'repeat',
+          backgroundSize: '420px auto',
+        }}
+      />
 
-      {error ? (
-        <p className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-100">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
-        <div className="space-y-3 lg:col-span-7 lg:space-y-5">
-          <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-            <h2 className="mb-4 text-base font-semibold text-foreground sm:text-lg">Contact</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm sm:col-span-2">
-                <span className="mb-1 block text-muted-foreground">Full name</span>
-                <input
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  autoComplete="name"
-                />
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block text-muted-foreground">Email</span>
-                <input
-                  type="email"
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  autoComplete="email"
-                />
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block text-muted-foreground">Phone</span>
-                <input
-                  type="tel"
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  required
-                  autoComplete="tel"
-                  placeholder="01XXXXXXXXX"
-                />
-              </label>
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-            <h2 className="mb-4 text-base font-semibold text-foreground sm:text-lg">{t('shippingAddress')}</h2>
-            <PathaoVerifiedAddressForm
-              value={address}
-              onChange={setAddress}
-              onResolvedNames={(names) =>
-                setPathaoNames((prev) => ({
-                  city: names.cityName ?? prev.city,
-                  zone: names.zoneName ?? prev.zone,
-                  area: names.areaName ?? prev.area,
-                }))
-              }
-              hideDefaultToggle
-              hideLabelField
-              labels={{
-                addrLabel: t('addrLabel'),
-                addrLine1: t('addrLine1'),
-                addrLine2: t('addrLine2'),
-                addrPostal: t('addrPostal'),
-                addrDefault: t('addrDefault'),
-                city: t('addrCity'),
-                zone: t('addrDistrict'),
-                area: t('addrArea'),
-                citySelect: t('addrCitySelect'),
-                zoneSelect: t('addrDistrictSelect'),
-                areaSelect: t('addrAreaSelect'),
-              }}
-            />
-          </section>
-
-          <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-            <h2 className="mb-4 text-base font-semibold text-foreground sm:text-lg">{t('paymentMethod')}</h2>
-            <PaymentMethodSelector
-              orderTotal={orderTotal}
-              selected={paymentMethod}
-              onSelect={setPaymentMethod}
-            />
-            {needsPolicyAgreement ? (
-              <div className="mt-4 rounded-xl border border-border/60 bg-background p-3 text-xs text-muted-foreground">
-                <label className="flex cursor-pointer items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    required
-                    aria-required="true"
-                    checked={policiesAgreed}
-                    onChange={(e) => setPoliciesAgreed(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
-                  />
-                  <span>
-                    I have read and agree to the{' '}
-                    <Link href={`/${locale}/policies/terms`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
-                      {tPolicy('termsConditions')}
-                    </Link>
-                    {', '}
-                    <Link href={`/${locale}/policies/privacy`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
-                      {tPolicy('privacyPolicy')}
-                    </Link>
-                    {', '}
-                    <Link href={`/${locale}/policies/returns`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
-                      {tPolicy('returnPolicy')}
-                    </Link>
-                    {', '}
-                    <Link href={`/${locale}/policies/refunds`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
-                      {tPolicy('refundPolicy')}
-                    </Link>
-                    {' & '}
-                    <Link href={`/${locale}/policies/shipping`} target="_blank" rel="noopener noreferrer" className={policyLinkClass}>
-                      {tPolicy('shippingPolicy')}
-                    </Link>
-                    .
-                  </span>
-                </label>
-                {!policiesAgreed && (
-                  <p className="mt-1.5 pl-6 text-[11px] font-medium text-amber-700">
-                    Required before placing your order.
-                  </p>
-                )}
-              </div>
-            ) : null}
-            <label className="mt-4 block text-sm">
-              <span className="mb-1 block text-muted-foreground">{t('notes')}</span>
-              <textarea
-                className="w-full rounded-xl border border-border bg-background px-3 py-2.5"
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder={t('notesPlaceholder')}
-              />
-            </label>
-          </section>
-
-          <CheckoutCouponSlider
-            appliedCode={appliedCoupon?.code}
-            onPickCode={(code) => {
-              setCouponInput(code);
-              setCouponError('');
-              couponMutation.mutate(code);
-            }}
-          />
-        </div>
-
-        <aside className="space-y-4 lg:col-span-5">
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5 lg:sticky lg:top-24">
-            <h2 className="mb-3 text-base font-semibold text-foreground sm:text-lg">{t('orderSummary')}</h2>
-            <ul className="mb-4 max-h-48 space-y-2 overflow-y-auto">
-              {cart.items.map((item) => (
-                <li key={`${item.productId}-${item.variantId || ''}`} className="flex gap-3 text-sm">
-                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted">
-                    {item.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={getMediaUrl(item.image)} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <Package className="m-auto mt-3 h-5 w-5 text-muted-foreground/40" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 font-medium">{item.title}</p>
-                    <p className="text-muted-foreground">
-                      {tc('taka')}
-                      {item.unitPrice.toLocaleString()} × {item.quantity}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <div className="space-y-1.5 border-t border-border pt-3 text-xs sm:space-y-2 sm:pt-4 sm:text-sm">
-              <div className="flex justify-between text-muted-foreground">
-                <span>{locale === 'bn' ? 'পণ্যের মূল্য' : 'Product subtotal'}</span>
-                <span className="font-medium text-foreground">
-                  {tc('taka')}
-                  {cart.subtotal.toLocaleString()}
-                </span>
-              </div>
-              {totalsPreview.discount > 0 && (
-                <div className="flex justify-between text-emerald-700">
-                  <span>{t('lineCoupon')}</span>
-                  <span>
-                    −{tc('taka')}
-                    {totalsPreview.discount.toLocaleString()}
-                  </span>
-                </div>
-              )}
-              {showVatOnCheckout && (totalsPreview.gst ?? 0) > 0 && totalsPreview.vatInclusive && (
-                <div className="flex justify-between text-[11px] text-muted-foreground">
-                  <span>
-                    {locale === 'bn'
-                      ? `মূল্যের মধ্যে ভ্যাট অন্তর্ভুক্ত (${formatVatPercent(totalsPreview.vatRate)}%)`
-                      : `Includes VAT (${formatVatPercent(totalsPreview.vatRate)}%)`}
-                  </span>
-                  <span>
-                    {tc('taka')}
-                    {(totalsPreview.gst ?? 0).toLocaleString()}
-                  </span>
-                </div>
-              )}
-              {(totalsPreview.gst ?? 0) > 0 && !totalsPreview.vatInclusive && (
-                <div className="flex justify-between text-muted-foreground">
-                  <span>
-                    {t('lineVat')} ({formatVatPercent(totalsPreview.vatRate)}%)
-                  </span>
-                  <span className="font-medium text-foreground">
-                    +{tc('taka')}
-                    {(totalsPreview.gst ?? 0).toLocaleString()}
-                  </span>
-                </div>
-              )}
-              {showVatOnCheckout && (totalsPreview.gst ?? 0) === 0 && (
-                <div className="flex justify-between text-muted-foreground">
-                  <span>{t('lineVat')}</span>
-                  <span className="font-medium text-emerald-600">{t('vatWaived')}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t('lineShipping')}</span>
-                <span className="font-medium text-foreground">
-                  {courierQuoteLoading && (totalsPreview.shippingFee ?? 0) > 0 ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Loader2 className="h-3 w-3 animate-spin" /> Verifying delivery…
-                    </span>
-                  ) : (totalsPreview.shippingFee ?? 0) === 0 ? (
-                    <span className="text-emerald-600">{t('freeShipping')}</span>
-                  ) : (
-                    `${tc('taka')}${(totalsPreview.shippingFee ?? 0).toLocaleString()}`
-                  )}
-                </span>
-              </div>
-              {courierLabel ? (
-                <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
-                  <span>✓ {courierLabel}</span>
-                  {courierEta ? <span>Est. {courierEta}</span> : null}
-                </div>
-              ) : null}
-              {(() => {
-                const subtotal = Number(cart.subtotal ?? 0);
-                const threshold = checkoutMeta.freeFeesThreshold;
-                const retailOk = cart.retailQuantityOrder !== false;
-                if (!retailOk || (totalsPreview.shippingFee ?? 0) === 0 || subtotal >= threshold) return null;
-                const remaining = Math.max(0, threshold - subtotal);
-                return (
-                  <p className="rounded-lg bg-primary/5 px-2 py-1.5 text-xs text-foreground">
-                    {t('freeShipThresholdHint', {
-                      amount: remaining.toLocaleString(),
-                      threshold: threshold.toLocaleString(),
-                    })}
-                  </p>
-                );
-              })()}
-              {paymentMethod === 'cod' ? (
-                <p className="rounded-lg bg-emerald-500/10 px-2 py-1.5 text-xs text-foreground">{t('payLaterSub')}</p>
-              ) : null}
-              <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-foreground sm:pt-3 sm:text-base">
-                <span>{t('totalDue')}</span>
-                <span className="text-primary">
-                  {tc('taka')}
-                  {orderTotal.toLocaleString()}
-                </span>
-              </div>
-              <p className="pt-1 text-[11px] text-muted-foreground">
-                Guest checkout does not earn or redeem Bloom Points.
-              </p>
-            </div>
-            <div className="mt-4 border-t border-border pt-3">
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {t('couponBox')}
-              </p>
-              <div className="flex gap-2">
-                <input
-                  value={couponInput}
-                  onChange={(e) => {
-                    setCouponInput(e.target.value.toUpperCase());
-                    setCouponError('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && couponInput.trim() && !couponMutation.isPending) {
-                      e.preventDefault();
-                      couponMutation.mutate(couponInput.trim());
-                    }
-                  }}
-                  placeholder={t('couponPlaceholder')}
-                  className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm uppercase"
-                />
-                <button
-                  type="button"
-                  disabled={!couponInput.trim() || couponMutation.isPending}
-                  onClick={() => couponMutation.mutate(couponInput.trim())}
-                  className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50 sm:px-4"
-                >
-                  {couponMutation.isPending ? '…' : t('applyCoupon')}
-                </button>
-              </div>
-              {couponError ? (
-                <p className="mt-1.5 text-xs font-medium text-destructive">{couponError}</p>
-              ) : null}
-              {appliedCoupon && (
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs">
-                  <span className="font-semibold text-emerald-800">
-                    {appliedCoupon.type === 'free_shipping'
-                      ? `✓ ${appliedCoupon.code} applied (Free Shipping)`
-                      : appliedCoupon.type === 'free_fees'
-                        ? `✓ ${appliedCoupon.code} applied (All Fees Waived)`
-                        : appliedCoupon.type === 'free_vat'
-                          ? `✓ ${appliedCoupon.code} applied (VAT Waived)`
-                          : `✓ ${appliedCoupon.code} applied${totalsPreview.discount > 0 ? ` (−${tc('taka')}${totalsPreview.discount.toLocaleString()})` : ''}`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAppliedCoupon(null);
-                      setCouponError('');
-                    }}
-                    className="shrink-0 font-medium text-destructive hover:underline"
-                  >
-                    {t('removeCoupon')}
-                  </button>
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              disabled={placeMutation.isPending || !policiesAgreed || (paymentMethod === 'cod' && !codOk)}
-              onClick={() => {
-                setError('');
-                placeMutation.mutate();
-              }}
-              className="mt-4 flex w-full min-h-12 items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ob-btn-brand-orange hover:brightness-105"
-            >
-              {placeMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {t('placeOrder')} · {tc('taka')}{orderTotal.toLocaleString()}
-            </button>
-          </div>
-        </aside>
-      </div>
-
-      {sslGatewayUrl ? (
+      {sslGatewayUrl && (
         <SslCommerzPopup
           gatewayUrl={sslGatewayUrl}
-          onClose={handleSslClose}
           onComplete={handleSslComplete}
+          onClose={handleSslClose}
         />
-      ) : null}
+      )}
+
+      <div className="container-tight relative z-10">
+        {/* ═══ CHEERFUL COLORFUL SIGN-IN BENEFITS BANNER ═══ */}
+        <div
+          className="relative overflow-hidden rounded-[28px] p-5 text-white shadow-[0_22px_50px_-18px_rgba(131,2,131,0.42)] sm:p-6"
+          style={{
+            background: 'linear-gradient(120deg, #4B004B 0%, #830283 45%, #D9266E 80%, #F59E0B 100%)',
+          }}
+        >
+          <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/15 blur-2xl" />
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-2.5">
+              <div className="inline-flex items-center gap-2 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold tracking-wide text-[#FFF7D6] backdrop-blur-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/brand/blooming-butterfly.png" alt="" className="h-4 w-4 object-contain" />
+                <Sparkles className="h-3.5 w-3.5 text-[#FDE047]" />
+                {isBn ? 'ব্লুমিং বাই মেম্বার রিওয়ার্ডস · ফ্রি!' : 'Blooming Buy Member Perks · Free!'}
+              </div>
+              <h2 className="text-xl font-black leading-snug tracking-tight text-white sm:text-2xl">
+                {isBn
+                  ? 'সাইন ইন করলেই পাবেন ব্লুম পয়েন্ট ও দ্রুত চেকআউট!'
+                  : 'Sign In & Unlock Bloom Points + 1-Tap Checkout!'}
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm">
+                  <Gift className="h-3.5 w-3.5 text-[#FDE047]" />
+                  {isBn ? 'প্রতি অর্ডারে ক্যাশব্যাক পয়েন্ট' : 'Earn Bloom Points'}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm">
+                  <MapPin className="h-3.5 w-3.5 text-[#FDE047]" />
+                  {isBn ? '১ ক্লিকে সেভড ঠিকানা' : '1-Tap Saved Address'}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm">
+                  <Package className="h-3.5 w-3.5 text-[#FDE047]" />
+                  {isBn ? 'লাইভ অর্ডার ট্র্যাকিং' : 'All Orders in 1 Place'}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setLoginDialogOpen(true)}
+              className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-7 py-3 text-base font-black text-[#4B004B] shadow-xl transition hover:scale-[1.02] hover:bg-[#FFF9E6] active:scale-[0.98]"
+            >
+              <LogIn className="h-5 w-5 text-[#D9266E]" />
+              {isBn ? 'সাইন ইন' : 'Sign In'}
+            </button>
+          </div>
+        </div>
+
+        {/* ═══ BIG PROMINENT "Or," DIVIDER ═══ */}
+        <div className="my-5 flex items-center justify-center gap-4 sm:my-6">
+          <div className="h-[2px] flex-1 rounded-full bg-gradient-to-r from-transparent via-[#D9C4A1] to-[#830283]/40" />
+          <span className="inline-flex items-center rounded-full border-2 border-[#E7D3B0] bg-white px-6 py-1.5 font-serif text-2xl font-black tracking-tight text-[#4B004B] shadow-sm sm:text-3xl">
+            {isBn ? 'অথবা,' : 'Or,'}
+          </span>
+          <div className="h-[2px] flex-1 rounded-full bg-gradient-to-l from-transparent via-[#D9C4A1] to-[#830283]/40" />
+        </div>
+
+        {/* ═══ EXPRESS GUEST CHECKOUT HEADER ═══ */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-[#EFE1C6] bg-white/90 px-5 py-4 shadow-sm backdrop-blur-sm">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#D9266E]">
+              {isBn ? 'দ্রুত গেস্ট অর্ডার · অ্যাকাউন্ট লাগবে না' : 'Fast Express Checkout · No Account Needed'}
+            </p>
+            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-[#4B004B] sm:text-3xl">
+              {isBn ? 'গেস্ট চেকআউট (১ মিনিটে অর্ডার)' : 'Guest Checkout'}
+            </h1>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-extrabold text-emerald-800">
+              <Truck className="h-4 w-4 text-emerald-600" />
+              {isBn ? 'ক্যাশ অন ডেলিভারি' : 'Cash on Delivery'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3.5 py-1.5 text-xs font-extrabold text-[#4B004B]">
+              <ShieldCheck className="h-4 w-4 text-[#830283]" />
+              {isBn ? '১০০% আসল পণ্য' : '100% Authentic'}
+            </span>
+          </div>
+        </div>
+
+        {error ? (
+          <div className="mb-5 rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3.5 text-sm font-bold text-rose-800 shadow-sm">
+            {error}
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-7">
+          {/* LEFT COLUMN — FORM STEPS */}
+          <div className="space-y-5 lg:col-span-7">
+            {/* STEP 1: CONTACT INFO */}
+            <section className="rounded-[28px] border-2 border-[#E9DCC5] bg-white/95 p-5 shadow-[0_18px_45px_-22px_rgba(75,0,75,0.16)] sm:p-6">
+              <div className="mb-5 flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4B004B] to-[#D9266E] text-base font-black text-white shadow-sm">
+                  1
+                </span>
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#4B004B] sm:text-xl">
+                    {isBn ? 'আপনার নাম ও মোবাইল নম্বর' : 'Your Contact Details'}
+                  </h2>
+                  <p className="text-xs text-[#6E5A7A]">
+                    {isBn ? 'ডেলিভারি নিশ্চিত করতে সঠিক তথ্য দিন' : 'So our Steadfast rider can reach you easily'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block sm:col-span-2">
+                  <span className={labelTitle}>
+                    <User className="h-4 w-4 text-[#830283]" />
+                    {isBn ? 'পূর্ণ নাম' : 'Full Name'}
+                    <span className="text-rose-600">*</span>
+                  </span>
+                  <span className={helperLine}>
+                    {isBn
+                      ? 'ডেলিভারি ম্যানের জন্য আপনার নাম লিখুন (যেমন: নুসরাত জাহান)'
+                      : 'Recipient name for the delivery rider (e.g. Nusrat Jahan)'}
+                  </span>
+                  <input
+                    className={fieldCls}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    autoComplete="name"
+                    placeholder={isBn ? 'যেমন: নুসরাত জাহান' : 'e.g. Nusrat Jahan'}
+                  />
+                </label>
+
+                <label className="block">
+                  <span className={labelTitle}>
+                    <Phone className="h-4 w-4 text-[#830283]" />
+                    {isBn ? 'মোবাইল নম্বর' : 'Mobile Number'}
+                    <span className="text-rose-600">*</span>
+                  </span>
+                  <span className={helperLine}>
+                    {isBn
+                      ? '১১ সংখ্যার সচল নম্বর দিন (যেমন: 01712345678)'
+                      : '11-digit active BD number for delivery call (e.g. 01712345678)'}
+                  </span>
+                  <input
+                    type="tel"
+                    className={fieldCls}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    required
+                    autoComplete="tel"
+                    placeholder="01712345678"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className={labelTitle}>
+                    <Mail className="h-4 w-4 text-[#830283]" />
+                    {isBn ? 'ইমেইল' : 'Email'}
+                    <span className="rounded-full bg-[#F5EEDF] px-2 py-0.5 text-[11px] font-bold text-[#7C5A1E]">
+                      {isBn ? 'ঐচ্ছিক' : 'Optional'}
+                    </span>
+                  </span>
+                  <span className={helperLine}>
+                    {isBn
+                      ? 'ইমেইলে ইনভয়েস চাইলে দিন — না দিলেও চলবে (যেমন: nusrat@gmail.com)'
+                      : 'Optional — only if you want email invoice (e.g. nusrat@gmail.com)'}
+                  </span>
+                  <input
+                    type="email"
+                    className={fieldCls}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    placeholder={isBn ? 'nusrat@gmail.com (ঐচ্ছিক)' : 'nusrat@gmail.com (Optional)'}
+                  />
+                </label>
+              </div>
+            </section>
+
+            {/* STEP 2: SHIPPING ADDRESS */}
+            <section className="rounded-[28px] border-2 border-[#E9DCC5] bg-white/95 p-5 shadow-[0_18px_45px_-22px_rgba(75,0,75,0.16)] sm:p-6">
+              <div className="mb-5 flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4B004B] to-[#D9266E] text-base font-black text-white shadow-sm">
+                  2
+                </span>
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#4B004B] sm:text-xl">
+                    {isBn ? 'ডেলিভারি ঠিকানা' : t('shippingAddress')}
+                  </h2>
+                  <p className="text-xs text-[#6E5A7A]">
+                    {isBn
+                      ? 'জেলা ও শহর/থানা বাছুন — Steadfast ডেলিভারি চার্জ অটো দেখাবে'
+                      : 'Select District & City — Steadfast delivery fee calculates automatically'}
+                  </p>
+                </div>
+              </div>
+              <PathaoVerifiedAddressForm
+                value={address}
+                onChange={setAddress}
+                onResolvedNames={(names) =>
+                  setPathaoNames((prev) => ({
+                    city: names.cityName ?? prev.city,
+                    zone: names.zoneName ?? prev.zone,
+                    area: names.areaName ?? prev.area,
+                  }))
+                }
+                hideDefaultToggle
+                hideLabelField
+              />
+            </section>
+
+            {/* STEP 3: PAYMENT, ORDER NOTES & PROMO CODE */}
+            <section className="rounded-[28px] border-2 border-[#E9DCC5] bg-white/95 p-5 shadow-[0_18px_45px_-22px_rgba(75,0,75,0.16)] sm:p-6">
+              <div className="mb-5 flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4B004B] to-[#D9266E] text-base font-black text-white shadow-sm">
+                  3
+                </span>
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#4B004B] sm:text-xl">
+                    {isBn ? 'পেমেন্ট, নোট ও প্রোমো কোড' : 'Payment, Order Notes & Promo Code'}
+                  </h2>
+                  <p className="text-xs text-[#6E5A7A]">
+                    {isBn ? 'পণ্য হাতে পেয়ে নিশ্চিন্তে ক্যাশ পেমেন্ট করুন' : 'Pay cash safely after checking your parcel'}
+                  </p>
+                </div>
+              </div>
+
+              <PaymentMethodSelector
+                orderTotal={orderTotal}
+                selected={paymentMethod}
+                onSelect={setPaymentMethod}
+              />
+
+              {/* Order Notes */}
+              <label className="mt-5 block">
+                <span className={labelTitle}>
+                  <MessageSquare className="h-4 w-4 text-[#830283]" />
+                  {isBn ? 'অর্ডার নোট' : t('notes')}
+                  <span className="rounded-full bg-[#F5EEDF] px-2 py-0.5 text-[11px] font-bold text-[#7C5A1E]">
+                    {isBn ? 'ঐচ্ছিক' : 'Optional'}
+                  </span>
+                </span>
+                <span className={helperLine}>
+                  {isBn
+                    ? 'ডেলিভারির সময় বা বিশেষ নির্দেশনা থাকলে লিখুন (যেমন: বিকেল ৫টার পর কল করে ডেলিভারি দিন)'
+                    : 'Delivery timing or gate instructions — optional (e.g. Call before arriving, deliver after 5 PM)'}
+                </span>
+                <textarea
+                  className={`${fieldCls} min-h-[82px] resize-none`}
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={isBn ? 'যেমন: বিকেল ৫টার পর ডেলিভারি দিন (ঐচ্ছিক)' : 'e.g. Call before arriving, deliver after 5 PM (Optional)'}
+                />
+              </label>
+
+              {/* Promo Code — placed right below Order Notes (Optional) */}
+              <div className="mt-5 rounded-2xl border-2 border-dashed border-[#DFC79E] bg-[#FFFDF8] p-4">
+                <span className={labelTitle}>
+                  <Tag className="h-4 w-4 text-[#D9266E]" />
+                  {isBn ? 'প্রোমো কোড / কুপন' : 'Promo Code'}
+                  <span className="rounded-full bg-[#F5EEDF] px-2 py-0.5 text-[11px] font-bold text-[#7C5A1E]">
+                    {isBn ? 'ঐচ্ছিক' : 'Optional'}
+                  </span>
+                </span>
+                <span className={helperLine}>
+                  {isBn
+                    ? 'ডিসকাউন্ট কোড থাকলে লিখে "প্রয়োগ করুন" বাটনে চাপুন (যেমন: WELCOME10)'
+                    : 'Have a discount code? Type it and tap Apply (e.g. WELCOME10)'}
+                </span>
+                <div className="flex gap-2">
+                  <input
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      setCouponError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && couponInput.trim() && !couponMutation.isPending) {
+                        e.preventDefault();
+                        couponMutation.mutate(couponInput.trim());
+                      }
+                    }}
+                    placeholder={isBn ? 'যেমন: WELCOME10' : 'e.g. WELCOME10'}
+                    className={`${fieldCls} min-w-0 flex-1 font-mono uppercase`}
+                  />
+                  <button
+                    type="button"
+                    disabled={!couponInput.trim() || couponMutation.isPending}
+                    onClick={() => couponMutation.mutate(couponInput.trim())}
+                    className="min-h-[50px] shrink-0 rounded-xl bg-[#4B004B] px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#6A006A] disabled:opacity-50"
+                  >
+                    {couponMutation.isPending ? '…' : isBn ? 'প্রয়োগ করুন' : t('applyCoupon')}
+                  </button>
+                </div>
+                {couponError ? (
+                  <p className="mt-2 text-xs font-bold text-rose-600">{couponError}</p>
+                ) : null}
+                {appliedCoupon && (
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                      {appliedCoupon.type === 'free_shipping'
+                        ? `${appliedCoupon.code} (${isBn ? 'ফ্রি ডেলিভারি' : 'Free Shipping'})`
+                        : appliedCoupon.type === 'free_fees'
+                          ? `${appliedCoupon.code} (${isBn ? 'সব ফি মওকুফ' : 'All Fees Waived'})`
+                          : appliedCoupon.type === 'free_vat'
+                            ? `${appliedCoupon.code} (${isBn ? 'ভ্যাট মওকুফ' : 'VAT Waived'})`
+                            : `${appliedCoupon.code}${totalsPreview.discount > 0 ? ` (−${tc('taka')}${totalsPreview.discount.toLocaleString()})` : ''}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponError('');
+                      }}
+                      className="shrink-0 font-extrabold text-rose-600 hover:underline"
+                    >
+                      {t('removeCoupon')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* AVAILABLE OFFERS SLIDER (KEPT AS IS, SYNCED END TO END) */}
+            <CheckoutCouponSlider
+              appliedCode={appliedCoupon?.code}
+              onPickCode={(code) => {
+                setCouponInput(code);
+                setCouponError('');
+                couponMutation.mutate(code);
+              }}
+            />
+          </div>
+
+          {/* RIGHT COLUMN — HIGH-COMMERCIAL ORDER SUMMARY (NO PROMO CODE INPUT HERE) */}
+          <aside className="space-y-4 lg:col-span-5">
+            <div className="rounded-[28px] border-2 border-[#E9DCC5] bg-white/95 p-5 shadow-[0_24px_60px_-20px_rgba(75,0,75,0.20)] sm:p-6 lg:sticky lg:top-24">
+              <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#F0E6D2] pb-3">
+                <h2 className="flex items-center gap-2 text-lg font-black text-[#4B004B] sm:text-xl">
+                  <ShoppingBag className="h-5 w-5 text-[#D9266E]" />
+                  {t('orderSummary')}
+                </h2>
+                <span className="rounded-full bg-[#FAF5FF] px-3 py-1 text-xs font-extrabold text-[#4B004B] border border-[#E9D5FF]">
+                  {cart.itemCount ?? cart.items.length} {isBn ? 'টি পণ্য' : 'items'}
+                </span>
+              </div>
+
+              <ul className="mb-4 max-h-56 space-y-2.5 overflow-y-auto pr-1">
+                {cart.items.map((item) => (
+                  <li
+                    key={`${item.productId}-${item.variantId || ''}`}
+                    className="flex items-center gap-3 rounded-2xl border border-[#F3EAE0] bg-[#FAF8F4]/70 p-2.5 text-sm"
+                  >
+                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-white border border-[#EFE3CE]">
+                      {item.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={getMediaUrl(item.image)} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <Package className="m-auto mt-4 h-5 w-5 text-muted-foreground/40" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 font-bold text-[#1E1326]">{item.title}</p>
+                      <p className="mt-0.5 text-xs font-semibold text-[#6E5A7A]">
+                        {tc('taka')}
+                        {item.unitPrice.toLocaleString()} × {item.quantity}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-black text-[#4B004B]">
+                      {tc('taka')}
+                      {(item.unitPrice * item.quantity).toLocaleString()}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="space-y-2 border-t border-[#F0E6D2] pt-4 text-sm">
+                <div className="flex justify-between text-[#5A4766]">
+                  <span className="font-semibold">{isBn ? 'পণ্যের মূল্য' : 'Product subtotal'}</span>
+                  <span className="font-bold text-[#1E1326]">
+                    {tc('taka')}
+                    {cart.subtotal.toLocaleString()}
+                  </span>
+                </div>
+                {totalsPreview.discount > 0 && (
+                  <div className="flex justify-between rounded-xl bg-emerald-50 px-3 py-1.5 font-bold text-emerald-700">
+                    <span>
+                      {t('lineCoupon')} {appliedCoupon?.code ? `(${appliedCoupon.code})` : ''}
+                    </span>
+                    <span>
+                      −{tc('taka')}
+                      {totalsPreview.discount.toLocaleString()}
+                    </span>
+                  </div>
+                )}
+                {showVatOnCheckout && (totalsPreview.gst ?? 0) > 0 && totalsPreview.vatInclusive && (
+                  <div className="flex justify-between text-xs text-[#6E5A7A]">
+                    <span>
+                      {isBn
+                        ? `মূল্যের মধ্যে ভ্যাট অন্তর্ভুক্ত (${formatVatPercent(totalsPreview.vatRate)}%)`
+                        : `Includes VAT (${formatVatPercent(totalsPreview.vatRate)}%)`}
+                    </span>
+                    <span>
+                      {tc('taka')}
+                      {(totalsPreview.gst ?? 0).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+                {(totalsPreview.gst ?? 0) > 0 && !totalsPreview.vatInclusive && (
+                  <div className="flex justify-between text-[#5A4766]">
+                    <span>
+                      {t('lineVat')} ({formatVatPercent(totalsPreview.vatRate)}%)
+                    </span>
+                    <span className="font-bold text-[#1E1326]">
+                      +{tc('taka')}
+                      {(totalsPreview.gst ?? 0).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[#5A4766]">
+                  <span className="font-semibold">{t('lineShipping')}</span>
+                  <span className="font-bold text-[#1E1326]">
+                    {courierQuoteLoading && (totalsPreview.shippingFee ?? 0) > 0 ? (
+                      <span className="inline-flex items-center gap-1 text-xs">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> {isBn ? 'যাচাই হচ্ছে…' : 'Calculating…'}
+                      </span>
+                    ) : (totalsPreview.shippingFee ?? 0) === 0 ? (
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700">
+                        {t('freeShipping')}
+                      </span>
+                    ) : (
+                      `${tc('taka')}${(totalsPreview.shippingFee ?? 0).toLocaleString()}`
+                    )}
+                  </span>
+                </div>
+
+                {courierLabel ? (
+                  <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-xs font-bold text-emerald-800">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Truck className="h-4 w-4 text-emerald-600" />
+                      {courierLabel}
+                    </span>
+                    {courierEta ? <span>{isBn ? `সম্ভাব্য ${courierEta}` : `Est. ${courierEta}`}</span> : null}
+                  </div>
+                ) : null}
+
+                {(() => {
+                  const subtotal = Number(cart.subtotal ?? 0);
+                  const threshold = checkoutMeta.freeFeesThreshold;
+                  const retailOk = cart.retailQuantityOrder !== false;
+                  if (!retailOk || (totalsPreview.shippingFee ?? 0) === 0 || subtotal >= threshold) return null;
+                  const remaining = Math.max(0, threshold - subtotal);
+                  return (
+                    <p className="rounded-xl bg-[#FAF5FF] px-3 py-2 text-xs font-semibold text-[#4B004B] border border-[#E9D5FF]">
+                      {t('freeShipThresholdHint', {
+                        amount: remaining.toLocaleString(),
+                        threshold: threshold.toLocaleString(),
+                      })}
+                    </p>
+                  );
+                })()}
+
+                <div className="mt-3 flex items-center justify-between rounded-2xl bg-gradient-to-r from-[#FAF5FF] via-[#FFF4F8] to-[#FFFBEB] px-4 py-3.5 border border-[#EFE1C6]">
+                  <span className="text-base font-black text-[#4B004B]">{t('totalDue')}</span>
+                  <span className="text-2xl font-black text-[#D9266E]">
+                    {tc('taka')}
+                    {orderTotal.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={placeMutation.isPending || (paymentMethod === 'cod' && !codOk)}
+                onClick={() => placeMutation.mutate()}
+                className="mt-5 flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-2xl px-6 py-4 text-base font-black text-white shadow-[0_14px_34px_-10px_rgba(217,38,110,0.65)] transition hover:scale-[1.01] hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:text-lg"
+                style={{
+                  background: 'linear-gradient(90deg, #4B004B 0%, #830283 45%, #D9266E 100%)',
+                }}
+              >
+                {placeMutation.isPending ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <Truck className="h-5 w-5" />
+                )}
+                {placeMutation.isPending
+                  ? isBn ? 'অর্ডার কনফার্ম হচ্ছে…' : 'Confirming Order…'
+                  : isBn
+                    ? `অর্ডার কনফার্ম করুন · ${tc('taka')}${orderTotal.toLocaleString()}`
+                    : `Confirm Order · ${tc('taka')}${orderTotal.toLocaleString()}`}
+              </button>
+
+              <p className="mt-3 text-center text-xs font-semibold text-[#6E5A7A]">
+                ✓ {isBn ? 'হাতে পণ্য পেয়ে দেখে তারপর ক্যাশ পেমেন্ট করুন' : 'Inspect your parcel first · Pay cash on delivery'}
+              </p>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      {/* Sticky Mobile Confirm Order Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#E9DCC5] bg-white/95 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-3 shadow-[0_-10px_30px_rgba(75,0,75,0.12)] backdrop-blur-md lg:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-[#6E5A7A]">
+              {t('totalDue')}
+            </span>
+            <span className="text-xl font-black text-[#4B004B]">
+              {tc('taka')}
+              {orderTotal.toLocaleString()}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={placeMutation.isPending || (paymentMethod === 'cod' && !codOk)}
+            onClick={() => placeMutation.mutate()}
+            className="flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-3 text-base font-black text-white shadow-lg active:scale-[0.98] disabled:opacity-50"
+            style={{
+              background: 'linear-gradient(90deg, #4B004B 0%, #830283 45%, #D9266E 100%)',
+            }}
+          >
+            {placeMutation.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Truck className="h-5 w-5" />}
+            {placeMutation.isPending
+              ? isBn ? 'কনফার্ম হচ্ছে…' : 'Placing…'
+              : isBn ? 'অর্ডার কনফার্ম করুন' : 'Confirm Order'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

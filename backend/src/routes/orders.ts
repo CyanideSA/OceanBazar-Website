@@ -22,6 +22,7 @@ import { validateCheckout } from '../utils/checkoutValidation';
 import { toPricingRow, applyVariantOverride } from '../utils/lineItemPricing';
 import {
   findOrCreateGuestCustomer,
+  isDeliverableEmail,
   normalizeEmail,
   normalizePhone,
   sendGuestBenefitsEmail,
@@ -146,23 +147,23 @@ router.post('/place-guest', async (req: Request, res: Response) => {
 
   const method = String(paymentMethod || '').toLowerCase();
   const onlineMethods = ['bkash', 'nagad', 'rocket', 'upay', 'sslcommerz'];
+  const submittedEmail = String(email || '').trim().toLowerCase();
+  void policiesAgreed;
 
-  if (!name?.trim() || !email?.trim() || !phone?.trim()) {
-    res.status(400).json({ error: 'Name, email, and phone are required' });
+  if (!name?.trim() || !phone?.trim()) {
+    res.status(400).json({ error: 'Name and phone number are required' });
+    return;
+  }
+  if (submittedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submittedEmail)) {
+    res.status(400).json({ error: 'Please enter a valid email address or leave it blank' });
     return;
   }
   if (!method || !['cod', 'sslcommerz', ...onlineMethods].includes(method)) {
     res.status(400).json({ error: 'Invalid payment method' });
     return;
   }
-  if (!isPoliciesAgreed(policiesAgreed)) {
-    res.status(400).json({
-      error: 'Please agree to the Terms & Conditions, Privacy Policy, Return Policy, Refund Policy & Shipping Policy before placing your order.',
-    });
-    return;
-  }
   if (!shippingAddress?.line1?.trim() || !shippingAddress?.city?.trim() || !shippingAddress?.district?.trim()) {
-    res.status(400).json({ error: 'Shipping address (line1, city, district) is required' });
+    res.status(400).json({ error: 'Shipping address (Full Address, District, City) is required' });
     return;
   }
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
@@ -182,7 +183,7 @@ router.post('/place-guest', async (req: Request, res: Response) => {
   try {
     guestUser = await findOrCreateGuestCustomer({
       name: name.trim(),
-      email: email.trim(),
+      email: submittedEmail || null,
       phone: phone.trim(),
     });
   } catch (err: any) {
@@ -589,8 +590,8 @@ router.post('/place-guest', async (req: Request, res: Response) => {
       ]
         .filter(Boolean)
         .join(', ');
-      if (guestUser.email) {
-        sendOrderConfirmation(guestUser.email, {
+      if (submittedEmail && isDeliverableEmail(submittedEmail)) {
+        sendOrderConfirmation(submittedEmail, {
           orderNumber: order.orderNumber,
           customerName: guestUser.name,
           subtotal: Number(order.subtotal),
@@ -618,8 +619,8 @@ router.post('/place-guest', async (req: Request, res: Response) => {
     } catch { /* non-fatal */ }
   }
 
-  if (guestUser.userType === 'guest') {
-    void sendGuestBenefitsEmail(guestUser).catch(() => {});
+  if (guestUser.userType === 'guest' && submittedEmail && isDeliverableEmail(submittedEmail)) {
+    void sendGuestBenefitsEmail({ email: submittedEmail, name: guestUser.name }).catch(() => {});
   }
 
   try {
@@ -865,6 +866,7 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
     couponId,
     obPointsToRedeem = 0,
     notes,
+    email: checkoutEmailInput,
     policiesAgreed,
     abandonedCheckout = false,
   } = req.body as {
@@ -874,18 +876,14 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
     couponId?: number;
     obPointsToRedeem?: number;
     notes?: string;
+    email?: string;
     policiesAgreed?: unknown;
     abandonedCheckout?: unknown;
   };
 
   const onlineMethods = ['bkash', 'nagad', 'rocket', 'upay', 'sslcommerz'];
   const isAbandonedCheckout = abandonedCheckout === true || abandonedCheckout === 'true' || abandonedCheckout === 1;
-  if (!isPoliciesAgreed(policiesAgreed)) {
-    res.status(400).json({
-      error: 'Please agree to the Terms & Conditions, Privacy Policy, Return Policy, Refund Policy & Shipping Policy before placing your order.',
-    });
-    return;
-  }
+  void policiesAgreed;
 
   if (shippingAddressId == null || !Number.isFinite(Number(shippingAddressId))) {
     res.status(400).json({ error: 'Shipping address is required' });
@@ -1303,8 +1301,9 @@ router.post('/place', requireAuth, async (req: Request, res: Response) => {
       ]
         .filter(Boolean)
         .join(', ');
-      if (user.email) {
-        sendOrderConfirmation(user.email, {
+      const targetLoggedEmail = String(checkoutEmailInput ?? user.email ?? '').trim().toLowerCase();
+      if (isDeliverableEmail(targetLoggedEmail)) {
+        sendOrderConfirmation(targetLoggedEmail, {
           orderNumber: order.orderNumber,
           customerName: user.name,
           subtotal: Number(order.subtotal),

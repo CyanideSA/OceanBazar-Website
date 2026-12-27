@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { useLocale } from 'next-intl';
+import { CheckCircle2, Loader2, MapPin, Navigation, Hash, Tag } from 'lucide-react';
 import { deliveryApi } from '@/lib/api';
 
 export type PathaoAddressValue = {
@@ -34,9 +35,9 @@ type Props = {
 };
 
 /**
- * Live Pathao Courier Verified Address Selector (used by both Guest & Logged-in Checkout).
- * Pulls real Bangladesh Cities -> Zones -> Areas from /api/delivery/pathao/* and falls back
- * gracefully to text inputs if courier geo lookup is temporarily unavailable.
+ * High-Conversion Steadfast Courier Verified Address Form (shared by Guest & Logged-in Checkout).
+ * Fields: Full Address, District, City (Thana), Optional Postal Code.
+ * Every input includes a clear 1-line helper description with a Bangladesh example.
  */
 export default function PathaoVerifiedAddressForm({
   value,
@@ -44,15 +45,15 @@ export default function PathaoVerifiedAddressForm({
   onResolvedNames,
   hideDefaultToggle,
   hideLabelField,
-  labels = {},
 }: Props) {
+  const locale = useLocale();
+  const isBn = locale === 'bn';
+
   const [cities, setCities] = useState<Array<{ city_id: number; city_name: string; search_tags?: string | null; provider?: string }>>([]);
   const [zones, setZones] = useState<Array<{ zone_id: number; zone_name: string; search_tags?: string | null; provider?: string }>>([]);
-  const [areas, setAreas] = useState<Array<{ area_id: number; area_name: string }>>([]);
   const [courierProvider, setCourierProvider] = useState<'steadfast' | 'pathao'>('steadfast');
   const [loadingCities, setLoadingCities] = useState(false);
   const [loadingZones, setLoadingZones] = useState(false);
-  const [loadingAreas, setLoadingAreas] = useState(false);
 
   function patch(partial: Partial<PathaoAddressValue>, names?: ResolvedNames) {
     const next = { ...value, ...partial };
@@ -83,7 +84,6 @@ export default function PathaoVerifiedAddressForm({
   useEffect(() => {
     if (!value.pathaoCityId) {
       setZones([]);
-      setAreas([]);
       return;
     }
     let active = true;
@@ -104,67 +104,68 @@ export default function PathaoVerifiedAddressForm({
     };
   }, [value.pathaoCityId]);
 
-  useEffect(() => {
-    if (!value.pathaoZoneId) {
-      setAreas([]);
-      return;
-    }
-    let active = true;
-    setLoadingAreas(true);
-    deliveryApi
-      .pathaoAreas(value.pathaoZoneId)
-      .then((r) => {
-        if (active && Array.isArray(r.data?.areas)) setAreas(r.data.areas);
-      })
-      .catch(() => {
-        if (active) setAreas([]);
-      })
-      .finally(() => {
-        if (active) setLoadingAreas(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [value.pathaoZoneId]);
-
-  const field = 'w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm';
+  const field =
+    'min-h-[50px] w-full rounded-xl border-2 border-[#E7DCC8] bg-white px-4 py-3 text-[15px] font-medium text-[#1E1326] placeholder:text-[#9A8CA6] transition focus:border-[#4B004B] focus:outline-none focus:ring-2 focus:ring-[#4B004B]/15';
+  const labelTitle = 'flex items-center gap-1.5 text-sm font-extrabold text-[#2D1F36] sm:text-[15px]';
+  const helperLine = 'mb-1.5 mt-0.5 block text-xs leading-relaxed text-[#6E5A7A]';
   const isVerified = Boolean(value.pathaoCityId && value.pathaoZoneId);
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       {hideLabelField ? null : (
-        <label className="sm:col-span-2 text-sm">
-          <span className="mb-1 block text-muted-foreground">{labels.addrLabel || 'Label'}</span>
-          <input className={field} value={value.label} onChange={(e) => patch({ label: e.target.value })} />
+        <label className="block sm:col-span-2">
+          <span className={labelTitle}>
+            <Tag className="h-4 w-4 text-[#830283]" />
+            {isBn ? 'ঠিকানার নাম' : 'Address Label'}
+          </span>
+          <span className={helperLine}>
+            {isBn
+              ? 'চেনার সুবিধার্থে একটি নাম দিন (যেমন: বাসা, অফিস, হোস্টেল)'
+              : 'Short name to recognize this address (e.g. Home, Office)'}
+          </span>
+          <input
+            className={field}
+            value={value.label}
+            placeholder={isBn ? 'যেমন: বাসা বা অফিস' : 'e.g. Home, Office'}
+            onChange={(e) => patch({ label: e.target.value })}
+          />
         </label>
       )}
 
-      <label className="sm:col-span-2 text-sm">
-        <span className="mb-1 block text-muted-foreground">{labels.addrLine1 || 'Street address'} *</span>
+      {/* Full Address (replaced Address Line 1 & removed Address Line 2) */}
+      <label className="block sm:col-span-2">
+        <span className={labelTitle}>
+          <MapPin className="h-4 w-4 text-[#830283]" />
+          {isBn ? 'সম্পূর্ণ ঠিকানা' : 'Full Address'}
+          <span className="text-rose-600">*</span>
+        </span>
+        <span className={helperLine}>
+          {isBn
+            ? 'বাসা, রোড, ফ্ল্যাট/ব্লক ও কাছের পরিচিত জায়গা লিখুন (যেমন: বাসা ১৪, রোড ৭, সেক্টর ৪, উত্তরা)'
+            : 'House, road, flat/block & nearby landmark (e.g. House 14, Road 7, Sector 4, Uttara)'}
+        </span>
         <input
           className={field}
           required
           value={value.line1}
-          placeholder="House, Road, Block / Holding No."
-          onChange={(e) => patch({ line1: e.target.value })}
-          autoComplete="address-line1"
+          placeholder={isBn ? 'যেমন: বাসা ১৪, রোড ৭, সেক্টর ৪, উত্তরা' : 'e.g. House 14, Road 7, Sector 4, Uttara'}
+          onChange={(e) => patch({ line1: e.target.value, line2: '' })}
+          autoComplete="street-address"
         />
       </label>
 
-      <label className="sm:col-span-2 text-sm">
-        <span className="mb-1 block text-muted-foreground">{labels.addrLine2 || 'Apartment / landmark (optional)'}</span>
-        <input
-          className={field}
-          value={value.line2}
-          onChange={(e) => patch({ line2: e.target.value })}
-          autoComplete="address-line2"
-        />
-      </label>
-
-      <label className="text-sm">
-        <span className="mb-1 flex items-center gap-1.5 text-muted-foreground">
-          {labels.city || 'District / City (Steadfast Coverage)'} *
-          {loadingCities && <Loader2 className="h-3 w-3 animate-spin text-[#4B004B]" />}
+      {/* District (Steadfast Coverage Level 1) */}
+      <label className="block">
+        <span className={labelTitle}>
+          <Navigation className="h-4 w-4 text-[#830283]" />
+          {isBn ? 'জেলা (District)' : 'District'}
+          <span className="text-rose-600">*</span>
+          {loadingCities && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4B004B]" />}
+        </span>
+        <span className={helperLine}>
+          {isBn
+            ? 'আপনার ডেলিভারি জেলা বাছুন (যেমন: Dhaka, Chattogram, Sylhet)'
+            : 'Select your delivery district (e.g. Dhaka, Chattogram, Sylhet)'}
         </span>
         {cities.length > 0 ? (
           <select
@@ -188,7 +189,7 @@ export default function PathaoVerifiedAddressForm({
               );
             }}
           >
-            <option value="">Select District / City</option>
+            <option value="">{isBn ? '— জেলা নির্বাচন করুন —' : '— Select District —'}</option>
             {cities.map((c) => (
               <option key={c.city_id} value={c.city_id}>
                 {c.city_name}
@@ -200,16 +201,24 @@ export default function PathaoVerifiedAddressForm({
             className={field}
             required
             value={value.city ?? ''}
-            placeholder="e.g. Dhaka City"
+            placeholder={isBn ? 'যেমন: Dhaka' : 'e.g. Dhaka'}
             onChange={(e) => patch({ city: e.target.value, pathaoCityId: null }, { cityName: e.target.value })}
           />
         )}
       </label>
 
-      <label className="text-sm">
-        <span className="mb-1 flex items-center gap-1.5 text-muted-foreground">
-          {labels.zone || 'Police Station / Thana'} *
-          {loadingZones && <Loader2 className="h-3 w-3 animate-spin text-[#4B004B]" />}
+      {/* City / Thana (Steadfast Coverage Level 2) */}
+      <label className="block">
+        <span className={labelTitle}>
+          <MapPin className="h-4 w-4 text-[#830283]" />
+          {isBn ? 'শহর / থানা (City)' : 'City / Thana'}
+          <span className="text-rose-600">*</span>
+          {loadingZones && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4B004B]" />}
+        </span>
+        <span className={helperLine}>
+          {isBn
+            ? 'আপনার শহর, থানা বা উপজেলা বাছুন (যেমন: Dhanmondi, Uttara, Mirpur)'
+            : 'Select your city, thana or upazila (e.g. Dhanmondi, Uttara, Mirpur)'}
         </span>
         {zones.length > 0 ? (
           <select
@@ -231,7 +240,7 @@ export default function PathaoVerifiedAddressForm({
               );
             }}
           >
-            <option value="">Select Police Station / Thana</option>
+            <option value="">{isBn ? '— শহর / থানা নির্বাচন করুন —' : '— Select City / Thana —'}</option>
             {zones.map((z) => (
               <option key={z.zone_id} value={z.zone_id}>
                 {z.zone_name}
@@ -243,70 +252,55 @@ export default function PathaoVerifiedAddressForm({
             className={field}
             required
             value={value.district ?? ''}
-            placeholder="e.g. Dhanmondi"
+            placeholder={isBn ? 'যেমন: Dhanmondi, Uttara' : 'e.g. Dhanmondi, Uttara'}
             onChange={(e) => patch({ district: e.target.value, pathaoZoneId: null }, { zoneName: e.target.value })}
           />
         )}
       </label>
 
-      <label className="text-sm">
-        <span className="mb-1 flex items-center gap-1.5 text-muted-foreground">
-          {labels.area || 'Area (optional)'}
-          {loadingAreas && <Loader2 className="h-3 w-3 animate-spin text-[#4B004B]" />}
+      {/* Optional Postal Code (Area removed) */}
+      <label className="block sm:col-span-2">
+        <span className={labelTitle}>
+          <Hash className="h-4 w-4 text-[#830283]" />
+          {isBn ? 'পোস্টাল কোড' : 'Postal Code'}
+          <span className="rounded-full bg-[#F5EEDF] px-2 py-0.5 text-[11px] font-bold text-[#7C5A1E]">
+            {isBn ? 'ঐচ্ছিক' : 'Optional'}
+          </span>
         </span>
-        {areas.length > 0 ? (
-          <select
-            className={field}
-            value={value.pathaoAreaId ?? ''}
-            onChange={(e) => {
-              const aid = Number(e.target.value) || null;
-              const match = areas.find((a) => a.area_id === aid);
-              const areaName = match?.area_name || '';
-              patch(
-                { pathaoAreaId: aid, area: areaName },
-                { cityName: value.city, zoneName: value.district, areaName },
-              );
-            }}
-          >
-            <option value="">Select Area (optional)</option>
-            {areas.map((a) => (
-              <option key={a.area_id} value={a.area_id}>
-                {a.area_name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input
-            className={field}
-            value={value.area ?? ''}
-            onChange={(e) => patch({ area: e.target.value, pathaoAreaId: null }, { areaName: e.target.value })}
-          />
-        )}
-      </label>
-
-      <label className="text-sm">
-        <span className="mb-1 block text-muted-foreground">{labels.addrPostal || 'Postal code'}</span>
+        <span className={helperLine}>
+          {isBn
+            ? 'জানা থাকলে ৪ সংখ্যার পোস্ট কোড লিখুন — না দিলেও অর্ডার হবে (যেমন: ১২৩০)'
+            : '4-digit area post code if you know it — optional (e.g. 1230)'}
+        </span>
         <input
           className={field}
           value={value.postalCode}
+          placeholder={isBn ? 'যেমন: 1230 (ঐচ্ছিক)' : 'e.g. 1230 (Optional)'}
           onChange={(e) => patch({ postalCode: e.target.value })}
           autoComplete="postal-code"
         />
       </label>
 
       {isVerified && (
-        <div className="sm:col-span-2 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+        <div className="sm:col-span-2 flex items-center gap-2.5 rounded-2xl border-2 border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm font-bold text-emerald-800">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
           <span>
-            {courierProvider === 'steadfast' ? 'Steadfast Courier' : 'Courier'} address verified ({value.city} · {value.district}) — delivery fee calculated automatically.
+            {isBn
+              ? `${courierProvider === 'steadfast' ? 'Steadfast কুরিয়ার' : 'কুরিয়ার'} ঠিকানা যাচাই সম্পন্ন (${value.city} · ${value.district}) — ডেলিভারি চার্জ অটো আপডেট হয়েছে!`
+              : `${courierProvider === 'steadfast' ? 'Steadfast Courier' : 'Courier'} verified (${value.city} · ${value.district}) — delivery fee updated automatically!`}
           </span>
         </div>
       )}
 
       {hideDefaultToggle ? null : (
-        <label className="flex items-center gap-2 text-sm sm:col-span-2">
-          <input type="checkbox" checked={value.isDefault} onChange={(e) => patch({ isDefault: e.target.checked })} />
-          {labels.addrDefault || 'Default address'}
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-[#EFE3CE] bg-[#FAF8F4] px-3.5 py-2.5 text-sm font-bold text-[#2D1F36] sm:col-span-2">
+          <input
+            type="checkbox"
+            checked={value.isDefault}
+            onChange={(e) => patch({ isDefault: e.target.checked })}
+            className="h-5 w-5 accent-[#4B004B]"
+          />
+          {isBn ? 'ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেভ করুন' : 'Save as my default delivery address'}
         </label>
       )}
     </div>

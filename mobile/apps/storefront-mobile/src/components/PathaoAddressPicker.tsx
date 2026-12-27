@@ -33,13 +33,12 @@ interface Props {
   locale: Locale;
 }
 
-type PickerStep = 'city' | 'zone' | 'area' | null;
+type PickerStep = 'city' | 'zone' | null;
 
 export function PathaoAddressPicker({ value, onChange, locale }: Props) {
   const isBn = locale === 'bn';
   const [cities, setCities] = useState<Array<{ city_id: number; city_name: string; search_tags?: string | null }>>([]);
   const [zones, setZones] = useState<Array<{ zone_id: number; zone_name: string; search_tags?: string | null }>>([]);
-  const [areas, setAreas] = useState<Array<{ area_id: number; area_name: string }>>([]);
   const [loading, setLoading] = useState(false);
   const [modalStep, setModalStep] = useState<PickerStep>(null);
   const [search, setSearch] = useState('');
@@ -56,7 +55,6 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
   useEffect(() => {
     if (!value.pathaoCityId) {
       setZones([]);
-      setAreas([]);
       return;
     }
     setLoading(true);
@@ -68,19 +66,6 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
       .catch(() => setZones([]))
       .finally(() => setLoading(false));
   }, [value.pathaoCityId]);
-
-  useEffect(() => {
-    if (!value.pathaoZoneId) {
-      setAreas([]);
-      return;
-    }
-    storefrontApi
-      .pathaoAreas(value.pathaoZoneId)
-      .then((r) => {
-        if (Array.isArray(r?.areas)) setAreas(r.areas);
-      })
-      .catch(() => setAreas([]));
-  }, [value.pathaoZoneId]);
 
   const modalItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -94,96 +79,117 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
         .filter((z) => !q || z.zone_name.toLowerCase().includes(q) || String(z.search_tags || '').toLowerCase().includes(q))
         .map((z) => ({ id: z.zone_id, name: z.zone_name }));
     }
-    if (modalStep === 'area') {
-      return areas
-        .filter((a) => !q || a.area_name.toLowerCase().includes(q))
-        .map((a) => ({ id: a.area_id, name: a.area_name }));
-    }
     return [];
-  }, [areas, cities, modalStep, search, zones]);
+  }, [cities, modalStep, search, zones]);
 
   const isVerified = Boolean(value.pathaoCityId && value.pathaoZoneId);
 
   return (
     <View style={styles.wrap}>
-      <TextInput
-        value={value.line1}
-        onChangeText={(t) => onChange({ ...value, line1: t })}
-        placeholder={isBn ? 'বাড়ি, রোড, ব্লক / সম্পূর্ণ ঠিকানা *' : 'House, Road, Block / Full Street Address *'}
-        placeholderTextColor={STOREFRONT_COLORS.textMuted}
-        style={styles.input}
-      />
-
-      {/* City Picker */}
-      {cities.length > 0 ? (
-        <Pressable
-          onPress={() => {
-            setSearch('');
-            setModalStep('city');
-          }}
-          style={styles.selector}
-        >
-          <MapPin size={16} color={STOREFRONT_COLORS.plum} />
-          <Text style={[styles.selectorText, !value.city && { color: STOREFRONT_COLORS.textMuted }]}>
-            {value.city || (isBn ? 'জেলা / শহর নির্বাচন করুন (Steadfast) *' : 'Select District / City (Steadfast) *')}
-          </Text>
-          <ChevronDown size={16} color={STOREFRONT_COLORS.textMuted} />
-        </Pressable>
-      ) : (
+      {/* Full Address */}
+      <View style={styles.fieldBlock}>
+        <Text style={styles.fieldLabel}>{isBn ? 'সম্পূর্ণ ঠিকানা *' : 'Full Address *'}</Text>
+        <Text style={styles.fieldHelper}>
+          {isBn
+            ? 'বাসা, রোড, ব্লক ও পরিচিত জায়গা লিখুন (যেমন: বাসা ১৪, রোড ৭, সেক্টর ৪, উত্তরা)'
+            : 'House, road, flat/block & landmark (e.g. House 14, Road 7, Sector 4, Uttara)'}
+        </Text>
         <TextInput
-          value={value.city}
-          onChangeText={(t) => onChange({ ...value, city: t, pathaoCityId: null })}
-          placeholder={isBn ? 'শহর (যেমন: Dhaka) *' : 'City (e.g. Dhaka) *'}
+          value={value.line1}
+          onChangeText={(t) => onChange({ ...value, line1: t, line2: '' })}
+          placeholder={isBn ? 'যেমন: বাসা ১৪, রোড ৭, সেক্টর ৪, উত্তরা' : 'e.g. House 14, Road 7, Sector 4, Uttara'}
           placeholderTextColor={STOREFRONT_COLORS.textMuted}
           style={styles.input}
         />
-      )}
+      </View>
 
-      {/* Zone Picker */}
-      {value.pathaoCityId && zones.length > 0 ? (
-        <Pressable
-          onPress={() => {
-            setSearch('');
-            setModalStep('zone');
-          }}
-          style={styles.selector}
-        >
-          <MapPin size={16} color={STOREFRONT_COLORS.plum} />
-          <Text style={[styles.selectorText, !value.district && { color: STOREFRONT_COLORS.textMuted }]}>
-            {value.district || (isBn ? 'থানা / পুলিশ স্টেশন নির্বাচন করুন *' : 'Select Police Station / Thana *')}
-          </Text>
-          {loading ? (
-            <ActivityIndicator size="small" color={STOREFRONT_COLORS.plum} />
-          ) : (
+      {/* District */}
+      <View style={styles.fieldBlock}>
+        <Text style={styles.fieldLabel}>{isBn ? 'জেলা (District) *' : 'District *'}</Text>
+        <Text style={styles.fieldHelper}>
+          {isBn
+            ? 'আপনার ডেলিভারি জেলা বাছুন (যেমন: Dhaka, Chattogram, Sylhet)'
+            : 'Select your delivery district (e.g. Dhaka, Chattogram, Sylhet)'}
+        </Text>
+        {cities.length > 0 ? (
+          <Pressable
+            onPress={() => {
+              setSearch('');
+              setModalStep('city');
+            }}
+            style={styles.selector}
+          >
+            <MapPin size={16} color={STOREFRONT_COLORS.plum} />
+            <Text style={[styles.selectorText, !value.city && { color: STOREFRONT_COLORS.textMuted }]}>
+              {value.city || (isBn ? 'জেলা নির্বাচন করুন' : 'Select District')}
+            </Text>
             <ChevronDown size={16} color={STOREFRONT_COLORS.textMuted} />
-          )}
-        </Pressable>
-      ) : (
+          </Pressable>
+        ) : (
+          <TextInput
+            value={value.city}
+            onChangeText={(t) => onChange({ ...value, city: t, pathaoCityId: null })}
+            placeholder={isBn ? 'যেমন: Dhaka' : 'e.g. Dhaka'}
+            placeholderTextColor={STOREFRONT_COLORS.textMuted}
+            style={styles.input}
+          />
+        )}
+      </View>
+
+      {/* City / Thana */}
+      <View style={styles.fieldBlock}>
+        <Text style={styles.fieldLabel}>{isBn ? 'শহর / থানা (City) *' : 'City / Thana *'}</Text>
+        <Text style={styles.fieldHelper}>
+          {isBn
+            ? 'আপনার শহর, থানা বা উপজেলা বাছুন (যেমন: Dhanmondi, Uttara, Mirpur)'
+            : 'Select your city, thana or upazila (e.g. Dhanmondi, Uttara, Mirpur)'}
+        </Text>
+        {value.pathaoCityId && zones.length > 0 ? (
+          <Pressable
+            onPress={() => {
+              setSearch('');
+              setModalStep('zone');
+            }}
+            style={styles.selector}
+          >
+            <MapPin size={16} color={STOREFRONT_COLORS.plum} />
+            <Text style={[styles.selectorText, !value.district && { color: STOREFRONT_COLORS.textMuted }]}>
+              {value.district || (isBn ? 'শহর / থানা নির্বাচন করুন' : 'Select City / Thana')}
+            </Text>
+            {loading ? (
+              <ActivityIndicator size="small" color={STOREFRONT_COLORS.plum} />
+            ) : (
+              <ChevronDown size={16} color={STOREFRONT_COLORS.textMuted} />
+            )}
+          </Pressable>
+        ) : (
+          <TextInput
+            value={value.district}
+            onChangeText={(t) => onChange({ ...value, district: t, pathaoZoneId: null })}
+            placeholder={isBn ? 'যেমন: Dhanmondi, Uttara' : 'e.g. Dhanmondi, Uttara'}
+            placeholderTextColor={STOREFRONT_COLORS.textMuted}
+            style={styles.input}
+          />
+        )}
+      </View>
+
+      {/* Optional Postal Code (Area & Line 2 removed) */}
+      <View style={styles.fieldBlock}>
+        <Text style={styles.fieldLabel}>{isBn ? 'পোস্টাল কোড (ঐচ্ছিক)' : 'Postal Code (Optional)'}</Text>
+        <Text style={styles.fieldHelper}>
+          {isBn
+            ? 'জানা থাকলে ৪ সংখ্যার পোস্ট কোড দিন — না দিলেও চলবে (যেমন: 1230)'
+            : '4-digit area post code if known — optional (e.g. 1230)'}
+        </Text>
         <TextInput
-          value={value.district}
-          onChangeText={(t) => onChange({ ...value, district: t, pathaoZoneId: null })}
-          placeholder={isBn ? 'থানা / জোন (যেমন: Dhanmondi) *' : 'Zone / Thana (e.g. Dhanmondi) *'}
+          value={value.postalCode || ''}
+          onChangeText={(t) => onChange({ ...value, postalCode: t })}
+          keyboardType="number-pad"
+          placeholder={isBn ? 'যেমন: 1230 (ঐচ্ছিক)' : 'e.g. 1230 (Optional)'}
           placeholderTextColor={STOREFRONT_COLORS.textMuted}
           style={styles.input}
         />
-      )}
-
-      {/* Optional Area Picker */}
-      {value.pathaoZoneId && areas.length > 0 ? (
-        <Pressable
-          onPress={() => {
-            setSearch('');
-            setModalStep('area');
-          }}
-          style={styles.selector}
-        >
-          <MapPin size={16} color={STOREFRONT_COLORS.goldInk} />
-          <Text style={[styles.selectorText, !value.area && { color: STOREFRONT_COLORS.textMuted }]}>
-            {value.area || (isBn ? 'এলাকা (ঐচ্ছিক)' : 'Area (optional)')}
-          </Text>
-          <ChevronDown size={16} color={STOREFRONT_COLORS.textMuted} />
-        </Pressable>
-      ) : null}
+      </View>
 
       {isVerified ? (
         <View style={styles.verifiedBanner}>
@@ -202,10 +208,8 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>
               {modalStep === 'city'
-                ? isBn ? 'শহর নির্বাচন করুন' : 'Select City'
-                : modalStep === 'zone'
-                ? isBn ? 'থানা / জোন নির্বাচন করুন' : 'Select Zone / Thana'
-                : isBn ? 'এলাকা নির্বাচন করুন' : 'Select Area'}
+                ? isBn ? 'জেলা নির্বাচন করুন' : 'Select District'
+                : isBn ? 'শহর / থানা নির্বাচন করুন' : 'Select City / Thana'}
             </Text>
             <Pressable onPress={() => setModalStep(null)} style={styles.closeBtn}>
               <X size={20} color={STOREFRONT_COLORS.plum} />
@@ -249,12 +253,6 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
                       area: '',
                       pathaoAreaId: null,
                     });
-                  } else if (modalStep === 'area') {
-                    onChange({
-                      ...value,
-                      area: item.name,
-                      pathaoAreaId: item.id,
-                    });
                   }
                   setModalStep(null);
                 }}
@@ -271,23 +269,26 @@ export function PathaoAddressPicker({ value, onChange, locale }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
+  wrap: { gap: 12 },
+  fieldBlock: { gap: 3 },
+  fieldLabel: { fontSize: 13.5, fontWeight: '800', color: STOREFRONT_COLORS.plum },
+  fieldHelper: { fontSize: 11.5, color: STOREFRONT_COLORS.textSecondary, lineHeight: 17, marginBottom: 3 },
   input: {
     minHeight: 48,
     borderRadius: RADIUS.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: STOREFRONT_COLORS.borderStrong,
-    backgroundColor: STOREFRONT_COLORS.canvas,
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
-    fontSize: 14,
+    fontSize: 14.5,
     color: STOREFRONT_COLORS.textPrimary,
   },
   selector: {
     minHeight: 48,
     borderRadius: RADIUS.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: STOREFRONT_COLORS.borderStrong,
-    backgroundColor: STOREFRONT_COLORS.canvas,
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -295,9 +296,9 @@ const styles = StyleSheet.create({
   },
   selectorText: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 14.5,
     color: STOREFRONT_COLORS.textPrimary,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   verifiedBanner: {
     flexDirection: 'row',

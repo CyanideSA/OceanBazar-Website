@@ -41,11 +41,11 @@ export default function CheckoutScreen() {
   const { locale, user, cart, bootstrap, clearCart } = useStoreApp();
   const isBn = locale === 'bn';
 
-  // Guests see a high-conversion Member vs Guest gate first
-  const [guestConfirmed, setGuestConfirmed] = useState(Boolean(user));
+  // Go straight into Checkout (no blocking Login vs Guest wall!)
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [notes, setNotes] = useState('');
 
   // Logged-in saved addresses
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
@@ -85,7 +85,6 @@ export default function CheckoutScreen() {
     freeVat: boolean;
   } | null>(null);
   const [redeemPoints, setRedeemPoints] = useState('0');
-  const [policyAccepted, setPolicyAccepted] = useState(false);
   const [placing, setPlacing] = useState(false);
 
   const couponsQ = useQuery({
@@ -114,7 +113,6 @@ export default function CheckoutScreen() {
 
   useEffect(() => {
     if (user) {
-      setGuestConfirmed(true);
       if (!name) setName(user.name || '');
       if (!email) setEmail(user.email || '');
       if (!phone) setPhone(user.phone || '');
@@ -162,8 +160,6 @@ export default function CheckoutScreen() {
 
   // Live Courier API Delivery Fee Quote (works for BOTH Logged-In and Guest Checkout!)
   useEffect(() => {
-    if (!guestConfirmed) return;
-
     const usingSaved = Boolean(user && selectedAddressId && !useNewAddress);
     const hasGeoIds = Boolean(addr.pathaoCityId && addr.pathaoZoneId);
     const hasTextGeo = Boolean(addr.city.trim().length >= 3 && addr.district.trim().length >= 3);
@@ -230,7 +226,6 @@ export default function CheckoutScreen() {
     addr.district,
     addr.pathaoCityId,
     addr.pathaoZoneId,
-    guestConfirmed,
     isBn,
     itemCount,
     selectedAddressId,
@@ -323,15 +318,6 @@ export default function CheckoutScreen() {
       Alert.alert('Empty Cart', 'Add items to your cart first.');
       return;
     }
-    if (!policyAccepted) {
-      Alert.alert(
-        isBn ? 'নীতিমালা সম্মতি প্রয়োজন' : 'Policy Agreement Required',
-        isBn
-          ? 'অর্ডার করার আগে শর্তাবলী, রিটার্ন, রিফান্ড ও শিপিং নীতিমালায় সম্মতি দিন।'
-          : 'Please agree to Terms & Conditions, Return, Refund & Shipping policies.',
-      );
-      return;
-    }
     if (finalTotal > COD_LIMIT_DEFAULT) {
       Alert.alert('COD Limit', `Cash on Delivery is available up to ${formatBdt(COD_LIMIT_DEFAULT, locale)}.`);
       return;
@@ -340,11 +326,20 @@ export default function CheckoutScreen() {
     setPlacing(true);
     try {
       if (user) {
+        const trimmedEmail = email.trim();
+        if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+          Alert.alert(
+            isBn ? 'ইমেইল প্রয়োজন' : 'Email Required',
+            isBn ? 'অর্ডার কনফার্মেশনের জন্য সঠিক ইমেইল লিখুন।' : 'Please enter a valid email address for your order confirmation.',
+          );
+          setPlacing(false);
+          return;
+        }
         // Logged-in checkout: ensure saved address exists & sync cart to server
         let addressIdToUse = !useNewAddress ? selectedAddressId : null;
         if (!addressIdToUse) {
           if (!addr.line1.trim() || !addr.city.trim() || !addr.district.trim()) {
-            Alert.alert('Address Required', 'Please fill your street address, city, and zone.');
+            Alert.alert('Address Required', 'Please fill your Full Address, District, and City / Thana.');
             setPlacing(false);
             return;
           }
@@ -353,12 +348,11 @@ export default function CheckoutScreen() {
             line1: addr.line1.trim(),
             city: addr.city.trim(),
             district: addr.district.trim(),
+            postalCode: addr.postalCode?.trim() || undefined,
             pathaoCityId: addr.pathaoCityId,
             pathaoZoneId: addr.pathaoZoneId,
-            pathaoAreaId: addr.pathaoAreaId,
             pathaoCityName: addr.city.trim(),
             pathaoZoneName: addr.district.trim(),
-            pathaoAreaName: addr.area || undefined,
             isDefault: savedAddresses.length === 0,
           });
           addressIdToUse = Number(createdAddr?.address?.id || createdAddr?.id);
@@ -372,6 +366,8 @@ export default function CheckoutScreen() {
         const res = await storefrontApi.placeOrder({
           shippingAddressId: addressIdToUse,
           paymentMethod: 'cod',
+          email: trimmedEmail,
+          notes: notes.trim() || undefined,
           policiesAgreed: true,
           couponId: couponEligible ? appliedCoupon?.id : undefined,
           couponCode: couponEligible ? appliedCoupon?.code : undefined,
@@ -388,20 +384,30 @@ export default function CheckoutScreen() {
           [{ text: isBn ? 'অর্ডার দেখুন' : 'View My Orders', onPress: () => router.replace('/orders') }],
         );
       } else {
-        // Guest Checkout
-        if (!name.trim() || !phone.trim() || !email.trim() || !addr.line1.trim() || !addr.city.trim() || !addr.district.trim()) {
+        // Guest Checkout (Email is OPTIONAL)
+        if (!name.trim() || !phone.trim() || !addr.line1.trim() || !addr.city.trim() || !addr.district.trim()) {
           Alert.alert(
             isBn ? 'তথ্য অসম্পূর্ণ' : 'Missing Details',
-            isBn ? 'নাম, ইমেইল, ফোন ও সম্পূর্ণ ঠিকানা দিন।' : 'Enter your name, email, phone, and complete address.',
+            isBn ? 'নাম, মোবাইল নম্বর ও সম্পূর্ণ ঠিকানা দিন।' : 'Enter your name, mobile number, Full Address, District, and City.',
+          );
+          setPlacing(false);
+          return;
+        }
+        const trimmedEmail = email.trim().toLowerCase();
+        if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+          Alert.alert(
+            isBn ? 'ভুল ইমেইল' : 'Invalid Email',
+            isBn ? 'সঠিক ইমেইল লিখুন অথবা খালি রাখুন।' : 'Enter a valid email address or leave it blank.',
           );
           setPlacing(false);
           return;
         }
         const res = await storefrontApi.placeGuestOrder({
           name: name.trim(),
-          email: email.trim().toLowerCase(),
+          email: trimmedEmail || undefined,
           phone: normalizeBdPhone(phone),
           paymentMethod: 'cod',
+          notes: notes.trim() || undefined,
           policiesAgreed: true,
           couponId: couponEligible ? appliedCoupon?.id : undefined,
           couponCode: couponEligible ? appliedCoupon?.code : undefined,
@@ -409,12 +415,11 @@ export default function CheckoutScreen() {
             line1: addr.line1.trim(),
             city: addr.city.trim(),
             district: addr.district.trim(),
+            postalCode: addr.postalCode?.trim() || undefined,
             pathaoCityId: addr.pathaoCityId || undefined,
             pathaoZoneId: addr.pathaoZoneId || undefined,
-            pathaoAreaId: addr.pathaoAreaId || undefined,
             pathaoCityName: addr.city.trim(),
             pathaoZoneName: addr.district.trim(),
-            pathaoAreaName: addr.area || undefined,
           },
           items: cart.map((l) => ({
             productId: l.productId,
@@ -427,9 +432,13 @@ export default function CheckoutScreen() {
         clearCart();
         Alert.alert(
           isBn ? 'অর্ডার গ্রহণ করা হয়েছে!' : 'Order Received!',
-          isBn
-            ? `গেস্ট অর্ডার #${orderNum} সফলভাবে গ্রহণ করা হয়েছে! ইমেইলে অর্ডার সামারি পাঠানো হয়েছে।`
-            : `Order #${orderNum} received! An order summary has been emailed to ${email.trim()}. Track anytime with your order number.`,
+          trimmedEmail
+            ? isBn
+              ? `গেস্ট অর্ডার #${orderNum} সফলভাবে গ্রহণ করা হয়েছে! ইমেইলে অর্ডার সামারি পাঠানো হয়েছে।`
+              : `Order #${orderNum} received! An order summary has been emailed to ${trimmedEmail}.`
+            : isBn
+              ? `গেস্ট অর্ডার #${orderNum} সফলভাবে গ্রহণ করা হয়েছে! অর্ডার নম্বর দিয়ে যেকোনো সময় ট্র্যাক করুন।`
+              : `Order #${orderNum} received! Track anytime using your order number.`,
           [
             {
               text: isBn ? 'অর্ডার ট্র্যাক করুন' : 'Track Order',
@@ -445,83 +454,81 @@ export default function CheckoutScreen() {
     }
   };
 
-  // High-Conversion Member vs Guest Gate (for unauthenticated shoppers)
-  if (!user && !guestConfirmed) {
-    return (
-      <SafeAreaView style={styles.safe} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.memberCard}>
-            <BadgePill label={isBn ? 'সুপারিশকৃত · মেম্বার সুবিধা' : 'RECOMMENDED · MEMBER PERKS'} tone="plum" />
-            <Text style={styles.gateTitle}>
-              {isBn ? 'সাইন ইন করে চেকআউট করুন' : 'Sign In & Unlock Member Rewards'}
-            </Text>
-            <View style={styles.perkList}>
-              <Text style={styles.perkItem}>• {isBn ? 'প্রতি অর্ডারে ব্লুম পয়েন্ট অর্জন ও রিডিম' : 'Earn & redeem Bloom Points for instant discounts'}</Text>
-              <Text style={styles.perkItem}>• {isBn ? '১-ট্যাপে সেভড ঠিকানা ও রিটার্ন ম্যানেজমেন্ট' : 'Saved addresses, order history & 1-tap returns'}</Text>
-              <Text style={styles.perkItem}>• {isBn ? 'আগের গেস্ট অর্ডার ইমেইল দিয়ে অটো-লিঙ্ক হবে' : 'Past guest orders auto-link by email address'}</Text>
-            </View>
-            <LuxuryButton
-              label={isBn ? 'সাইন ইন / অ্যাকাউন্ট খুলুন' : 'Sign In / Create Account'}
-              onPress={() => router.push('/auth')}
-              icon={<UserCheck size={16} color="#FFFFFF" />}
-              locale={locale}
-            />
-          </View>
-
-          <View style={styles.guestCard}>
-            <BadgePill label={isBn ? 'দ্রুত অর্ডার' : 'EXPRESS OPTION'} tone="gold" />
-            <Text style={styles.gateTitle}>
-              {isBn ? 'গেস্ট হিসেবে অর্ডার করুন' : 'Continue as Guest'}
-            </Text>
-            <Text style={styles.muted}>
-              {isBn
-                ? 'পাসওয়ার্ড ছাড়াই ১ মিনিটে ক্যাশ অন ডেলিভারি অর্ডার করুন। ইমেইলে সম্পূর্ণ অর্ডার সামারি পাবেন।'
-                : 'Fast 1-minute Cash on Delivery checkout without creating an account. Full summary emailed immediately.'}
-            </Text>
-            <LuxuryButton
-              label={isBn ? 'গেস্ট হিসেবে চালিয়ে যান' : 'Continue as Guest'}
-              variant="outline"
-              onPress={() => setGuestConfirmed(true)}
-              locale={locale}
-            />
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {/* Step 1: Delivery Contact & Verified Pathao Address */}
+        {/* Cheerful Member Benefits Banner + Big "Or," Divider (for Guests) */}
+        {!user ? (
+          <>
+            <View style={styles.cheerfulBanner}>
+              <BadgePill label={isBn ? 'মেম্বার সুবিধা · ফ্রি!' : 'MEMBER PERKS · FREE!'} tone="gold" />
+              <Text style={styles.cheerfulTitle}>
+                {isBn ? 'সাইন ইন করলেই ব্লুম পয়েন্ট ও ১-ক্লিক চেকআউট!' : 'Sign In & Unlock Bloom Points + 1-Tap Checkout!'}
+              </Text>
+              <Text style={styles.cheerfulSub}>
+                {isBn
+                  ? '🎁 ব্লুম পয়েন্ট ক্যাশব্যাক · 📍 সেভড ঠিকানা · 📦 সব অর্ডার ট্র্যাকিং'
+                  : '🎁 Earn Bloom Points · 📍 Saved Addresses · 📦 All Orders in 1 Place'}
+              </Text>
+              <Pressable onPress={() => router.push('/auth')} style={styles.shortSignInBtn}>
+                <UserCheck size={16} color="#4B004B" />
+                <Text style={styles.shortSignInText}>{isBn ? 'সাইন ইন' : 'Sign In'}</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.orRow}>
+              <View style={styles.orLine} />
+              <View style={styles.orPill}>
+                <Text style={styles.orText}>{isBn ? 'অথবা,' : 'Or,'}</Text>
+              </View>
+              <View style={styles.orLine} />
+            </View>
+          </>
+        ) : null}
+
+        {/* Step 1: Delivery Contact & Verified Steadfast Address */}
         <View style={styles.card}>
           <Text style={styles.heading}>
-            {isBn ? '১. ডেলিভারি ঠিকানা ও কুরিয়ার যাচাই' : '1. Delivery Address & Courier Verification'}
+            {isBn ? '১. যোগাযোগ ও ডেলিভারি ঠিকানা' : '1. Contact & Delivery Address'}
           </Text>
 
           {!user ? (
             <>
+              <Text style={styles.fieldLabel}>{isBn ? 'পূর্ণ নাম *' : 'Full Name *'}</Text>
+              <Text style={styles.fieldHelper}>
+                {isBn ? 'ডেলিভারি ম্যানের জন্য আপনার নাম (যেমন: নুসরাত জাহান)' : 'Recipient name for the delivery rider (e.g. Nusrat Jahan)'}
+              </Text>
               <TextInput
                 value={name}
                 onChangeText={setName}
-                placeholder={isBn ? 'পূর্ণ নাম *' : 'Full Name *'}
+                placeholder={isBn ? 'যেমন: নুসরাত জাহান' : 'e.g. Nusrat Jahan'}
                 placeholderTextColor={STOREFRONT_COLORS.textMuted}
                 style={styles.input}
               />
+
+              <Text style={styles.fieldLabel}>{isBn ? 'মোবাইল নম্বর *' : 'Mobile Number *'}</Text>
+              <Text style={styles.fieldHelper}>
+                {isBn ? '১১ সংখ্যার সচল BD নম্বর (যেমন: 01712345678)' : '11-digit active BD mobile number (e.g. 01712345678)'}
+              </Text>
               <TextInput
                 value={phone}
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
-                placeholder="01XXXXXXXXX *"
+                placeholder="01712345678"
                 placeholderTextColor={STOREFRONT_COLORS.textMuted}
                 style={styles.input}
               />
+
+              <Text style={styles.fieldLabel}>{isBn ? 'ইমেইল (ঐচ্ছিক)' : 'Email (Optional)'}</Text>
+              <Text style={styles.fieldHelper}>
+                {isBn ? 'ইমেইলে ইনভয়েস চাইলে দিন — না দিলেও চলবে (যেমন: nusrat@gmail.com)' : 'Optional — only if you want email invoice (e.g. nusrat@gmail.com)'}
+              </Text>
               <TextInput
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
                 keyboardType="email-address"
-                placeholder={isBn ? 'ইমেইল ঠিকানা (অর্ডার সামারির জন্য) *' : 'Email (for order summary & tracking) *'}
+                placeholder={isBn ? 'nusrat@gmail.com (ঐচ্ছিক)' : 'nusrat@gmail.com (Optional)'}
                 placeholderTextColor={STOREFRONT_COLORS.textMuted}
                 style={styles.input}
               />
@@ -529,6 +536,19 @@ export default function CheckoutScreen() {
             </>
           ) : (
             <>
+              <Text style={styles.fieldLabel}>{isBn ? 'অর্ডার ইমেইল *' : 'Order Confirmation Email *'}</Text>
+              <Text style={styles.fieldHelper}>
+                {isBn ? 'ইনভয়েস ও ট্র্যাকিং আপডেটের জন্য সচল ইমেইল (যেমন: nusrat@gmail.com)' : 'Required for member invoice & tracking (e.g. nusrat@gmail.com)'}
+              </Text>
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder="nusrat@gmail.com"
+                placeholderTextColor={STOREFRONT_COLORS.textMuted}
+                style={styles.input}
+              />
               {savedAddresses.length > 0 && !useNewAddress ? (
                 <View style={{ gap: 8 }}>
                   {savedAddresses.map((sa: any) => {
@@ -594,9 +614,26 @@ export default function CheckoutScreen() {
           </View>
         </View>
 
-        {/* Step 2: Coupon & Bloom Points */}
+        {/* Step 2: Order Notes & Promo Code (Optional) */}
         <View style={styles.card}>
-          <Text style={styles.heading}>{isBn ? '২. কুপন ও ব্লুম পয়েন্ট' : '2. Coupon & Bloom Points'}</Text>
+          <Text style={styles.heading}>{isBn ? '২. অর্ডার নোট ও প্রোমো কোড' : '2. Order Notes & Promo Code'}</Text>
+          <Text style={styles.fieldLabel}>{isBn ? 'অর্ডার নোট (ঐচ্ছিক)' : 'Order Notes (Optional)'}</Text>
+          <Text style={styles.fieldHelper}>
+            {isBn ? 'ডেলিভারির সময় বা বিশেষ নির্দেশনা (যেমন: বিকেল ৫টার পর কল করে দিন)' : 'Delivery time or gate note (e.g. Call before arriving, deliver after 5 PM)'}
+          </Text>
+          <TextInput
+            value={notes}
+            onChangeText={setNotes}
+            placeholder={isBn ? 'যেমন: বিকেল ৫টার পর ডেলিভারি দিন (ঐচ্ছিক)' : 'e.g. Call before arriving (Optional)'}
+            placeholderTextColor={STOREFRONT_COLORS.textMuted}
+            style={[styles.input, { minHeight: 68 }]}
+            multiline
+          />
+
+          <Text style={[styles.fieldLabel, { marginTop: 6 }]}>{isBn ? 'প্রোমো কোড (ঐচ্ছিক)' : 'Promo Code (Optional)'}</Text>
+          <Text style={styles.fieldHelper}>
+            {isBn ? 'ডিসকাউন্ট কোড থাকলে লিখে প্রয়োগ করুন (যেমন: WELCOME10)' : 'Have a discount code? Type it and tap Apply (e.g. WELCOME10)'}
+          </Text>
           {availableCoupons.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
               {availableCoupons.map((c) => {
@@ -751,22 +788,8 @@ export default function CheckoutScreen() {
           </View>
         </View>
 
-        {/* Mandatory Policy Consent */}
-        <Pressable onPress={() => setPolicyAccepted((p) => !p)} style={styles.consentRow}>
-          {policyAccepted ? (
-            <CheckSquare size={22} color={STOREFRONT_COLORS.cta} />
-          ) : (
-            <Square size={22} color={STOREFRONT_COLORS.textMuted} />
-          )}
-          <Text style={styles.consentText}>
-            {isBn
-              ? 'আমি ব্লুমিং বাই-এর শর্তাবলী, রিটার্ন নীতিমালা, রিফান্ড নীতিমালা এবং শিপিং নীতিমালায় সম্মত।'
-              : 'I agree to the Blooming Buy Terms & Conditions, Return Policy, Refund Policy, and Shipping Policy.'}
-          </Text>
-        </Pressable>
-
         <LuxuryButton
-          label={isBn ? `ক্যাশ অন ডেলিভারি অর্ডার করুন · ${formatBdt(finalTotal, locale)}` : `Place COD Order · ${formatBdt(finalTotal, locale)}`}
+          label={isBn ? `অর্ডার কনফার্ম করুন · ${formatBdt(finalTotal, locale)}` : `Confirm Order · ${formatBdt(finalTotal, locale)}`}
           loading={placing}
           onPress={handlePlaceOrder}
           icon={<Sparkles size={16} color="#FFFFFF" />}
@@ -787,6 +810,41 @@ export default function CheckoutScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: STOREFRONT_COLORS.canvas },
   scroll: { padding: 16, gap: 14, paddingBottom: 42 },
+  cheerfulBanner: {
+    borderRadius: RADIUS.xl,
+    backgroundColor: '#5B0A5B',
+    borderWidth: 2,
+    borderColor: '#E6B85C',
+    padding: 18,
+    gap: 8,
+  },
+  cheerfulTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', lineHeight: 24 },
+  cheerfulSub: { fontSize: 12.5, fontWeight: '700', color: '#FCE7F3', lineHeight: 19 },
+  shortSignInBtn: {
+    marginTop: 4,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 14,
+  },
+  shortSignInText: { fontSize: 14.5, fontWeight: '900', color: '#4B004B' },
+  orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 2 },
+  orLine: { flex: 1, height: 1.5, backgroundColor: '#DFC79E' },
+  orPill: {
+    paddingHorizontal: 18,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#DFC79E',
+    backgroundColor: '#FFFFFF',
+  },
+  orText: { fontSize: 20, fontWeight: '900', color: '#4B004B' },
+  fieldLabel: { fontSize: 13.5, fontWeight: '800', color: STOREFRONT_COLORS.plum, marginTop: 2 },
+  fieldHelper: { fontSize: 11.5, color: STOREFRONT_COLORS.textSecondary, lineHeight: 17 },
   memberCard: {
     borderRadius: RADIUS.xl,
     borderWidth: 2,

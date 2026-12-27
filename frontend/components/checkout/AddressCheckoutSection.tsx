@@ -155,32 +155,27 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
     const isPending = createMut.isPending || updateMut.isPending;
     const canSubmit = Boolean(form.line1.trim() && (form.city || '').trim() && (form.district || '').trim());
     return (
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-        <h3 className="mb-1 text-lg font-semibold text-foreground">
-          {mode === 'add' ? t('addAddress') : t('editAddress')}
-        </h3>
-        <p className="mb-4 text-xs text-muted-foreground">
-          Select your District &amp; Police Station (Thana) from Steadfast Courier coverage for automatic delivery fee calculation.
-        </p>
+      <div className="rounded-[26px] border-2 border-[#E9DCC5] bg-white/95 p-5 shadow-[0_18px_45px_-22px_rgba(75,0,75,0.16)] sm:p-6">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4B004B] to-[#D9266E] text-white shadow-sm">
+            <MapPin className="h-5 w-5" />
+          </span>
+          <div>
+            <h3 className="text-lg font-extrabold text-[#4B004B]">
+              {mode === 'add' ? t('addAddress') : t('editAddress')}
+            </h3>
+            <p className="text-xs leading-relaxed text-[#6E5A7A]">
+              Fill your Full Address, District &amp; City — Steadfast delivery fee calculates automatically.
+            </p>
+          </div>
+        </div>
         {saveError ? (
-          <p className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+          <p className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">
             {saveError}
           </p>
         ) : null}
-        <PathaoVerifiedAddressForm
-          value={form}
-          onChange={setForm}
-          labels={{
-            addrLabel: t('addrLabel'),
-            addrLine1: t('addrLine1'),
-            addrLine2: t('addrLine2'),
-            city: t('addrCity'),
-            zone: t('addrDistrict'),
-            addrPostal: t('addrPostal'),
-            addrDefault: t('addrDefault'),
-          }}
-        />
-        <div className="mt-4 flex flex-wrap gap-2">
+        <PathaoVerifiedAddressForm value={form} onChange={setForm} />
+        <div className="mt-5 flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() => {
@@ -188,7 +183,7 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
               setMode('list');
               setEditId(null);
             }}
-            className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
+            className="min-h-[48px] rounded-xl border-2 border-[#E7DCC8] bg-white px-5 py-2.5 text-sm font-bold text-[#4B004B] hover:border-[#4B004B]"
           >
             {tc('cancel')}
           </button>
@@ -200,9 +195,9 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
               if (mode === 'add') createMut.mutate();
               else updateMut.mutate();
             }}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#4B004B] via-[#830283] to-[#C2185B] px-6 py-2.5 text-sm font-extrabold text-white shadow-md hover:brightness-105 disabled:opacity-50"
           >
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             {t('saveAddress')}
           </button>
         </div>
@@ -211,16 +206,21 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-          <MapPin className="h-5 w-5 text-primary" />
-          {t('shippingAddress')}
-        </h2>
+    <div className="rounded-[26px] border-2 border-[#E9DCC5] bg-white/95 p-5 shadow-[0_18px_45px_-22px_rgba(75,0,75,0.16)] sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4B004B] to-[#D9266E] text-base font-black text-white shadow-sm">
+            2
+          </span>
+          <div>
+            <h2 className="text-lg font-extrabold text-[#4B004B] sm:text-xl">{t('shippingAddress')}</h2>
+            <p className="text-xs text-[#6E5A7A]">Tap an address or add a new one</p>
+          </div>
+        </div>
         <button
           type="button"
           onClick={startAdd}
-          className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#4B004B] px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#6A006A]"
         >
           <Plus className="h-4 w-4" />
           {t('addAddress')}
@@ -228,25 +228,29 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
       </div>
 
       {addresses.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-muted/30 p-6 text-center">
-          <p className="text-sm text-muted-foreground">{t('addressRequiredHint')}</p>
+        <div className="rounded-2xl border-2 border-dashed border-[#D8C5A5] bg-[#FAF8F4] p-6 text-center">
+          <MapPin className="mx-auto mb-2 h-8 w-8 text-[#830283]" />
+          <p className="text-sm font-semibold text-[#4B004B]">{t('addressRequiredHint')}</p>
           <button
             type="button"
             onClick={startAdd}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#4B004B] px-4 py-2 text-xs font-bold text-white"
+            className="mt-3 inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-gradient-to-r from-[#4B004B] to-[#C2185B] px-6 py-2.5 text-sm font-extrabold text-white shadow-md"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             {t('addAddress')}
           </button>
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {addresses.map((addr) => (
             <li key={addr.id}>
               <div
+                onClick={() => onSelect(addr.id)}
                 className={cn(
-                  'flex gap-3 rounded-xl border-2 p-4 transition-colors',
-                  selectedId === addr.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/30',
+                  'flex cursor-pointer gap-3 rounded-2xl border-2 p-4 transition-all',
+                  selectedId === addr.id
+                    ? 'border-[#4B004B] bg-gradient-to-r from-[#FAF5FF] via-white to-[#FFFBEB] shadow-sm ring-2 ring-[#4B004B]/15'
+                    : 'border-[#E7DCC8] bg-white hover:border-[#4B004B]/40',
                 )}
               >
                 <input
@@ -254,37 +258,39 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
                   name="ship-addr"
                   checked={selectedId === addr.id}
                   onChange={() => onSelect(addr.id)}
-                  className="mt-1"
+                  className="mt-1 h-5 w-5 accent-[#4B004B]"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-foreground">{addr.label}</p>
+                    <p className="text-[15px] font-extrabold text-[#1E1326]">{addr.label}</p>
                     {addr.isDefault ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
                         <Check className="h-3 w-3" /> Default
                       </span>
                     ) : (
                       <button
                         type="button"
                         disabled={setDefaultMut.isPending}
-                        onClick={() => setDefaultMut.mutate(addr)}
-                        className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDefaultMut.mutate(addr);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#E0D2BC] bg-[#FAF8F4] px-2.5 py-0.5 text-[11px] font-bold text-[#6E5A7A] transition-colors hover:border-[#4B004B] hover:text-[#4B004B]"
                       >
                         <Star className="h-3 w-3" /> {t('addrDefault')}
                       </button>
                     )}
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    {addr.line1}
-                    {addr.line2 ? `, ${addr.line2}` : ''}, {addr.district}, {addr.city}
+                  <p className="mt-1 text-sm font-medium leading-relaxed text-[#4C3A57]">
+                    {addr.line1}, {addr.city}, {addr.district}
                     {addr.postalCode ? ` — ${addr.postalCode}` : ''}
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-1">
+                <div className="flex shrink-0 gap-1" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => startEdit(addr)}
-                    className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EFE3CE] bg-[#FAF8F4] text-[#4B004B] hover:bg-[#4B004B] hover:text-white"
                     aria-label="Edit"
                   >
                     <Pencil className="h-4 w-4" />
@@ -294,7 +300,7 @@ export default function AddressCheckoutSection({ addresses, selectedId, onSelect
                     onClick={() => {
                       if (typeof window !== 'undefined' && window.confirm(tc('confirmDelete'))) deleteMut.mutate(addr.id);
                     }}
-                    className="rounded-lg p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white"
                     aria-label="Delete"
                   >
                     <Trash2 className="h-4 w-4" />

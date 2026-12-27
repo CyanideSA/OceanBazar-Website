@@ -29,9 +29,18 @@ function isGuestOrConvertReady(userType: string): boolean {
   return userType === 'guest';
 }
 
+export function isDeliverableEmail(email: string | null | undefined): boolean {
+  const norm = normalizeEmail(email);
+  if (!norm) return false;
+  if (norm.endsWith('@guest.bloomingbuy.shop') || norm.endsWith('@noemail.bloomingbuy.internal')) {
+    return false;
+  }
+  return true;
+}
+
 export async function findOrCreateGuestCustomer(input: {
   name: string;
-  email: string;
+  email?: string | null;
   phone: string;
 }): Promise<User> {
   const name = String(input.name || '').trim() || 'Guest';
@@ -142,7 +151,8 @@ export async function sendGuestBenefitsEmail(user: {
   email?: string | null;
   name?: string | null;
 }): Promise<boolean> {
-  if (!user.email) return false;
+  if (!isDeliverableEmail(user.email)) return false;
+  const targetEmail = normalizeEmail(user.email)!;
   const firstName = (user.name || 'there').split(' ')[0];
   const registerUrl = `${CLIENT.replace(/\/$/, '')}/en/auth/register`;
   const body = `
@@ -161,7 +171,7 @@ export async function sendGuestBenefitsEmail(user: {
     <p style="color:#6E5A7A;font-size:12px;text-align:center;margin:0;">
       Sign up with the same email address from your order and your complete order history will appear automatically.
     </p>`;
-  return sendMail(user.email, 'Unlock Bloom Points & more — create your Blooming Buy account', emailWrapper(body), 'guest_benefits');
+  return sendMail(targetEmail, 'Unlock Bloom Points & more — create your Blooming Buy account', emailWrapper(body), 'guest_benefits');
 }
 
 export async function sendGuestPromoEmail(
