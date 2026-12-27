@@ -75,7 +75,7 @@ export const GST_RATE = 0.075;
 export const BASE_SERVICE_FEE = 0;
 /** Default delivery fee matches Inside Dhaka (Steadfast Metro) and auto-recalculates once address is updated. */
 export const BASE_SHIPPING_FEE = 70.0;
-export const FREE_FEES_THRESHOLD = 5000;
+export const FREE_FEES_THRESHOLD = 1500;
 export const COD_LIMIT = 5000;
 
 export const RETAIL_MAX_UNITS = 25;

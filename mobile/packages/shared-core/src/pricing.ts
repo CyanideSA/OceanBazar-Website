@@ -9,7 +9,7 @@ export interface PricingResult {
 }
 
 export const COD_LIMIT_DEFAULT = 5000;
-export const FREE_SHIPPING_THRESHOLD_DEFAULT = 5000;
+export const FREE_SHIPPING_THRESHOLD_DEFAULT = 1500;
 export const BASE_SHIPPING_FEE_DEFAULT = 70;
 
 function round2(n: number): number {

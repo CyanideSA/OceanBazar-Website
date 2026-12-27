@@ -274,7 +274,7 @@ export default function SearchAutocomplete({
             onFocus={() => setOpen(true)}
             onKeyDown={handleKeyDown}
             placeholder={locale === 'bn' ? 'পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন...' : 'Search products, brands or Banglish...'}
-            className="min-w-0 flex-1 bg-transparent text-sm text-[#201428] placeholder:text-[#7c6689] focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[16px] leading-snug text-[#201428] placeholder:text-[#7c6689] focus:outline-none sm:text-sm"
             autoComplete="off"
             aria-expanded={open}
             aria-controls="search-autocomplete-list"

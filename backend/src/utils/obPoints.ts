@@ -115,7 +115,7 @@ function tierPerks(rules: ObPointsRules): Record<OBTier, string[]> {
   return {
     Bronze: [earn, 'Cumulative slab redemption'],
     Silver: [earn, 'Cumulative slab redemption', 'Priority support'],
-    Gold: [earn, 'Cumulative slab redemption', 'Priority support', 'Early access to deals', 'Free shipping + no service charge on 5000+ BDT'],
+    Gold: [earn, 'Cumulative slab redemption', 'Priority support', 'Early access to deals', 'Free shipping + no service charge on 1500+ BDT'],
   };
 }
 

@@ -91,8 +91,8 @@ const POLICIES: Record<
       {
         hEn: '3. Free Shipping Threshold',
         hBn: '৩. ফ্রি শিপিং সুবিধা',
-        pEn: 'Orders meeting the free-shipping threshold (৳5,000+) automatically receive free standard delivery.',
-        pBn: '৳৫,০০০ বা তার বেশি অর্ডারে স্ট্যান্ডার্ড ডেলিভারি সম্পূর্ণ ফ্রি।',
+        pEn: 'Orders meeting the free-shipping threshold (৳1,500+) automatically receive free standard delivery.',
+        pBn: '৳১,৫০০ বা তার বেশি অর্ডারে স্ট্যান্ডার্ড ডেলিভারি সম্পূর্ণ ফ্রি।',
       },
     ],
   },

@@ -17,7 +17,7 @@ export default function CartScreen() {
   const isBn = locale === 'bn';
 
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
-  const threshold = bootstrap?.checkout?.freeShippingThreshold ?? 5000;
+  const threshold = bootstrap?.checkout?.freeShippingThreshold ?? 1500;
   const totals = calculateDynamicCheckoutTotals({
     merchandiseSubtotal: subtotal,
     freeShippingThreshold: threshold,

@@ -273,8 +273,8 @@ router.get('/bootstrap', async (_req: Request, res: Response) => {
       checkout: {
         codOnly: true,
         codLimit: 5000,
-        freeShippingThreshold: 5000,
-        baseShippingFee: 25,
+        freeShippingThreshold: 1500,
+        baseShippingFee: 70,
         onlinePaymentsEnabled: false,
         paymentNoticeEn: 'Cash on Delivery — Pay conveniently when your order arrives.',
         paymentNoticeBn: 'ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে নিশ্চিন্তে পেমেন্ট করুন।',
