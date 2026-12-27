@@ -21,7 +21,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if (!data) return { title: 'Blooming Blog Library | Blooming Buy' };
   const title = `${data.group.name} — ${locale === 'bn' ? 'ব্লুমিং ব্লগ' : 'Blooming Blog'}`;
   const description = data.group.description || `Explore ${data.group.name} posts on Blooming Blog.`;
-  const coverImage = data.posts?.[0]?.coverImage || null;
+  const coverImage = data.group.coverImageUrl || data.posts?.[0]?.coverImageUrl || null;
   return buildBilingualMetadata({
     locale,
     path: `/blog/group/${data.group.slug}`,
