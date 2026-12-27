@@ -26,7 +26,7 @@ import CheckoutCouponSlider from '@/components/checkout/CheckoutCouponSlider';
 import SslCommerzPopup from '@/components/checkout/SslCommerzPopup';
 import { deliveryApi, ordersApi, storefrontApi } from '@/lib/api';
 import { normalizeSslGatewayUrl } from '@/lib/sslGatewayUrl';
-import { previewOrderTotals, checkoutMeta, formatVatPercent } from '@/lib/checkoutTotals';
+import { previewOrderTotals, checkoutMeta } from '@/lib/checkoutTotals';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { COD_LIMIT, isCodAllowed } from '@/lib/pricing';
 import { getMediaUrl } from '@/lib/mediaUrl';
@@ -70,7 +70,6 @@ export default function GuestCheckoutPanel({ cart }: Props) {
   const { settings } = useStorefrontSettings();
   const liveVatRate = settings.taxPolicy?.vatRate ?? checkoutMeta.gstRate;
   const livePriceInclusive = settings.taxPolicy?.priceInclusive ?? true;
-  const showVatOnCheckout = Boolean(settings.taxPolicy?.showVatOnCheckout);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -746,7 +745,7 @@ export default function GuestCheckoutPanel({ cart }: Props) {
                 </span>
               </div>
 
-              <ul className="mb-4 max-h-56 space-y-2.5 overflow-y-auto pr-1">
+              <ul className="mb-4 space-y-2.5">
                 {cart.items.map((item) => (
                   <li
                     key={`${item.productId}-${item.variantId || ''}`}
@@ -776,51 +775,33 @@ export default function GuestCheckoutPanel({ cart }: Props) {
               </ul>
 
               <div className="space-y-2 border-t border-[#F0E6D2] pt-4 text-sm">
-                <div className="flex justify-between text-[#5A4766]">
+                <div className="flex items-center justify-between gap-3 px-3 py-1 text-[#5A4766]">
                   <span className="font-semibold">{isBn ? 'পণ্যের মূল্য' : 'Product subtotal'}</span>
-                  <span className="font-bold text-[#1E1326]">
+                  <span className="font-bold tabular-nums text-[#1E1326]">
                     {tc('taka')}
                     {cart.subtotal.toLocaleString()}
                   </span>
                 </div>
                 {totalsPreview.discount > 0 && (
-                  <div className="flex justify-between rounded-xl bg-emerald-50 px-3 py-1.5 font-bold text-emerald-700">
+                  <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 px-3 py-1.5 font-bold text-emerald-700">
                     <span>
                       {t('lineCoupon')} {appliedCoupon?.code ? `(${appliedCoupon.code})` : ''}
                     </span>
-                    <span>
+                    <span className="tabular-nums">
                       −{tc('taka')}
                       {totalsPreview.discount.toLocaleString()}
                     </span>
                   </div>
                 )}
-                {showVatOnCheckout && (totalsPreview.gst ?? 0) > 0 && totalsPreview.vatInclusive && (
-                  <div className="flex justify-between text-xs text-[#6E5A7A]">
-                    <span>
-                      {isBn
-                        ? `মূল্যের মধ্যে ভ্যাট অন্তর্ভুক্ত (${formatVatPercent(totalsPreview.vatRate)}%)`
-                        : `Includes VAT (${formatVatPercent(totalsPreview.vatRate)}%)`}
-                    </span>
-                    <span>
-                      {tc('taka')}
-                      {(totalsPreview.gst ?? 0).toLocaleString()}
-                    </span>
-                  </div>
-                )}
-                {(totalsPreview.gst ?? 0) > 0 && !totalsPreview.vatInclusive && (
-                  <div className="flex justify-between text-[#5A4766]">
-                    <span>
-                      {t('lineVat')} ({formatVatPercent(totalsPreview.vatRate)}%)
-                    </span>
-                    <span className="font-bold text-[#1E1326]">
-                      +{tc('taka')}
-                      {(totalsPreview.gst ?? 0).toLocaleString()}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between text-[#5A4766]">
+                <div className="flex items-center justify-between gap-3 px-3 py-1 text-[#5A4766]" data-ob-checkout-tax="included">
+                  <span className="font-semibold">{isBn ? 'ট্যাক্স' : 'Tax'}</span>
+                  <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-100/90 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700">
+                    {isBn ? 'অন্তর্ভুক্ত' : 'Included'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 px-3 py-1 text-[#5A4766]">
                   <span className="font-semibold">{t('lineShipping')}</span>
-                  <span className="font-bold text-[#1E1326]">
+                  <span className="font-bold tabular-nums text-[#1E1326]">
                     {courierQuoteLoading && (totalsPreview.shippingFee ?? 0) > 0 ? (
                       <span className="inline-flex items-center gap-1 text-xs">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" /> {isBn ? 'যাচাই হচ্ছে…' : 'Calculating…'}
@@ -836,12 +817,12 @@ export default function GuestCheckoutPanel({ cart }: Props) {
                 </div>
 
                 {courierLabel ? (
-                  <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-xs font-bold text-emerald-800">
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-xs font-bold text-emerald-800">
                     <span className="inline-flex items-center gap-1.5">
                       <Truck className="h-4 w-4 text-emerald-600" />
                       {courierLabel}
                     </span>
-                    {courierEta ? <span>{isBn ? `সম্ভাব্য ${courierEta}` : `Est. ${courierEta}`}</span> : null}
+                    {courierEta ? <span className="shrink-0">{isBn ? `সম্ভাব্য ${courierEta}` : `Est. ${courierEta}`}</span> : null}
                   </div>
                 ) : null}
 
@@ -852,18 +833,23 @@ export default function GuestCheckoutPanel({ cart }: Props) {
                   if (!retailOk || (totalsPreview.shippingFee ?? 0) === 0 || subtotal >= threshold) return null;
                   const remaining = Math.max(0, threshold - subtotal);
                   return (
-                    <p className="rounded-xl bg-[#FAF5FF] px-3 py-2 text-xs font-semibold text-[#4B004B] border border-[#E9D5FF]">
-                      {t('freeShipThresholdHint', {
-                        amount: remaining.toLocaleString(),
-                        threshold: threshold.toLocaleString(),
-                      })}
-                    </p>
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E9D5FF] bg-[#FAF5FF] px-3 py-2 text-xs font-semibold text-[#4B004B]">
+                      <span>
+                        {t('freeShipThresholdHint', {
+                          amount: remaining.toLocaleString(),
+                          threshold: threshold.toLocaleString(),
+                        })}
+                      </span>
+                      <span className="shrink-0 rounded-full border border-[#E9D5FF] bg-white px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-[#830283]">
+                        +{tc('taka')}{remaining.toLocaleString()}
+                      </span>
+                    </div>
                   );
                 })()}
 
-                <div className="mt-3 flex items-center justify-between rounded-2xl bg-gradient-to-r from-[#FAF5FF] via-[#FFF4F8] to-[#FFFBEB] px-4 py-3.5 border border-[#EFE1C6]">
+                <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-[#EFE1C6] bg-gradient-to-r from-[#FAF5FF] via-[#FFF4F8] to-[#FFFBEB] px-3 py-3.5">
                   <span className="text-base font-black text-[#4B004B]">{t('totalDue')}</span>
-                  <span className="text-2xl font-black text-[#D9266E]">
+                  <span className="text-2xl font-black tabular-nums text-[#D9266E]">
                     {tc('taka')}
                     {orderTotal.toLocaleString()}
                   </span>

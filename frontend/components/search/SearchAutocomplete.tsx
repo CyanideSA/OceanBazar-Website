@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useShopRouter } from '@/lib/shopNavigation';
 import { useLocale } from 'next-intl';
@@ -88,6 +89,7 @@ export default function SearchAutocomplete({
   const debounced = useDebouncedValue(query, 250);
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!autoFocus) return;
@@ -191,67 +193,130 @@ export default function SearchAutocomplete({
   const showResults = open && query.trim().length >= 2;
   const dropdownOpen = showSuggestions || (showResults && (results.length > 0 || (!loading && debounced.trim().length >= 2)));
 
-  return (
-    <div ref={wrapRef} className={cn('relative w-full', className)}>
-      <div
-        className={cn(
-          'flex items-center gap-2 rounded-full border border-[#DFC79E] bg-white px-3 py-2 sm:gap-2.5 sm:px-4 sm:py-2.5',
-          'transition-all duration-200 shadow-[0_6px_18px_-8px_rgba(75,0,75,0.22)]',
-          open && 'border-[#830283] bg-white ring-2 ring-[#830283]/20 shadow-[0_10px_28px_-8px_rgba(131,2,131,0.30)]',
-        )}
-      >
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#D9266E] via-[#830283] to-[#4B004B] text-white shadow-sm">
-          <Search className="h-3.5 w-3.5" aria-hidden />
-        </span>
-        <input
-          ref={inputRef}
-          type="search"
-          value={query}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={handleKeyDown}
-          placeholder={locale === 'bn' ? 'পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন...' : 'Search products, brands or Banglish...'}
-          className="min-w-0 flex-1 bg-transparent text-sm text-[#201428] placeholder:text-[#7c6689] focus:outline-none"
-          autoComplete="off"
-          aria-expanded={open}
-          aria-controls="search-autocomplete-list"
-          aria-activedescendant={activeIdx >= 0 ? `search-opt-${activeIdx}` : undefined}
-        />
-        {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#830283]" />}
-        {query && (
-          <button
-            type="button"
-            onClick={() => { setQuery(''); inputRef.current?.focus(); }}
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDF8] text-[#4B004B] transition hover:bg-[#EBD9F4]"
-            aria-label="Clear"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3B3] bg-[#FAF5EE] text-[#4B004B] transition hover:bg-[#4B004B] hover:text-white"
-            aria-label={locale === 'bn' ? 'সার্চ বন্ধ করুন' : 'Close search'}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+  // While the search popover is open, lock page/homepage scroll so the user scrolls
+  // only inside the search suggestions/results box. Tapping outside closes search
+  // and immediately re-enables page scrolling.
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
 
-      {dropdownOpen && (
+    const onTouchMove = (e: TouchEvent) => {
+      const target = e.target as Node | null;
+      if (target && dropdownRef.current && dropdownRef.current.contains(target)) {
+        return; // Allow smooth scrolling inside the suggestions/results list
+      }
+      e.preventDefault();
+    };
+    const onWheel = (e: WheelEvent) => {
+      const target = e.target as Node | null;
+      if (target && dropdownRef.current && dropdownRef.current.contains(target)) {
+        return;
+      }
+      e.preventDefault();
+    };
+
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('wheel', onWheel);
+    };
+  }, [dropdownOpen]);
+
+  return (
+    <>
+      {dropdownOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[45] bg-[#1D0B24]/30 backdrop-blur-[1px]"
+            aria-hidden="true"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+              inputRef.current?.blur();
+              onClose?.();
+            }}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+              inputRef.current?.blur();
+              onClose?.();
+            }}
+          />,
+          document.body,
+        )}
+
+      <div ref={wrapRef} className={cn('relative z-[60] w-full', className)}>
         <div
-          id="search-autocomplete-list"
-          role="listbox"
           className={cn(
-            'absolute left-0 right-0 z-[70]',
-            dropdownPosition === 'top' ? 'bottom-full mb-2.5' : 'top-full mt-2',
-            'max-h-[min(58vh,420px)] overflow-auto rounded-2xl border border-[#E5D3B3]',
-            'bg-white text-[#201428] shadow-[0_20px_48px_-12px_rgba(75,0,75,0.28)]',
-            'animate-scale-in',
+            'flex items-center gap-2 rounded-full border border-[#DFC79E] bg-white px-3 py-2 sm:gap-2.5 sm:px-4 sm:py-2.5',
+            'transition-all duration-200 shadow-[0_6px_18px_-8px_rgba(75,0,75,0.22)]',
+            open && 'border-[#830283] bg-white ring-2 ring-[#830283]/20 shadow-[0_10px_28px_-8px_rgba(131,2,131,0.30)]',
           )}
         >
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#D9266E] via-[#830283] to-[#4B004B] text-white shadow-sm">
+            <Search className="h-3.5 w-3.5" aria-hidden />
+          </span>
+          <input
+            ref={inputRef}
+            type="search"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+            onFocus={() => setOpen(true)}
+            onKeyDown={handleKeyDown}
+            placeholder={locale === 'bn' ? 'পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন...' : 'Search products, brands or Banglish...'}
+            className="min-w-0 flex-1 bg-transparent text-sm text-[#201428] placeholder:text-[#7c6689] focus:outline-none"
+            autoComplete="off"
+            aria-expanded={open}
+            aria-controls="search-autocomplete-list"
+            aria-activedescendant={activeIdx >= 0 ? `search-opt-${activeIdx}` : undefined}
+          />
+          {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#830283]" />}
+          {query && (
+            <button
+              type="button"
+              onClick={() => { setQuery(''); inputRef.current?.focus(); }}
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDF8] text-[#4B004B] transition hover:bg-[#EBD9F4]"
+              aria-label="Clear"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3B3] bg-[#FAF5EE] text-[#4B004B] transition hover:bg-[#4B004B] hover:text-white"
+              aria-label={locale === 'bn' ? 'সার্চ বন্ধ করুন' : 'Close search'}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {dropdownOpen && (
+          <div
+            ref={dropdownRef}
+            id="search-autocomplete-list"
+            role="listbox"
+            className={cn(
+              'absolute left-0 right-0 z-[70]',
+              dropdownPosition === 'top' ? 'bottom-full mb-2.5' : 'top-full mt-2',
+              'max-h-[min(62vh,440px)] overflow-y-auto overscroll-contain rounded-2xl border border-[#E5D3B3]',
+              'bg-white text-[#201428] shadow-[0_20px_48px_-12px_rgba(75,0,75,0.28)]',
+              'animate-scale-in',
+            )}
+            style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+          >
           {/* ── Suggestions panel (empty query) ── */}
           {showSuggestions && (
             <div className="py-2">
@@ -376,8 +441,9 @@ export default function SearchAutocomplete({
             </>
           )}
         </div>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   );
 }
 

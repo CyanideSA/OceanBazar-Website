@@ -8,12 +8,12 @@ import {
   X,
   User,
   ChevronRight,
+  LayoutGrid,
   Package,
   Star,
   Ticket,
   LogOut,
   ShoppingBag,
-  Search,
   Home,
   Flame,
   Sparkles,
@@ -58,14 +58,10 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
   const [megaOpen, setMegaOpen] = useState(false);
   const [megaMobile, setMegaMobile] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [desktopSearchOpen, setDesktopSearchOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [guestNotifOpen, setGuestNotifOpen] = useState(false);
   const [headerHeight, setHeaderHeight] = useState<number>(0);
 
   const headerWrapRef = useRef<HTMLDivElement>(null);
-  const desktopSearchRef = useRef<HTMLDivElement>(null);
-  const mobileSearchRef = useRef<HTMLDivElement>(null);
   const guestNotifRef = useRef<HTMLDivElement>(null);
 
   // Dynamically measure fixed header height so content never overlaps underneath
@@ -102,29 +98,19 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
 
   // Close transient popovers on navigation
   useEffect(() => {
-    setDesktopSearchOpen(false);
-    setMobileSearchOpen(false);
     setGuestNotifOpen(false);
   }, [pathname]);
 
-  // Click outside / Escape closes expanded search bars & guest notification popover
+  // Click outside / Escape closes guest notification popover & menu drawer
   useEffect(() => {
     function onDocMouseDown(e: MouseEvent) {
       const target = e.target as Node;
-      if (desktopSearchOpen && desktopSearchRef.current && !desktopSearchRef.current.contains(target)) {
-        setDesktopSearchOpen(false);
-      }
-      if (mobileSearchOpen && mobileSearchRef.current && !mobileSearchRef.current.contains(target)) {
-        setMobileSearchOpen(false);
-      }
       if (guestNotifOpen && guestNotifRef.current && !guestNotifRef.current.contains(target)) {
         setGuestNotifOpen(false);
       }
     }
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        setDesktopSearchOpen(false);
-        setMobileSearchOpen(false);
         setGuestNotifOpen(false);
         setMobileMenuOpen(false);
       }
@@ -135,7 +121,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
       document.removeEventListener('mousedown', onDocMouseDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [desktopSearchOpen, mobileSearchOpen, guestNotifOpen, setMobileMenuOpen]);
+  }, [guestNotifOpen, setMobileMenuOpen]);
 
   function closeAll() {
     setMobileMenuOpen(false);
@@ -289,44 +275,9 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
               </div>
             </div>
 
-            {/* Row 2: Round 3D Search Pop fixed right beneath Menu button (aligned with left edge & w-10) */}
-            <div
-              ref={mobileSearchRef}
-              className="flex items-center px-2 pt-0.5 pb-2 min-[390px]:px-2.5"
-              data-ob-mobile-search={mobileSearchOpen ? 'expanded' : 'collapsed'}
-            >
-              {mobileSearchOpen ? (
-                <div className="w-full rounded-full bg-gradient-to-r from-[#4B004B] via-[#830283] to-[#D9266E] p-[1.5px] shadow-[0_10px_24px_-8px_rgba(131,2,131,0.40)]">
-                  <SearchAutocomplete
-                    autoFocus
-                    dropdownPosition="bottom"
-                    onClose={() => setMobileSearchOpen(false)}
-                    onSelectDone={() => setMobileSearchOpen(false)}
-                  />
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setMobileSearchOpen(true)}
-                  aria-label={isBn ? 'পণ্য খুঁজুন' : 'Search products'}
-                  title={isBn ? 'পণ্য খুঁজুন' : 'Search products'}
-                  className="group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#F2E4C6] text-white transition-transform duration-200 hover:scale-105 active:translate-y-0.5 active:scale-95"
-                  style={{
-                    background: 'linear-gradient(145deg, #E11D74 0%, #830283 48%, #4B004B 100%)',
-                    boxShadow:
-                      '0 8px 18px -4px rgba(75, 0, 75, 0.58), 0 3px 8px rgba(217, 38, 110, 0.36), inset 0 2px 4px rgba(255, 255, 255, 0.50), inset 0 -4px 8px rgba(32, 0, 32, 0.52)',
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-1.5 top-1 h-2.5 w-4 rounded-full bg-gradient-to-b from-white/55 to-transparent blur-[0.8px]"
-                  />
-                  <Search
-                    className="relative z-10 h-[18px] w-[18px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] transition-transform duration-200 group-hover:scale-110"
-                    strokeWidth={2.5}
-                  />
-                </button>
-              )}
+            {/* Row 2: Always-visible fixed Search Bar inside Mobile Header */}
+            <div className="px-2 pt-0.5 pb-2 min-[390px]:px-2.5" data-ob-mobile-search="fixed">
+              <SearchAutocomplete dropdownPosition="bottom" />
             </div>
           </div>
 
@@ -368,47 +319,9 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                   />
                 </div>
 
-                {/* Round 3D Search button that expands inline into full SearchAutocomplete */}
-                <div
-                  ref={desktopSearchRef}
-                  className={cn(
-                    'relative transition-all duration-300 ease-out',
-                    desktopSearchOpen ? 'min-w-[260px] flex-1 max-w-xl' : 'w-11 shrink-0',
-                  )}
-                  data-ob-desktop-search={desktopSearchOpen ? 'expanded' : 'collapsed'}
-                >
-                  {desktopSearchOpen ? (
-                    <div className="w-full rounded-full bg-gradient-to-r from-[#4B004B] via-[#830283] to-[#D9266E] p-[1.5px] shadow-[0_10px_28px_-8px_rgba(131,2,131,0.38)]">
-                      <SearchAutocomplete
-                        autoFocus
-                        dropdownPosition="bottom"
-                        onClose={() => setDesktopSearchOpen(false)}
-                        onSelectDone={() => setDesktopSearchOpen(false)}
-                      />
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setDesktopSearchOpen(true)}
-                      aria-label={isBn ? 'পণ্য খুঁজুন' : 'Search products'}
-                      title={isBn ? 'পণ্য খুঁজুন' : 'Search products'}
-                      className="group relative flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#F2E4C6] text-white transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 active:translate-y-0 active:scale-95"
-                      style={{
-                        background: 'linear-gradient(145deg, #E11D74 0%, #830283 48%, #4B004B 100%)',
-                        boxShadow:
-                          '0 10px 22px -5px rgba(75, 0, 75, 0.55), 0 4px 10px rgba(217, 38, 110, 0.35), inset 0 2px 4px rgba(255, 255, 255, 0.48), inset 0 -4px 8px rgba(32, 0, 32, 0.50)',
-                      }}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute left-1.5 top-1 h-3 w-5 rounded-full bg-gradient-to-b from-white/55 to-transparent blur-[0.8px]"
-                      />
-                      <Search
-                        className="relative z-10 h-5 w-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] transition-transform duration-200 group-hover:scale-110"
-                        strokeWidth={2.5}
-                      />
-                    </button>
-                  )}
+                {/* Always-visible Search Bar inline on Desktop Header */}
+                <div className="min-w-[220px] flex-1 max-w-2xl" data-ob-desktop-search="fixed">
+                  <SearchAutocomplete dropdownPosition="bottom" />
                 </div>
               </div>
 
@@ -655,6 +568,21 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
 
         {/* Drawer Body */}
         <div className="flex-1 overflow-y-auto">
+          {/* Categories Drawer trigger — right on spot in Menu Bar on Phone view */}
+          <div className="border-b border-[#EFE1C6] p-3 md:hidden" data-ob-menu-categories="1">
+            <button
+              type="button"
+              onClick={() => setMegaMobile(true)}
+              className="flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-[#E5C5E8] bg-white px-3.5 py-2.5 text-left font-bold text-[#4B004B] shadow-sm transition hover:border-[#830283] hover:bg-[#FAF5FF] active:scale-[0.98]"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3E8FF] text-[#830283]">
+                <LayoutGrid className="h-4 w-4" />
+              </span>
+              <span className="flex-1 text-sm">{t('categories')}</span>
+              <ChevronRight className="h-4 w-4 text-[#830283]" />
+            </button>
+          </div>
+
           {/* Explore Store Links — clean & focused */}
           <div className="p-3">
             <p className="mb-2 px-2 text-[11px] font-extrabold uppercase tracking-wider text-[#830283]">
