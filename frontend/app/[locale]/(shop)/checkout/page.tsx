@@ -1053,35 +1053,6 @@ export default function CheckoutPage() {
           </div>
         </div>
       </div>
-
-      {/* Sticky Mobile Place Order Bar (No Compliance Checkbox) */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#E9DCC5] bg-white/95 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-3 shadow-[0_-10px_30px_rgba(75,0,75,0.12)] backdrop-blur-md lg:hidden">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <span className="block text-[11px] font-bold uppercase tracking-wide text-[#6E5A7A]">
-              {t('totalDue')}
-            </span>
-            <span className="text-xl font-black text-[#4B004B]">
-              {tc('taka')}
-              {orderTotal.toLocaleString()}
-            </span>
-          </div>
-          <button
-            type="button"
-            disabled={!canPlaceOrder}
-            onClick={() => (payRetry ? void retryExistingPayment() : placeMutation.mutate())}
-            className="flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-3 text-base font-black text-white shadow-lg active:scale-[0.98] disabled:opacity-50"
-            style={{
-              background: 'linear-gradient(90deg, #4B004B 0%, #830283 45%, #D9266E 100%)',
-            }}
-          >
-            {placeMutation.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Truck className="h-5 w-5" />}
-            {placeMutation.isPending
-              ? tExtra('placingOrder')
-              : isBn ? 'অর্ডার কনফার্ম করুন' : 'Confirm Order'}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
