@@ -157,14 +157,14 @@ function normalizeOverlay(raw) {
   return overlay;
 }
 
-/** Migrate legacy title/subtitle/cta fields into overlays when missing. */
+/** Migrate legacy title/subtitle/cta fields into overlays ONLY when overlays array is missing (undefined/null). */
 export function normalizeSlide(row, idx = 0) {
   const base = row && typeof row === "object" ? { ...row } : {};
-  if (!Array.isArray(base.overlays) || base.overlays.length === 0) {
+  if (!Array.isArray(base.overlays)) {
     const overlays = [];
     if (base.title) {
       overlays.push({
-        id: uid(),
+        id: `ov_legacy_title_${idx}`,
         type: "text",
         text: String(base.title),
         textEn: String(base.title),
@@ -181,7 +181,7 @@ export function normalizeSlide(row, idx = 0) {
     }
     if (base.subtitle) {
       overlays.push({
-        id: uid(),
+        id: `ov_legacy_sub_${idx}`,
         type: "text",
         text: String(base.subtitle),
         textEn: String(base.subtitle),
@@ -196,9 +196,9 @@ export function normalizeSlide(row, idx = 0) {
         maxWidthPct: 70,
       });
     }
-    if (base.ctaText || base.ctaLink || base.linkUrl) {
+    if (base.ctaText || base.ctaLink) {
       overlays.push({
-        id: uid(),
+        id: `ov_legacy_cta_${idx}`,
         type: "button",
         text: String(base.ctaText || "Shop Now"),
         textEn: String(base.ctaText || "Shop Now"),
@@ -218,7 +218,9 @@ export function normalizeSlide(row, idx = 0) {
     }
     base.overlays = overlays;
   } else {
-    base.overlays = base.overlays.map((overlay) => normalizeOverlay(overlay));
+    base.overlays = base.overlays.map((overlay, oIdx) =>
+      normalizeOverlay({ ...overlay, id: overlay?.id || `ov_${idx}_${oIdx}` }),
+    );
   }
   if (base.sortOrder == null) base.sortOrder = idx;
   return base;
@@ -315,7 +317,7 @@ function OverlayNode({ overlay, selected, disabled, onSelect, onMovePercent }) {
     return (
       <button
         type="button"
-        className={`absolute z-10 px-4 py-2 ${selected ? "ring-2 ring-crm-primary" : ""}`}
+        className={`absolute z-20 px-4 py-2 ${selected ? "ring-2 ring-crm-primary" : ""}`}
         style={{ ...style, ...buttonChrome(overlay) }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -334,7 +336,7 @@ function OverlayNode({ overlay, selected, disabled, onSelect, onMovePercent }) {
     <div
       role="button"
       tabIndex={0}
-      className={`absolute z-10 ${selected ? "ring-2 ring-crm-primary rounded-sm px-1" : ""}`}
+      className={`absolute z-20 ${selected ? "ring-2 ring-crm-primary rounded-sm px-1" : ""}`}
       style={style}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -737,6 +739,16 @@ function SlideEditorCard({ row, idx, total, disabled, onChange, onRemove, onMove
               />
             </label>
           </div>
+          <label className="text-xs text-crm-text-dim block">
+            Slide click link (optional — makes whole banner clickable when no buttons are overlaid)
+            <input
+              className="crm-input w-full mt-1"
+              value={slide.linkUrl || ""}
+              disabled={disabled}
+              placeholder="/en/products or /en/flash-deals"
+              onChange={(e) => patch({ linkUrl: e.target.value })}
+            />
+          </label>
 
           {/* Photoshop Multi-Stop Gradient, Blur & Transparency Overlay Controls */}
           <PhotoshopGradientStopBar

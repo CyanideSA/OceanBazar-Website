@@ -106,7 +106,7 @@ function ensureGoogleFonts(families: string[]) {
 }
 
 function legacyOverlays(slide: HeroSlide): HeroOverlay[] {
-  if (Array.isArray(slide.overlays) && slide.overlays.length > 0) return slide.overlays;
+  if (Array.isArray(slide.overlays)) return slide.overlays;
   const out: HeroOverlay[] = [];
   if (slide.title) {
     out.push({
@@ -132,7 +132,7 @@ function legacyOverlays(slide: HeroSlide): HeroOverlay[] {
       y: 42,
     });
   }
-  if (slide.ctaText || slide.ctaLink || slide.linkUrl) {
+  if (slide.ctaText || slide.ctaLink) {
     out.push({
       type: 'button',
       text: slide.ctaText || 'Shop Now',
@@ -720,6 +720,20 @@ export default function HeroSection({
               />
               {legacyOverlays(s).length > 0 ? (
                 <SlideOverlays slide={s} locale={locale} frameWidth={frameWidth} />
+              ) : s.linkUrl ? (
+                <a
+                  href={
+                    /^https?:\/\//i.test(s.linkUrl)
+                      ? s.linkUrl
+                      : s.linkUrl.startsWith('/en/') || s.linkUrl.startsWith('/bn/')
+                        ? s.linkUrl.replace(/^\/(en|bn)\b/, `/${locale}`)
+                        : s.linkUrl.startsWith('/')
+                          ? `/${locale}${s.linkUrl}`
+                          : `/${locale}/${s.linkUrl}`
+                  }
+                  aria-label={s.title || `Explore banner ${i + 1}`}
+                  className="absolute inset-0 z-[8] block"
+                />
               ) : null}
             </div>
             );

@@ -9,13 +9,13 @@ export const DEFAULT_GRADIENT_STOPS = [
 
 export const DEFAULT_PHOTOSHOP_EFFECT = {
   enabled: false,
-  effectMode: "transparency", // 'blur' | 'transparency'
-  effectType: "linear", // 'linear' | 'radial' | 'uniform'
+  effectMode: "transparency",
+  effectType: "linear",
   direction: "to right",
   angle: 90,
   radialX: 30,
   radialY: 50,
-  intensity: 45, // blur strength 0..100
+  intensity: 45,
   gradientStops: DEFAULT_GRADIENT_STOPS,
 };
 
@@ -50,7 +50,7 @@ export function hexToRgba(hex, alpha, fallback = "58, 0, 58") {
 export function normalizeStops(cfg) {
   if (Array.isArray(cfg?.gradientStops) && cfg.gradientStops.length >= 2) {
     return cfg.gradientStops.map((s, i) => ({
-      id: s.id || `stop_${i}`,
+      id: s.id || `stop_${i + 1}`,
       position: Math.max(0, Math.min(100, Number(s.position) || 0)),
       color: s.color || cfg?.tintColor || "#3A003A",
       opacity: Math.max(0, Math.min(100, Number(s.opacity ?? 0))),
@@ -121,10 +121,7 @@ export function buildPhotoshopEffectCss(rawCfg) {
 
 /**
  * Interactive Photoshop-Style Gradient, Blur & Transparency Stop Slider Bar.
- * Used identically inside Flash Sale Banner Studio AND Hero Slides Editor.
- * - Drag stop handles along the checkerboard gradient bar (0%–100%)
- * - Click anywhere on the track or "+ Add Stop" to add stops
- * - Customize Color, Position %, and Opacity % (0%–100%) independently at EVERY stop!
+ * Ref-safe 60fps dragging + drag-vs-click guard + clickable stop pills.
  */
 export default function PhotoshopGradientStopBar({
   value,
@@ -134,6 +131,8 @@ export default function PhotoshopGradientStopBar({
   title = "Effect Mode (Photoshop Gradient Blur & Transparency Stops)",
 }) {
   const trackRef = useRef(null);
+  const didDragRef = useRef(false);
+
   const cfg = useMemo(
     () => ({
       ...DEFAULT_PHOTOSHOP_EFFECT,
@@ -143,15 +142,19 @@ export default function PhotoshopGradientStopBar({
     [value],
   );
 
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
+
   const stops = cfg.gradientStops;
   const [selectedId, setSelectedId] = useState(stops[0]?.id || "stop_1");
   const activeStop = stops.find((s) => s.id === selectedId) || stops[0];
 
-  const patch = (partial) => onChange({ ...cfg, ...partial });
+  const patch = (partial) => onChange({ ...cfgRef.current, ...partial });
 
   const updateStop = (id, partial) => {
-    const next = stops.map((s) => (s.id === id ? { ...s, ...partial } : s));
-    patch({ gradientStops: next });
+    const cur = cfgRef.current;
+    const next = cur.gradientStops.map((s) => (s.id === id ? { ...s, ...partial } : s));
+    onChange({ ...cur, gradientStops: next });
   };
 
   const addStopAt = (posPct) => {
@@ -163,29 +166,39 @@ export default function PhotoshopGradientStopBar({
       color: activeStop?.color || "#830283",
       opacity: 50,
     };
-    patch({ gradientStops: [...stops, newStop] });
+    const cur = cfgRef.current;
+    onChange({ ...cur, gradientStops: [...cur.gradientStops, newStop] });
     setSelectedId(newStop.id);
   };
 
   const removeSelectedStop = () => {
-    if (disabled || stops.length <= 2 || !activeStop) return;
-    const next = stops.filter((s) => s.id !== activeStop.id);
-    patch({ gradientStops: next });
+    const cur = cfgRef.current;
+    if (disabled || cur.gradientStops.length <= 2 || !activeStop) return;
+    const next = cur.gradientStops.filter((s) => s.id !== activeStop.id);
+    onChange({ ...cur, gradientStops: next });
     setSelectedId(next[0]?.id);
   };
 
   const handleTrackPointer = (e, stopId) => {
     if (disabled || !trackRef.current) return;
+    e.preventDefault();
     e.stopPropagation();
     setSelectedId(stopId);
+    didDragRef.current = false;
+    const startX = e.clientX;
     const rect = trackRef.current.getBoundingClientRect();
+
     const move = (ev) => {
+      if (Math.abs(ev.clientX - startX) > 3) didDragRef.current = true;
       const pct = Math.max(0, Math.min(100, Math.round(((ev.clientX - rect.left) / rect.width) * 100)));
       updateStop(stopId, { position: pct });
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.setTimeout(() => {
+        didDragRef.current = false;
+      }, 60);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -333,10 +346,10 @@ export default function PhotoshopGradientStopBar({
           )}
 
           {/* PHOTOSHOP INTERACTIVE GRADIENT & TRANSPARENCY STOP BAR */}
-          <div className="space-y-2 rounded-lg border border-crm-border bg-crm-surface p-3">
+          <div className="space-y-2.5 rounded-lg border border-crm-border bg-crm-surface p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-bold text-crm-text-bright">
-                Color &amp; Opacity Stops (Click bar to add stop · Drag handles to reposition)
+                Color &amp; Opacity Stops (Click bar to add · Drag handles to move)
               </span>
               <div className="flex items-center gap-1.5">
                 <button
@@ -361,11 +374,11 @@ export default function PhotoshopGradientStopBar({
             </div>
 
             {/* Checkerboard + Gradient Bar + Draggable Stop Markers */}
-            <div className="relative pt-1 pb-4">
+            <div className="relative pt-1 pb-5">
               <div
                 ref={trackRef}
                 onClick={(e) => {
-                  if (!trackRef.current || disabled) return;
+                  if (didDragRef.current || !trackRef.current || disabled) return;
                   const rect = trackRef.current.getBoundingClientRect();
                   const pct = ((e.clientX - rect.left) / rect.width) * 100;
                   addStopAt(pct);
@@ -388,8 +401,8 @@ export default function PhotoshopGradientStopBar({
                         setSelectedId(stop.id);
                       }}
                       title={`Stop @ ${stop.position}% · Opacity ${stop.opacity}%`}
-                      className={`absolute -bottom-3.5 -translate-x-1/2 flex flex-col items-center cursor-ew-resize select-none transition-transform ${
-                        isSel ? "z-20 scale-115" : "z-10 hover:scale-105"
+                      className={`absolute -bottom-4 -translate-x-1/2 flex flex-col items-center cursor-ew-resize select-none touch-none ${
+                        isSel ? "z-20 scale-110" : "z-10 hover:scale-105"
                       }`}
                       style={{ left: `${stop.position}%` }}
                     >
@@ -413,7 +426,32 @@ export default function PhotoshopGradientStopBar({
               </div>
             </div>
 
-            {/* Selected Stop Fine Controls: Position %, Color, Opacity % at THIS specific stop */}
+            {/* Quick Clickable Stop Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              {sortedForBar.map((stop, idx) => {
+                const isSel = stop.id === activeStop?.id;
+                return (
+                  <button
+                    key={stop.id}
+                    type="button"
+                    onClick={() => setSelectedId(stop.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-colors ${
+                      isSel
+                        ? "border-crm-primary bg-crm-primary/15 text-crm-primary"
+                        : "border-crm-border bg-crm-bg text-crm-text-dim hover:text-crm-text-bright"
+                    }`}
+                  >
+                    <span
+                      className="h-3 w-3 rounded-full border border-black/20"
+                      style={{ backgroundColor: hexToRgba(stop.color, stop.opacity / 100) }}
+                    />
+                    Stop {idx + 1}: {stop.position}% · {stop.opacity}%
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Selected Stop Fine Controls */}
             {activeStop && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-crm-border/70 bg-crm-bg p-2.5">
                 <label className="text-[11px] font-semibold text-crm-text-dim">
