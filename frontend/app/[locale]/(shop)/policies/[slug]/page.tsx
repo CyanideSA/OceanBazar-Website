@@ -35,7 +35,7 @@ export async function generateMetadata({
     locale,
     path: `/policies/${key}`,
     title: policy.title,
-    description: policy.subtitle || `${policy.title} — Blooming Buy Bangladesh.`,
+    description: policy.intro || `${policy.title} — Blooming Buy Bangladesh.`,
   });
 }
 

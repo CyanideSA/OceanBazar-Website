@@ -87,7 +87,7 @@ interface ProductJsonLdProps {
 
 export function ProductJsonLd({ product, locale = 'en', includeReviews = false }: ProductJsonLdProps) {
   const baseUrl = SITE_URL;
-  const productUrl = `${baseUrl}/${locale}/product/${product.slug || product.id}`;
+  const productUrl = `${baseUrl}/${locale}/product/${(product as { slug?: string }).slug || product.id}`;
   const price = product.pricing?.retail?.price ?? 0;
   const compareAt = product.pricing?.retail?.compareAt;
   const stock = product.stock ?? (product as { stockQuantity?: number }).stockQuantity ?? 1;

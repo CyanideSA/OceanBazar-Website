@@ -38,7 +38,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     path: '/flash-deals',
     title,
     description,
-    image: bannerCfg.imageUrl || activeSale?.banner_url || null,
+    image: bannerCfg.imageUrl || (activeSale as { banner_url?: string } | undefined)?.banner_url || null,
   });
 }
 

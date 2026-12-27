@@ -20,9 +20,9 @@ export async function generateMetadata(props: {
 }): Promise<Metadata> {
   const { locale } = await props.params;
   const isBn = locale === 'bn';
-  const settings = await fetchStorefrontSettings().catch(
-    () => ({} as { seoVerification?: { google?: string; bing?: string } }),
-  );
+  const settings = (await fetchStorefrontSettings().catch(() => ({}))) as {
+    seoVerification?: { google?: string; bing?: string };
+  };
   const googleToken =
     settings?.seoVerification?.google || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '';
   const bingToken =
