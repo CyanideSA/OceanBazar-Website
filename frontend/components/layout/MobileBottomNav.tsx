@@ -27,10 +27,9 @@ export default function MobileBottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-[55] border-t border-border/60 bg-background md:hidden"
+      className="fixed inset-x-0 bottom-0 z-[55] border-t border-[#E5D3B3] bg-[#FAF8F4]/98 shadow-[0_-8px_26px_-10px_rgba(75,0,75,0.18)] backdrop-blur-md md:hidden"
       style={{
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-        backgroundColor: 'hsl(var(--background, 0 0% 100%))',
       }}
     >
       <div className="flex items-stretch">
@@ -44,16 +43,16 @@ export default function MobileBottomNav() {
                 key="live-chat"
                 href={chatHref}
                 className={cn(
-                  'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 transition-colors active:text-primary',
+                  'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 transition-colors active:text-[#830283]',
                   !LIVE_CHAT_ENABLED && 'pointer-events-none',
-                  isActive ? 'text-primary' : 'text-muted-foreground',
+                  isActive ? 'text-[#830283]' : 'text-[#5b4768]',
                 )}
                 onOpen={() => {
                 }}
               >
                 <tab.icon className="h-5 w-5" />
-                <span className={cn('text-[10px] font-medium', isActive && 'font-semibold')}>{tab.label}</span>
-                {isActive && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />}
+                <span className={cn('text-[10px] font-semibold', isActive && 'font-extrabold text-[#4B004B]')}>{tab.label}</span>
+                {isActive && <span className="absolute top-0 h-[3px] w-10 rounded-full bg-gradient-to-r from-[#4B004B] via-[#830283] to-[#D9266E]" />}
               </LiveChatLink>
             );
           }
@@ -63,17 +62,17 @@ export default function MobileBottomNav() {
               key={tab.href}
               href={tab.href}
               className={cn(
-                'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 transition-colors active:text-primary',
-                isActive ? 'text-primary' : 'text-muted-foreground',
+                'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 transition-colors active:text-[#830283]',
+                isActive ? 'text-[#830283]' : 'text-[#5b4768]',
               )}
             >
               {tab.id === 'account' && isAuthenticated ? (
-                <UserAvatar src={user?.profileImage} className="h-5 w-5" iconClassName="h-5 w-5" />
+                <UserAvatar src={user?.profileImage} className="h-5 w-5 ring-1 ring-[#C9A86A]" iconClassName="h-5 w-5" />
               ) : (
                 <tab.icon className="h-5 w-5" />
               )}
-              <span className={cn('text-[10px] font-medium', isActive && 'font-semibold')}>{tab.label}</span>
-              {isActive && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />}
+              <span className={cn('text-[10px] font-semibold', isActive && 'font-extrabold text-[#4B004B]')}>{tab.label}</span>
+              {isActive && <span className="absolute top-0 h-[3px] w-10 rounded-full bg-gradient-to-r from-[#4B004B] via-[#830283] to-[#D9266E]" />}
             </Link>
           );
         })}

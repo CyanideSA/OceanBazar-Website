@@ -63,10 +63,22 @@ async function fetchTrending(lang: string): Promise<string[]> {
   }
 }
 
-export default function SearchAutocomplete({ className }: { className?: string }) {
+export default function SearchAutocomplete({
+  className,
+  autoFocus = false,
+  dropdownPosition = 'bottom',
+  onClose,
+  onSelectDone,
+}: {
+  className?: string;
+  autoFocus?: boolean;
+  dropdownPosition?: 'bottom' | 'top';
+  onClose?: () => void;
+  onSelectDone?: () => void;
+}) {
   const locale = useLocale();
   const router = useShopRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoFocus);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<Suggestion[]>([]);
@@ -76,6 +88,15 @@ export default function SearchAutocomplete({ className }: { className?: string }
   const debounced = useDebouncedValue(query, 250);
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    const id = window.setTimeout(() => {
+      inputRef.current?.focus();
+      setOpen(true);
+    }, 40);
+    return () => window.clearTimeout(id);
+  }, [autoFocus]);
 
   // Fetch trending on open (once)
   const trendingFetched = useRef(false);
@@ -117,7 +138,8 @@ export default function SearchAutocomplete({ className }: { className?: string }
     if (title) addRecentSearch(title);
     setOpen(false);
     setQuery('');
-  }, []);
+    onSelectDone?.();
+  }, [onSelectDone]);
 
   function navigateToSearch(term: string) {
     addRecentSearch(term);
@@ -131,6 +153,7 @@ export default function SearchAutocomplete({ className }: { className?: string }
       keepalive: true,
     }).catch(() => {});
     const q = encodeURIComponent(term);
+    onSelectDone?.();
     router.push(`/${locale}/products?q=${q}&search=${q}`);
   }
 
@@ -141,7 +164,12 @@ export default function SearchAutocomplete({ className }: { className?: string }
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'Escape') { setOpen(false); inputRef.current?.blur(); return; }
+    if (e.key === 'Escape') {
+      setOpen(false);
+      inputRef.current?.blur();
+      onClose?.();
+      return;
+    }
     const showResults = query.trim().length >= 2 && results.length > 0;
     if (!showResults) {
       if (e.key === 'Enter' && query.trim().length >= 2) {
@@ -167,12 +195,14 @@ export default function SearchAutocomplete({ className }: { className?: string }
     <div ref={wrapRef} className={cn('relative w-full', className)}>
       <div
         className={cn(
-          'flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1.5 sm:gap-2.5 sm:rounded-xl sm:px-3.5 sm:py-2.5',
-          'transition-all duration-200 shadow-sm dark:shadow-none dark:ring-1 dark:ring-primary/20 dark:bg-muted/20',
-          open && 'border-primary/40 bg-background ring-2 ring-primary/10 shadow-md dark:shadow-none dark:ring-2 dark:ring-primary/40 dark:shadow-[0_0_12px_rgba(var(--primary-rgb,59,130,246),0.25)]',
+          'flex items-center gap-2 rounded-full border border-[#DFC79E] bg-white px-3 py-2 sm:gap-2.5 sm:px-4 sm:py-2.5',
+          'transition-all duration-200 shadow-[0_6px_18px_-8px_rgba(75,0,75,0.22)]',
+          open && 'border-[#830283] bg-white ring-2 ring-[#830283]/20 shadow-[0_10px_28px_-8px_rgba(131,2,131,0.30)]',
         )}
       >
-        <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground sm:h-4 sm:w-4" aria-hidden />
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#D9266E] via-[#830283] to-[#4B004B] text-white shadow-sm">
+          <Search className="h-3.5 w-3.5" aria-hidden />
+        </span>
         <input
           ref={inputRef}
           type="search"
@@ -180,16 +210,31 @@ export default function SearchAutocomplete({ className }: { className?: string }
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
-          placeholder={locale === 'bn' ? 'খুঁজুন...' : 'Search...'}
-          className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none sm:text-sm sm:placeholder:text-muted-foreground/60"
+          placeholder={locale === 'bn' ? 'পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন...' : 'Search products, brands or Banglish...'}
+          className="min-w-0 flex-1 bg-transparent text-sm text-[#201428] placeholder:text-[#7c6689] focus:outline-none"
           autoComplete="off"
           aria-expanded={open}
           aria-controls="search-autocomplete-list"
           aria-activedescendant={activeIdx >= 0 ? `search-opt-${activeIdx}` : undefined}
         />
-        {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />}
+        {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#830283]" />}
         {query && (
-          <button type="button" onClick={() => { setQuery(''); inputRef.current?.focus(); }} className="text-muted-foreground hover:text-foreground" aria-label="Clear">
+          <button
+            type="button"
+            onClick={() => { setQuery(''); inputRef.current?.focus(); }}
+            className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDF8] text-[#4B004B] transition hover:bg-[#EBD9F4]"
+            aria-label="Clear"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3B3] bg-[#FAF5EE] text-[#4B004B] transition hover:bg-[#4B004B] hover:text-white"
+            aria-label={locale === 'bn' ? 'সার্চ বন্ধ করুন' : 'Close search'}
+          >
             <X className="h-3.5 w-3.5" />
           </button>
         )}
@@ -200,9 +245,10 @@ export default function SearchAutocomplete({ className }: { className?: string }
           id="search-autocomplete-list"
           role="listbox"
           className={cn(
-            'absolute left-0 right-0 top-full z-[60] mt-2',
-            'max-h-[min(70vh,440px)] overflow-auto rounded-xl border border-border/60',
-            'bg-popover text-popover-foreground shadow-soft-lg',
+            'absolute left-0 right-0 z-[70]',
+            dropdownPosition === 'top' ? 'bottom-full mb-2.5' : 'top-full mt-2',
+            'max-h-[min(58vh,420px)] overflow-auto rounded-2xl border border-[#E5D3B3]',
+            'bg-white text-[#201428] shadow-[0_20px_48px_-12px_rgba(75,0,75,0.28)]',
             'animate-scale-in',
           )}
         >
