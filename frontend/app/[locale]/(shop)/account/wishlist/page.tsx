@@ -43,7 +43,7 @@ export default function AccountWishlistPage() {
   });
 
   const addCartMut = useMutation({
-    mutationFn: (productId: string) => cartApi.add(productId, 1).then((r) => r.data),
+    mutationFn: (productId: string) => cartApi.add(productId, 1),
     onSuccess: (cartData, productId) => {
       setCart(cartData);
       setOpen(true);
