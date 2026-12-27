@@ -157,12 +157,6 @@ function NotificationDropdown({ isOpen, onClose, onNavigate, containerRef }) {
             </div>
           ))
         )}
-        <AdminAccountModal
-          open={accountOpen}
-          onClose={() => setAccountOpen(false)}
-          admin={admin}
-          onAdminUpdate={onAdminUpdate}
-        />
       </div>
     </div>
   );
@@ -583,6 +577,14 @@ export default function Layout({
       <AnimatePresence>
         {cmdOpen && <CommandPalette isOpen={cmdOpen} onClose={() => setCmdOpen(false)} onSelect={onSelectAndClose} allItems={allNavItems} />}
       </AnimatePresence>
+
+      {/* ── My Account & Profile Edit Modal ── */}
+      <AdminAccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        admin={admin}
+        onAdminUpdate={onAdminUpdate}
+      />
     </div>
   );
 }
