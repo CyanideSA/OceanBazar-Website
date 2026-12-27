@@ -15,6 +15,7 @@ import Logo from '@/components/shared/Logo';
 import LiveChatLink from '@/components/chat/LiveChatLink';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { AB_TESTS, useAbVariant, trackAbEvent } from '@/lib/abTest';
+import { computePhotoshopEffectCss, type PhotoshopBannerEffect } from '@/lib/photoshopEffect';
 
 interface HeroOverlayBox {
   text?: string;
@@ -61,6 +62,7 @@ interface HeroSlide {
   bgColor?: string;
   transition?: 'slide' | 'fade' | 'zoom' | 'flip' | 'coverflow' | string;
   slot?: 'main' | 'mid1' | 'mid2' | 'mid3' | 'all' | string;
+  effect?: PhotoshopBannerEffect | null;
   enabled?: boolean;
   sortOrder?: number;
 }
@@ -662,6 +664,48 @@ export default function HeroSection({
                 }}
               />
               )}
+              {/* Photoshop Multi-Stop Gradient / Blur / Transparency Effect Layer */}
+              {(() => {
+                const slideFx = computePhotoshopEffectCss(s.effect);
+                if (!slideFx.active) return null;
+                return (
+                  <>
+                    {slideFx.hasBlur && imageSrc && !useVideo && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0 z-[4] overflow-hidden"
+                        style={
+                          slideFx.blurMask
+                            ? { maskImage: slideFx.blurMask, WebkitMaskImage: slideFx.blurMask }
+                            : undefined
+                        }
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={imageSrc}
+                          alt=""
+                          className="h-full w-full scale-[1.06]"
+                          style={{
+                            objectFit: fit,
+                            objectPosition: `${fx}% ${fy}%`,
+                            filter: `blur(${slideFx.blurPx}px)`,
+                          }}
+                        />
+                        {slideFx.blurTintGradient && (
+                          <div className="absolute inset-0" style={{ background: slideFx.blurTintGradient }} />
+                        )}
+                      </div>
+                    )}
+                    {slideFx.hasColorOverlay && slideFx.colorGradient && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0 z-[5]"
+                        style={{ background: slideFx.colorGradient }}
+                      />
+                    )}
+                  </>
+                );
+              })()}
               <div
                 aria-hidden
                 style={{

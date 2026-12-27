@@ -9,6 +9,13 @@ export function flashDealsHomeAnchorPath(locale: string) {
   return `/${locale}#${FLASH_DEALS_ANCHOR}`;
 }
 
+export interface FlashBannerGradientStop {
+  id?: string;
+  position: number;
+  color: string;
+  opacity: number;
+}
+
 export interface FlashBannerConfig {
   imageUrl?: string;
   imageFit?: 'cover' | 'contain';
@@ -24,6 +31,7 @@ export interface FlashBannerConfig {
   gradientStart?: number;
   gradientEnd?: number;
   tintColor?: string;
+  gradientStops?: FlashBannerGradientStop[];
   badgeTextColor?: string;
   badgeBgColor?: string;
   badgeBorderColor?: string;

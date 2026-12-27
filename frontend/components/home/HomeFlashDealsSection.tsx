@@ -14,36 +14,11 @@ import {
   type FlashCampaign,
   type FlashSaleMeta,
 } from '@/lib/flashDeals';
+import { computePhotoshopEffectCss, hexToRgba } from '@/lib/photoshopEffect';
 import ProductCard from '@/components/product/ProductCard';
 
 function pad2(n: number): string {
   return String(Math.max(0, n)).padStart(2, '0');
-}
-
-function hexToRgba(hex: string | undefined, alpha: number, fallback = '58, 0, 58'): string {
-  const clean = String(hex || '').trim().replace('#', '');
-  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
-    const r = parseInt(clean.slice(0, 2), 16);
-    const g = parseInt(clean.slice(2, 4), 16);
-    const b = parseInt(clean.slice(4, 6), 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-  if (/^[0-9a-fA-F]{3}$/.test(clean)) {
-    const r = parseInt(clean[0] + clean[0], 16);
-    const g = parseInt(clean[1] + clean[1], 16);
-    const b = parseInt(clean[2] + clean[2], 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-  return `rgba(${fallback}, ${alpha})`;
-}
-
-function resolveLinearDirection(cfg: FlashBannerConfig): string {
-  const dir = cfg.direction || 'to right';
-  if (dir === 'custom') {
-    const deg = Number.isFinite(Number(cfg.angle)) ? Number(cfg.angle) : 90;
-    return `${deg}deg`;
-  }
-  return dir;
 }
 
 function FlashBannerCountdown({
@@ -107,14 +82,14 @@ function FlashBannerCountdown({
         return {
           backgroundColor: boxBg,
           border: `1px solid ${boxBorder}`,
-          borderRadius: '12px',
-          boxShadow: '0 6px 16px rgba(0,0,0,0.28)',
+          borderRadius: '10px',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.24)',
         };
       case 'outline':
         return {
           backgroundColor: 'transparent',
-          border: `2px solid ${boxBorder}`,
-          borderRadius: '12px',
+          border: `1.5px solid ${boxBorder}`,
+          borderRadius: '10px',
         };
       case 'pill':
         return {
@@ -127,21 +102,21 @@ function FlashBannerCountdown({
         return {
           backgroundColor: 'transparent',
           border: 'none',
-          borderRadius: '8px',
+          borderRadius: '6px',
         };
       case 'gold':
         return {
           background: 'linear-gradient(145deg, #4B004B 0%, #240024 100%)',
           border: `1.5px solid ${boxBorder || '#F59E0B'}`,
-          borderRadius: '14px',
-          boxShadow: '0 6px 20px rgba(245, 158, 11, 0.28)',
+          borderRadius: '12px',
+          boxShadow: '0 4px 14px rgba(245, 158, 11, 0.25)',
         };
       case 'glass':
       default:
         return {
           backgroundColor: hexToRgba(boxBg, 0.42),
           border: `1px solid ${hexToRgba(boxBorder, 0.48)}`,
-          borderRadius: '14px',
+          borderRadius: '12px',
           backdropFilter: 'blur(8px)',
         };
     }
@@ -150,32 +125,32 @@ function FlashBannerCountdown({
   const boxInline = getBoxStyle();
 
   return (
-    <div className="flex items-center gap-1.5 sm:gap-2">
+    <div className="flex shrink-0 items-center gap-1 sm:gap-2">
       <span
-        className="hidden text-[11px] font-extrabold uppercase tracking-wider sm:inline"
+        className="hidden text-[10px] font-extrabold uppercase tracking-wider lg:inline"
         style={{ color: endsInColor }}
       >
         {isBn ? 'শেষ হবে:' : 'Ends in:'}
       </span>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1 sm:gap-1.5">
         {boxes.map((b, i) => (
-          <div key={b.l} className="flex items-center gap-1.5">
+          <div key={b.l} className="flex items-center gap-1 sm:gap-1.5">
             <div
-              className="flex min-w-[44px] flex-col items-center px-2.5 py-1.5 sm:min-w-[52px]"
+              className="flex min-w-[34px] flex-col items-center px-1.5 py-1 sm:min-w-[48px] sm:px-2 sm:py-1.5"
               style={boxInline}
             >
               <span
-                className="font-mono text-base font-black leading-none tabular-nums sm:text-lg"
+                className="font-mono text-xs font-black leading-none tabular-nums sm:text-base"
                 style={{ color: digitColor }}
               >
                 {b.v}
               </span>
-              <span className="mt-0.5 text-[9px] font-extrabold tracking-wider" style={{ color: unitColor }}>
+              <span className="mt-0.5 text-[7px] font-extrabold tracking-wider sm:text-[9px]" style={{ color: unitColor }}>
                 {b.l}
               </span>
             </div>
             {i < boxes.length - 1 && (
-              <span className="text-sm font-black" style={{ color: colonColor }}>
+              <span className="text-xs font-black sm:text-sm" style={{ color: colonColor }}>
                 :
               </span>
             )}
@@ -187,10 +162,8 @@ function FlashBannerCountdown({
 }
 
 /**
- * Reusable Photoshop-grade Flash Campaign Header Banner
- * Supports custom uploaded background image, Blur Mode vs Transparency Mode,
- * Linear / Radial / Uniform gradient masks with customizable direction & start/end stops,
- * custom text colors, and custom timer styles & colors.
+ * Wide, Sleek Low-Height Flash Campaign Header Banner (matches Admin CRM strip on both Desktop & Phone!)
+ * Powered by multi-stop Photoshop Blur / Transparency gradient effects.
  */
 export function FlashCampaignBanner({
   sale,
@@ -206,37 +179,11 @@ export function FlashCampaignBanner({
     : {}) as FlashBannerConfig;
 
   const hasImage = Boolean(cfg.imageUrl && String(cfg.imageUrl).trim());
-  const effectMode = cfg.effectMode === 'transparency' ? 'transparency' : 'blur';
-  const effectType = cfg.effectType || 'linear';
-  const intensity = Number.isFinite(Number(cfg.intensity)) ? Math.max(0, Math.min(100, Number(cfg.intensity))) : 45;
-  const gStart = Number.isFinite(Number(cfg.gradientStart)) ? Math.max(0, Math.min(100, Number(cfg.gradientStart))) : 0;
-  const gEnd = Number.isFinite(Number(cfg.gradientEnd)) ? Math.max(0, Math.min(100, Number(cfg.gradientEnd))) : 75;
-  const dir = resolveLinearDirection(cfg);
-  const radX = Number.isFinite(Number(cfg.radialX)) ? Number(cfg.radialX) : 30;
-  const radY = Number.isFinite(Number(cfg.radialY)) ? Number(cfg.radialY) : 50;
-  const tintColor = cfg.tintColor || '#3A003A';
-  const blurPx = Math.round((intensity / 100) * 28 * 10) / 10;
-  const alpha = Math.round((intensity / 100) * 100) / 100;
-
   const focalX = Number.isFinite(Number(cfg.imageFocalX)) ? Number(cfg.imageFocalX) : 50;
   const focalY = Number.isFinite(Number(cfg.imageFocalY)) ? Number(cfg.imageFocalY) : 50;
   const imgFit = cfg.imageFit === 'contain' ? 'contain' : 'cover';
 
-  // Photoshop-style mask for Blur Mode (sharp image underneath, feathered blur layer on top!)
-  const blurMaskValue =
-    effectType === 'uniform'
-      ? undefined
-      : effectType === 'radial'
-        ? `radial-gradient(circle at ${radX}% ${radY}%, rgba(0,0,0,1) ${gStart}%, rgba(0,0,0,0) ${gEnd}%)`
-        : `linear-gradient(${dir}, rgba(0,0,0,1) ${gStart}%, rgba(0,0,0,0) ${gEnd}%)`;
-
-  // Gradient tint for Transparency Mode (or subtle readability glaze under blur)
-  const transparencyBg =
-    effectType === 'uniform'
-      ? hexToRgba(tintColor, alpha)
-      : effectType === 'radial'
-        ? `radial-gradient(circle at ${radX}% ${radY}%, ${hexToRgba(tintColor, alpha)} ${gStart}%, ${hexToRgba(tintColor, 0)} ${gEnd}%)`
-        : `linear-gradient(${dir}, ${hexToRgba(tintColor, alpha)} ${gStart}%, ${hexToRgba(tintColor, 0)} ${gEnd}%)`;
+  const fx = computePhotoshopEffectCss({ ...cfg, enabled: true });
 
   const badgeText = cfg.badgeTextColor || '#FDE047';
   const badgeBg = cfg.badgeBgColor ? hexToRgba(cfg.badgeBgColor, 0.55) : 'rgba(0,0,0,0.28)';
@@ -246,14 +193,14 @@ export function FlashCampaignBanner({
 
   return (
     <div
-      className="relative mb-5 overflow-hidden rounded-[22px] border border-[#F2E4C6]/45 px-4 py-4 shadow-[0_16px_36px_-12px_rgba(75,0,75,0.55)] sm:mb-6 sm:px-6 sm:py-5"
+      className="relative mb-4 overflow-hidden rounded-[18px] border border-[#F2E4C6]/45 px-3 py-2.5 shadow-[0_14px_30px_-12px_rgba(75,0,75,0.45)] sm:mb-5 sm:rounded-[22px] sm:px-6 sm:py-3.5"
       style={{
         background: hasImage
-          ? '#240024'
+          ? '#FAF8F4'
           : `linear-gradient(105deg, #3A003A 0%, ${sale.banner_color || '#7C027C'} 46%, #D9266E 88%, #F97316 100%)`,
       }}
     >
-      {/* Layer 1: Uploaded crisp banner image */}
+      {/* Layer 1: Uploaded / Cropped crisp banner image */}
       {hasImage && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -267,17 +214,14 @@ export function FlashCampaignBanner({
         />
       )}
 
-      {/* Layer 2: Photoshop Gradient Blur Layer (when Blur Mode & intensity > 0) */}
-      {hasImage && effectMode === 'blur' && blurPx > 0 && (
+      {/* Layer 2: Multi-stop Photoshop Gradient Blur Layer */}
+      {hasImage && fx.hasBlur && (
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 overflow-hidden"
           style={
-            blurMaskValue
-              ? {
-                  maskImage: blurMaskValue,
-                  WebkitMaskImage: blurMaskValue,
-                }
+            fx.blurMask
+              ? { maskImage: fx.blurMask, WebkitMaskImage: fx.blurMask }
               : undefined
           }
         >
@@ -289,69 +233,58 @@ export function FlashCampaignBanner({
             style={{
               objectFit: imgFit,
               objectPosition: `${focalX}% ${focalY}%`,
-              filter: `blur(${blurPx}px)`,
+              filter: `blur(${fx.blurPx}px)`,
             }}
           />
-          {/* Subtle readability tint synced to blur mask */}
-          <div
-            className="absolute inset-0"
-            style={{ backgroundColor: hexToRgba(tintColor, Math.min(0.45, alpha * 0.45)) }}
-          />
+          {fx.blurTintGradient && (
+            <div className="absolute inset-0" style={{ background: fx.blurTintGradient }} />
+          )}
         </div>
       )}
 
-      {/* Layer 3: Transparency / Gradient Overlay Mode */}
-      {effectMode === 'transparency' && alpha > 0 && (
+      {/* Layer 3: Multi-stop Photoshop Transparency / Color Gradient Layer */}
+      {fx.hasColorOverlay && fx.colorGradient && (
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0"
-          style={{ background: transparencyBg }}
+          style={{ background: fx.colorGradient }}
         />
       )}
 
-      {/* Subtle ambient shimmer when using default gradient */}
+      {/* Subtle shimmer when default gradient */}
       {!hasImage && (
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full opacity-30 blur-2xl"
+          className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full opacity-30 blur-2xl"
           style={{ background: 'radial-gradient(circle, #FDE047 0%, transparent 70%)' }}
         />
       )}
 
-      <div className="relative z-10 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
-        <div>
+      {/* Wide low-height horizontal bar on BOTH phone and desktop */}
+      <div className="relative z-10 flex items-center justify-between gap-2.5 sm:gap-4">
+        <div className="min-w-0 flex-1">
           <div
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em]"
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] sm:gap-1.5 sm:px-3 sm:py-0.5 sm:text-[10px]"
             style={{
               color: badgeText,
               backgroundColor: badgeBg,
               border: `1px solid ${badgeBorder}`,
             }}
           >
-            <span className="relative flex h-2 w-2">
-              <span
-                className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-80"
-                style={{ backgroundColor: badgeText }}
-              />
-              <span
-                className="relative inline-flex h-2 w-2 rounded-full"
-                style={{ backgroundColor: badgeText }}
-              />
-            </span>
-            <Zap className="h-3.5 w-3.5" style={{ color: badgeText, fill: badgeText }} />
+            <Zap className="h-2.5 w-2.5 sm:h-3 sm:w-3" style={{ color: badgeText, fill: badgeText }} />
             <span>{isBn ? 'লাইভ ফ্ল্যাশ ডিল' : 'LIVE FLASH DEALS'}</span>
           </div>
 
           <h2
-            className="mt-2 flex items-center gap-2 font-serif text-xl font-black tracking-tight sm:text-3xl"
+            className="mt-1 flex items-center gap-1.5 truncate font-serif text-sm font-black tracking-tight sm:mt-1.5 sm:text-2xl"
             style={{ color: titleColor }}
           >
-            <Flame className="h-6 w-6 shrink-0" style={{ color: badgeText }} />
-            <span>{sale.name || fallbackTitle}</span>
+            <Flame className="hidden h-5 w-5 shrink-0 sm:inline" style={{ color: badgeText }} />
+            <span className="truncate">{sale.name || fallbackTitle}</span>
           </h2>
 
           {sale.banner_text && (
-            <p className="mt-1 text-xs font-medium sm:text-sm" style={{ color: subtitleColor }}>
+            <p className="mt-0.5 truncate text-[10px] font-medium sm:text-xs" style={{ color: subtitleColor }}>
               {sale.banner_text}
             </p>
           )}
@@ -408,7 +341,6 @@ export default function HomeFlashDealsSection({
       <div className="container-tight space-y-8">
         {campaigns.map((campaign) => {
           const { sale, products } = campaign;
-          // Phone: 3×3 (9 products) | Desktop: 6×4 (24 products)
           const visibleProducts = products.slice(0, 24).map((p) => ({
             ...p,
             flashDeal: true,
@@ -421,9 +353,9 @@ export default function HomeFlashDealsSection({
           return (
             <div
               key={sale.id}
-              className="relative overflow-hidden rounded-[28px] border-2 border-[#E9D0A8] bg-gradient-to-b from-[#FFF7FA] via-[#FAF8F4] to-white p-3.5 shadow-[0_24px_60px_-20px_rgba(131,2,131,0.22)] sm:p-6"
+              className="relative overflow-hidden rounded-[28px] border-2 border-[#E9D0A8] bg-gradient-to-b from-[#FFF7FA] via-[#FAF8F4] to-white p-3 shadow-[0_24px_60px_-20px_rgba(131,2,131,0.22)] sm:p-6"
             >
-              {/* Photoshop-Customizable Flash Campaign Banner */}
+              {/* Sleek Wide Low-Height Photoshop-Customizable Flash Campaign Banner */}
               <FlashCampaignBanner sale={sale} isBn={isBn} fallbackTitle={t('title')} />
 
               {/* Phone: 3×3 (9 items) | Desktop: 6×4 (24 items) */}

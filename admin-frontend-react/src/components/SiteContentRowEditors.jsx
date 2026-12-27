@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminApi } from "../lib/api";
 import { useToast } from "./ToastProvider";
+import PhotoshopGradientStopBar, {
+  DEFAULT_PHOTOSHOP_EFFECT,
+  buildPhotoshopEffectCss,
+} from "./common/PhotoshopGradientStopBar";
 
 const FONT_OPTIONS = [
   "Playfair Display",
@@ -616,6 +620,37 @@ function SlideEditorCard({ row, idx, total, disabled, onChange, onRemove, onMove
                 Upload a hero image to start designing
               </div>
             )}
+            {/* Live Photoshop Gradient / Blur / Transparency Overlay Preview */}
+            {(() => {
+              const fx = buildPhotoshopEffectCss(slide.effect);
+              if (!fx.active) return null;
+              const imgForBlur = viewport === "mobile" && slide.mobileImageUrl ? slide.mobileImageUrl : slide.imageUrl;
+              return (
+                <>
+                  {fx.hasBlur && imgForBlur && (
+                    <div
+                      className="pointer-events-none absolute inset-0 overflow-hidden"
+                      style={fx.blurMask ? { maskImage: fx.blurMask, WebkitMaskImage: fx.blurMask } : undefined}
+                    >
+                      <img
+                        src={imgForBlur}
+                        alt=""
+                        className="h-full w-full scale-[1.06]"
+                        style={{
+                          objectFit: slide.fit === "contain" ? "contain" : "cover",
+                          objectPosition: `${Number(slide.focalX) || 50}% ${Number(slide.focalY) || 50}%`,
+                          filter: `blur(${fx.blurPx}px)`,
+                        }}
+                      />
+                      {fx.blurTintGradient && <div className="absolute inset-0" style={{ background: fx.blurTintGradient }} />}
+                    </div>
+                  )}
+                  {fx.hasColorOverlay && fx.colorGradient && (
+                    <div className="pointer-events-none absolute inset-0" style={{ background: fx.colorGradient }} />
+                  )}
+                </>
+              );
+            })()}
             {overlays.map((overlay) => (
               <OverlayNode
                 key={overlay.id}
@@ -702,6 +737,15 @@ function SlideEditorCard({ row, idx, total, disabled, onChange, onRemove, onMove
               />
             </label>
           </div>
+
+          {/* Photoshop Multi-Stop Gradient, Blur & Transparency Overlay Controls */}
+          <PhotoshopGradientStopBar
+            value={slide.effect || DEFAULT_PHOTOSHOP_EFFECT}
+            disabled={disabled}
+            showEnableToggle
+            title="Hero Slide Gradient, Blur & Transparency Stops"
+            onChange={(nextEffect) => patch({ effect: nextEffect })}
+          />
         </div>
 
         <div className="xl:col-span-2 space-y-3">
