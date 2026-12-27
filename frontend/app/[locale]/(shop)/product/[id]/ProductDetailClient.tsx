@@ -667,11 +667,8 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
                 onSuccess: (data) => {
                   try {
                     setCart(data);
-                    if (isIosSafari()) success(t('addedToCart'));
-                    else {
-                      setOpen(true);
-                      success(t('addedToCart'));
-                    }
+                    setOpen(true);
+                    success(t('addedToCart'));
                   } catch {
                     toastError(tc('error'));
                   }
