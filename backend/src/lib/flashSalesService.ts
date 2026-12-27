@@ -112,35 +112,36 @@ export function applyActiveFlashToFormattedProduct<T extends Record<string, any>
   flash: ActiveFlashProductInfo | undefined,
 ): T {
   if (!flash) return formatted;
-  const currentRetailPrice = Number(formatted.pricing?.retail?.price ?? formatted.retailPrice ?? flash.flashPrice);
+  const target = formatted as Record<string, any>;
+  const currentRetailPrice = Number(target.pricing?.retail?.price ?? target.retailPrice ?? flash.flashPrice);
   const compareAt =
     flash.flashCompareAt && flash.flashCompareAt > flash.flashPrice
       ? flash.flashCompareAt
       : currentRetailPrice > flash.flashPrice
         ? currentRetailPrice
-        : Number(formatted.pricing?.retail?.compareAt ?? 0) > flash.flashPrice
-          ? Number(formatted.pricing.retail.compareAt)
+        : Number(target.pricing?.retail?.compareAt ?? 0) > flash.flashPrice
+          ? Number(target.pricing.retail.compareAt)
           : null;
 
-  if (formatted.pricing?.retail) {
-    formatted.pricing = {
-      ...formatted.pricing,
+  if (target.pricing?.retail) {
+    target.pricing = {
+      ...target.pricing,
       retail: {
-        ...formatted.pricing.retail,
+        ...target.pricing.retail,
         price: flash.flashPrice,
-        compareAt: compareAt ?? formatted.pricing.retail.compareAt,
+        compareAt: compareAt ?? target.pricing.retail.compareAt,
         ...(flash.flashTierBands ? { tierBands: flash.flashTierBands } : {}),
       },
     };
   }
-  formatted.retailPrice = flash.flashPrice;
-  formatted.flashDeal = true;
-  formatted.flashSaleId = flash.flashSaleId;
-  formatted.flashSaleName = flash.flashSaleName;
-  formatted.flashEndsAt = flash.flashEndsAt;
-  formatted.flashFreeDelivery = flash.flashFreeDelivery;
-  formatted.flashAvailable = flash.flashAvailable;
-  formatted.flashPerCustomerLimit = flash.flashPerCustomerLimit;
+  target.retailPrice = flash.flashPrice;
+  target.flashDeal = true;
+  target.flashSaleId = flash.flashSaleId;
+  target.flashSaleName = flash.flashSaleName;
+  target.flashEndsAt = flash.flashEndsAt;
+  target.flashFreeDelivery = flash.flashFreeDelivery;
+  target.flashAvailable = flash.flashAvailable;
+  target.flashPerCustomerLimit = flash.flashPerCustomerLimit;
   return formatted;
 }
 
