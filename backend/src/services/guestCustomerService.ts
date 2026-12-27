@@ -67,7 +67,7 @@ export async function findOrCreateGuestCustomer(input: {
       where: { id: existingGuest.id },
       data: {
         name,
-        ...(email && !existingGuest.email ? { email } : {}),
+        ...(email && (!existingGuest.email || !isDeliverableEmail(existingGuest.email)) ? { email } : {}),
         ...(phone && !existingGuest.phone ? { phone } : {}),
         accountStatus: 'active',
       },

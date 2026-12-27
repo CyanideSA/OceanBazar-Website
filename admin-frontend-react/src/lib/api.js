@@ -438,6 +438,10 @@ export const adminApi = {
 
   updateOrderTracking: (id, payload) =>
     api.patch(`/api/admin/orders/${id}/tracking`, payload).then((r) => r.data),
+  updateOrderFulfillment: (id, payload) =>
+    api.patch(`/api/admin/orders/${id}/fulfillment`, payload).then((r) => r.data),
+  updateOrderShippingAddress: (id, payload) =>
+    api.patch(`/api/admin/orders/${id}/shipping-address`, payload).then((r) => r.data),
   updatePaymentStatus: (id, paymentOrPayload, reauthToken) => {
     const body =
       typeof paymentOrPayload === "string" ? { paymentStatus: paymentOrPayload } : paymentOrPayload;

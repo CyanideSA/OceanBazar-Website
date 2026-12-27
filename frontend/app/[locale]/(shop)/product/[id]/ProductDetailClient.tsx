@@ -610,7 +610,6 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
                     try {
                       setCart(data);
                       setOpen(true);
-                      success(t('addedToCart'));
                     } catch {
                       toastError(tc('error'));
                     }
@@ -700,7 +699,6 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
                   try {
                     setCart(data);
                     setOpen(true);
-                    success(t('addedToCart'));
                   } catch {
                     toastError(tc('error'));
                   }

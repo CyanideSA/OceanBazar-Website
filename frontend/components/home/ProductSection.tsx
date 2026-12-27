@@ -52,11 +52,11 @@ function getSectionGridConfig(titleKey: SectionKey, cardVariant: 'vertical' | 'h
   }
   if (titleKey === 'bestRated') {
     return {
-      maxItems: 12,
-      mobileCount: 12,  // Phone: 3 cols × 4 rows = 12
-      desktopCount: 9,  // Desktop: 3 cols × 3 rows = 9
+      maxItems: 16,
+      mobileCount: 16,  // Phone: 2 cols × 8 rows (or 4×4 on tablet/desktop) = 16
+      desktopCount: 16, // Desktop: 4 cols × 4 rows = 16 + Show More button
       compact: true,
-      gridClass: 'grid grid-cols-3 gap-2 sm:gap-3.5 md:grid-cols-3 lg:gap-5',
+      gridClass: 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3.5 lg:grid-cols-4 lg:gap-4',
     };
   }
   return {

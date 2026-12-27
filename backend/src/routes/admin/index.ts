@@ -50,7 +50,7 @@ import integrationsRouter from './integrations';
 import clientErrorsAdminRouter from './client-errors';
 import warehousesRouter from './warehouses';
 import growthOpsAdminRouter from './growth-ops';
-import { isCustomerOrderStatus, isRecommendedTransition } from '../../services/orderStatusRules';
+import { isCustomerOrderStatus, isFulfillmentStatus, isRecommendedTransition } from '../../services/orderStatusRules';
 import { refreshProductReviewStats } from '../../services/reviewService';
 import { routeParam } from '../../utils/params';
 import { emitAdminEvent, emitToRoom, emitToUser, emitBroadcast } from '../../lib/adminEvents';
@@ -2021,9 +2021,11 @@ router.get('/orders', requireAdmin, adminOrderListingLimiter, async (req: Reques
     prisma.order.findMany({
       where,
       include: {
-        user: { select: { id: true, name: true, email: true, phone: true } },
+        user: { select: { id: true, name: true, email: true, phone: true, userType: true } },
         items: true,
         shippingAddress: true,
+        coupon: { select: { code: true } },
+        shipments: true,
       },
       orderBy: { createdAt: 'desc' },
       skip: (page - 1) * limit,
@@ -2031,7 +2033,15 @@ router.get('/orders', requireAdmin, adminOrderListingLimiter, async (req: Reques
     }),
     prisma.order.count({ where }),
   ]);
-  res.json({ orders, total, page, limit });
+  const enrichedOrders = orders.map((o) => ({
+    ...o,
+    trackingNumber: o.trackingNumber ? o.trackingNumber.trim() : null,
+    couponCode: o.coupon?.code ?? null,
+    customer: o.user
+      ? { id: o.user.id, name: o.user.name, email: o.user.email, phone: o.user.phone, userType: o.user.userType }
+      : null,
+  }));
+  res.json({ orders: enrichedOrders, total, page, limit });
 });
 
 router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Request, res: Response) => {
@@ -2039,12 +2049,13 @@ router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Re
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: {
-      user: { select: { id: true, name: true, email: true, phone: true } },
+      user: { select: { id: true, name: true, email: true, phone: true, userType: true } },
       items: true,
       timeline: { orderBy: { createdAt: 'asc' } },
       shipments: true,
       shippingAddress: true,
       paymentTxs: true,
+      coupon: { select: { code: true, type: true, value: true } },
     },
   });
   if (!order) { res.status(404).json({ error: 'Order not found' }); return; }
@@ -2074,13 +2085,31 @@ router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Re
     orderBy: { created_at: 'desc' },
   });
 
-  res.json({ order: { ...order, items, courierShipments } });
+  const bestTracking =
+    (courierShipments[0]?.tracking_code || '').trim() ||
+    (order.trackingNumber || '').trim() ||
+    (order.shipments[0]?.trackingNumber || '').trim() ||
+    null;
+
+  res.json({
+    order: {
+      ...order,
+      trackingNumber: bestTracking,
+      couponCode: order.coupon?.code ?? null,
+      taxIncluded: true,
+      customer: order.user
+        ? { id: order.user.id, name: order.user.name, email: order.user.email, phone: order.user.phone, userType: order.user.userType }
+        : null,
+      items,
+      courierShipments,
+    },
+  });
 });
 
 async function handleOrderStatusUpdate(req: Request, res: Response) {
-  const { status, note } = req.body as { status: string; note?: string };
+  const { status, note, fulfillmentStatus } = req.body as { status: string; note?: string; fulfillmentStatus?: string };
   if (!status || !isCustomerOrderStatus(status)) {
-    res.status(400).json({ error: 'Invalid order status', allowed: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'] });
+    res.status(400).json({ error: 'Invalid order status', allowed: ['pending', 'confirmed', 'processing', 'shipped', 'out_for_delivery', 'delivered', 'cancelled', 'returned'] });
     return;
   }
 
@@ -2092,12 +2121,25 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
 
   // Allowlist only — do not hard-block non-recommended transitions (CRM UI allows free select).
   const transitionNote = isRecommendedTransition(existing.status, status)
-    ? (note ?? `Status updated to ${status}`)
-    : (note ?? `Status updated to ${status} (non-standard transition from ${existing.status})`);
+    ? (note ?? `Status updated to ${status.replace(/_/g, ' ')}`)
+    : (note ?? `Status updated to ${status.replace(/_/g, ' ')} (from ${existing.status.replace(/_/g, ' ')})`);
+
+  // Auto-sync fulfillmentStatus when transitioning customer order status unless explicitly passed
+  let nextFulfillment: string | undefined =
+    fulfillmentStatus && isFulfillmentStatus(fulfillmentStatus) ? fulfillmentStatus : undefined;
+  if (!nextFulfillment) {
+    if (status === 'confirmed' && existing.fulfillmentStatus === 'unreleased') nextFulfillment = 'ready';
+    else if (status === 'processing' && ['unreleased', 'ready', 'released'].includes(existing.fulfillmentStatus)) nextFulfillment = 'packing';
+    else if (['shipped', 'out_for_delivery', 'delivered'].includes(status)) nextFulfillment = 'packed';
+    else if (status === 'cancelled' || status === 'returned') nextFulfillment = 'suspended';
+  }
 
   const order = await prisma.order.update({
     where: { id: routeParam(req.params.id) },
-    data: { status },
+    data: {
+      status,
+      ...(nextFulfillment ? { fulfillmentStatus: nextFulfillment } : {}),
+    },
   });
   await prisma.orderTimeline.create({
     data: { orderId: order.id, status, note: transitionNote, actorType: 'admin', actorId: String(req.admin!.adminId) },
@@ -2117,11 +2159,20 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
       action: 'UPDATE_ORDER_STATUS',
       targetType: 'order',
       targetId: order.id,
-      details: { status, note: transitionNote, from: existing.status, lifecycle },
+      details: { status, fulfillmentStatus: nextFulfillment, note: transitionNote, from: existing.status, lifecycle },
     },
   });
 
-  try { emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status }); } catch { /* non-fatal */ }
+  try {
+    emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status, fulfillmentStatus: order.fulfillmentStatus });
+    emitToUser(order.userId, 'delivery:update', {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status,
+      fulfillmentStatus: order.fulfillmentStatus,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
 
   // Send email/SMS on meaningful status changes
   try {
@@ -2134,14 +2185,17 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
         items: { select: { productTitle: true }, take: 6 },
       },
     });
-    if (fullOrder?.user.email) sendShippingUpdate(fullOrder.user.email, order.orderNumber, status).catch(() => {});
+    const emailTarget = fullOrder?.user.email && !fullOrder.user.email.endsWith('@guest.bloomingbuy.shop') && !fullOrder.user.email.endsWith('@noemail.bloomingbuy.internal')
+      ? fullOrder.user.email
+      : null;
+    if (emailTarget) sendShippingUpdate(emailTarget, order.orderNumber, status).catch(() => {});
     if (fullOrder?.user.phone) sendShippingUpdateSms(fullOrder.user.phone, order.orderNumber, status).catch(() => {});
-    if (status === 'delivered' && fullOrder?.user.email) {
+    if (status === 'delivered' && emailTarget) {
       sendReviewRequestEmail(
-        fullOrder.user.email,
+        emailTarget,
         order.orderNumber,
         order.id,
-        (fullOrder.items || []).map((i) => i.productTitle).filter(Boolean),
+        (fullOrder?.items || []).map((i) => i.productTitle).filter(Boolean),
       ).catch(() => {});
     }
   } catch { /* non-fatal */ }
@@ -2155,18 +2209,218 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
 router.put('/orders/:id/status', requireAdmin, handleOrderStatusUpdate);
 router.patch('/orders/:id/status', requireAdmin, handleOrderStatusUpdate);
 
-router.patch('/orders/:id/tracking', requireAdmin, async (req: Request, res: Response) => {
-  const { trackingNumber, carrier } = req.body;
+router.patch('/orders/:id/fulfillment', requireAdmin, async (req: Request, res: Response) => {
+  const orderId = routeParam(req.params.id);
+  const existing = await prisma.order.findUnique({ where: { id: orderId } });
+  if (!existing) { res.status(404).json({ error: 'Order not found' }); return; }
+
+  const { fulfillmentStatus, onHold, isBackorder, shipByDate, internalNotes, note } = req.body as {
+    fulfillmentStatus?: string;
+    onHold?: boolean;
+    isBackorder?: boolean;
+    shipByDate?: string | null;
+    internalNotes?: string | null;
+    note?: string;
+  };
+
+  if (fulfillmentStatus !== undefined && !isFulfillmentStatus(fulfillmentStatus)) {
+    res.status(400).json({ error: 'Invalid fulfillment status' });
+    return;
+  }
+
+  const data: Record<string, unknown> = {};
+  const changes: string[] = [];
+
+  if (fulfillmentStatus !== undefined && fulfillmentStatus !== existing.fulfillmentStatus) {
+    data.fulfillmentStatus = fulfillmentStatus;
+    changes.push(`Fulfillment stage → ${fulfillmentStatus}`);
+  }
+  if (typeof onHold === 'boolean' && onHold !== existing.onHold) {
+    data.onHold = onHold;
+    changes.push(onHold ? 'Order placed on hold' : 'Order hold released');
+  }
+  if (typeof isBackorder === 'boolean' && isBackorder !== existing.isBackorder) {
+    data.isBackorder = isBackorder;
+    changes.push(isBackorder ? 'Marked as backorder' : 'Cleared backorder flag');
+  }
+  if (shipByDate !== undefined) {
+    data.shipByDate = shipByDate ? new Date(shipByDate) : null;
+    changes.push(shipByDate ? `Ship-by date set to ${shipByDate}` : 'Ship-by date cleared');
+  }
+  if (internalNotes !== undefined) {
+    data.internalNotes = internalNotes === null ? null : String(internalNotes);
+  }
+
   const order = await prisma.order.update({
-    where: { id: routeParam(req.params.id) },
-    data: { ...(trackingNumber && { trackingNumber }), ...(carrier && {}) },
+    where: { id: orderId },
+    data: data as any,
   });
-  if (trackingNumber) {
+
+  if (changes.length > 0 || note) {
     await prisma.orderTimeline.create({
-      data: { orderId: order.id, status: order.status, note: `Tracking updated: ${trackingNumber}${carrier ? ` via ${carrier}` : ''}`, actorType: 'admin' },
+      data: {
+        orderId: order.id,
+        status: order.status,
+        note: note || changes.join(' · '),
+        actorType: 'admin',
+        actorId: String(req.admin!.adminId),
+      },
     });
   }
+
+  await prisma.auditLog.create({
+    data: {
+      adminId: req.admin!.adminId,
+      action: 'UPDATE_ORDER_FULFILLMENT',
+      targetType: 'order',
+      targetId: order.id,
+      details: { fulfillmentStatus, onHold, isBackorder, shipByDate, hasInternalNotes: Boolean(internalNotes) },
+    },
+  });
+
+  try {
+    emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status: order.status, fulfillmentStatus: order.fulfillmentStatus, onHold: order.onHold });
+    emitToUser(order.userId, 'delivery:update', {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      fulfillmentStatus: order.fulfillmentStatus,
+      onHold: order.onHold,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
+
   res.json({ order });
+});
+
+router.patch('/orders/:id/shipping-address', requireAdmin, async (req: Request, res: Response) => {
+  const orderId = routeParam(req.params.id);
+  const existing = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { shippingAddress: true },
+  });
+  if (!existing) { res.status(404).json({ error: 'Order not found' }); return; }
+
+  const { line1, city, district, postalCode, notes } = req.body as {
+    line1?: string;
+    city?: string;
+    district?: string;
+    postalCode?: string | null;
+    notes?: string | null;
+  };
+
+  if (existing.shippingAddressId && (line1 || city || district || postalCode !== undefined)) {
+    await prisma.savedAddress.update({
+      where: { id: existing.shippingAddressId },
+      data: {
+        ...(line1?.trim() ? { line1: line1.trim() } : {}),
+        ...(city?.trim() ? { city: city.trim() } : {}),
+        ...(district?.trim() ? { district: district.trim() } : {}),
+        ...(postalCode !== undefined ? { postalCode: postalCode ? String(postalCode).trim() : null } : {}),
+      },
+    });
+  }
+  if (notes !== undefined) {
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { notes: notes ? String(notes).trim() : null },
+    });
+  }
+  await prisma.orderTimeline.create({
+    data: {
+      orderId,
+      status: existing.status,
+      note: 'Delivery address / customer notes updated by staff',
+      actorType: 'admin',
+      actorId: String(req.admin!.adminId),
+    },
+  });
+
+  try {
+    emitAdminEvent('admin:order:updated', { orderId, orderNumber: existing.orderNumber });
+    emitToUser(existing.userId, 'delivery:update', {
+      orderId,
+      orderNumber: existing.orderNumber,
+      status: existing.status,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
+
+  const updated = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { shippingAddress: true },
+  });
+  res.json({ order: updated });
+});
+
+router.patch('/orders/:id/tracking', requireAdmin, async (req: Request, res: Response) => {
+  const orderId = routeParam(req.params.id);
+  const { trackingNumber, carrier, estimatedDelivery, markShipped } = req.body as {
+    trackingNumber?: string;
+    carrier?: string;
+    estimatedDelivery?: string;
+    markShipped?: boolean;
+  };
+  const trimmedTracking = String(trackingNumber || '').trim();
+  const trimmedCarrier = String(carrier || 'Steadfast').trim();
+
+  const existing = await prisma.order.findUnique({ where: { id: orderId }, include: { user: true, shippingAddress: true } });
+  if (!existing) { res.status(404).json({ error: 'Order not found' }); return; }
+
+  const shouldPromoteShipped =
+    Boolean(markShipped) && ['pending', 'confirmed', 'processing'].includes(existing.status);
+
+  const order = await prisma.order.update({
+    where: { id: orderId },
+    data: {
+      ...(trimmedTracking ? { trackingNumber: trimmedTracking.slice(0, 16) } : {}),
+      ...(shouldPromoteShipped ? { status: 'shipped', fulfillmentStatus: 'packed' } : {}),
+    },
+  });
+
+  if (trimmedTracking) {
+    await prisma.courier_shipments.create({
+      data: {
+        id: uuidv4(),
+        order_id: order.id,
+        courier_provider: trimmedCarrier,
+        tracking_code: trimmedTracking,
+        courier_status: shouldPromoteShipped ? 'shipped' : existing.status,
+        internal_status: shouldPromoteShipped ? 'in_transit' : 'pending',
+        cod_amount: order.paymentMethod === 'cod' ? order.total : 0,
+        recipient_name: existing.user?.name || null,
+        recipient_phone: existing.user?.phone || null,
+        recipient_address: existing.shippingAddress
+          ? [existing.shippingAddress.line1, existing.shippingAddress.city, existing.shippingAddress.district].filter(Boolean).join(', ')
+          : null,
+        pickup_slot_end: estimatedDelivery ? new Date(estimatedDelivery) : null,
+      },
+    }).catch(() => {});
+
+    await prisma.orderTimeline.create({
+      data: {
+        orderId: order.id,
+        status: order.status,
+        note: `Tracking updated: ${trimmedTracking} via ${trimmedCarrier}`,
+        actorType: 'admin',
+        actorId: String(req.admin!.adminId),
+      },
+    });
+  }
+
+  try {
+    emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status: order.status, trackingNumber: trimmedTracking });
+    emitToUser(order.userId, 'delivery:update', {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      courier: trimmedCarrier,
+      trackingNumber: trimmedTracking,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
+
+  res.json({ order: { ...order, trackingNumber: trimmedTracking || order.trackingNumber?.trim() || null } });
 });
 
 router.patch('/orders/:id/payment-status', requireAdmin, async (req: Request, res: Response) => {
@@ -2176,12 +2430,21 @@ router.patch('/orders/:id/payment-status', requireAdmin, async (req: Request, re
     data: { paymentStatus },
   });
   await prisma.orderTimeline.create({
-    data: { orderId: order.id, status: order.status, note: `Payment status → ${paymentStatus}`, actorType: 'admin' },
+    data: { orderId: order.id, status: order.status, note: `Payment status → ${paymentStatus}`, actorType: 'admin', actorId: String(req.admin!.adminId) },
   });
   await prisma.auditLog.create({
     data: { adminId: req.admin!.adminId, action: 'UPDATE_PAYMENT_STATUS', targetType: 'order', targetId: order.id, details: { paymentStatus } },
   });
-  try { emitAdminEvent('admin:payment', { orderId: order.id, paymentStatus }); } catch { /* non-fatal */ }
+  try {
+    emitAdminEvent('admin:payment', { orderId: order.id, paymentStatus });
+    emitToUser(order.userId, 'delivery:update', {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      paymentStatus,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
   res.json({ order });
 });
 

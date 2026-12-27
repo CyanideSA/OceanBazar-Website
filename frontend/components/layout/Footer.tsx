@@ -42,19 +42,44 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
   const supportPhone = String(siteSettings?.supportPhone || '').trim();
 
   const socialLinks = useMemo(() => {
-    const items: Array<{ icon: typeof Facebook | typeof ThreadsIcon; href: string; label: string; brandBg: string }> = [
-      { icon: Facebook, href: siteSettings?.facebookUrl || '', label: 'Facebook', brandBg: 'hover:border-[#1877F2]/60 hover:bg-[#1877F2] hover:text-white' },
-      { icon: Instagram, href: siteSettings?.instagramUrl || '', label: 'Instagram', brandBg: 'hover:border-[#E1306C]/60 hover:bg-gradient-to-tr hover:from-[#F58529] hover:via-[#DD2A7B] hover:to-[#8134AF] hover:text-white' },
-      { icon: Youtube, href: siteSettings?.youtubeUrl || '', label: 'YouTube', brandBg: 'hover:border-[#FF0000]/60 hover:bg-[#FF0000] hover:text-white' },
-      { icon: ThreadsIcon, href: siteSettings?.threadsUrl || '', label: 'Threads', brandBg: 'hover:border-[#1E1326] hover:bg-[#1E1326] hover:text-white' },
-      { icon: Twitter, href: siteSettings?.twitterUrl || '', label: 'Twitter', brandBg: 'hover:border-[#1DA1F2]/60 hover:bg-[#1DA1F2] hover:text-white' },
+    const items: Array<{ icon: typeof Facebook | typeof ThreadsIcon; href: string; label: string; style: React.CSSProperties; iconClass?: string }> = [
+      {
+        icon: Facebook,
+        href: siteSettings?.facebookUrl || '',
+        label: 'Facebook',
+        style: { background: 'linear-gradient(135deg, #1877F2 0%, #0C5DC7 100%)', color: '#FFFFFF', borderColor: '#60A5FA' },
+      },
+      {
+        icon: Instagram,
+        href: siteSettings?.instagramUrl || '',
+        label: 'Instagram',
+        style: { background: 'linear-gradient(135deg, #F58529 0%, #DD2A7B 52%, #8134AF 100%)', color: '#FFFFFF', borderColor: '#F9A8D4' },
+      },
+      {
+        icon: Youtube,
+        href: siteSettings?.youtubeUrl || '',
+        label: 'YouTube',
+        style: { background: 'linear-gradient(135deg, #FF0000 0%, #CC0000 100%)', color: '#FFFFFF', borderColor: '#FCA5A5' },
+      },
+      {
+        icon: ThreadsIcon,
+        href: siteSettings?.threadsUrl || '',
+        label: 'Threads',
+        style: { background: 'linear-gradient(135deg, #27272A 0%, #09090B 100%)', color: '#FFFFFF', borderColor: '#71717A' },
+      },
+      {
+        icon: Twitter,
+        href: siteSettings?.twitterUrl || '',
+        label: 'Twitter',
+        style: { background: 'linear-gradient(135deg, #1DA1F2 0%, #0284C7 100%)', color: '#FFFFFF', borderColor: '#7DD3FC' },
+      },
     ];
     if (supportEmail) {
       items.push({
         icon: Mail,
         href: `mailto:${supportEmail}`,
         label: 'Email',
-        brandBg: 'hover:border-[#C9A86A] hover:bg-[#4B004B] hover:text-[#F2E4C6]',
+        style: { background: 'linear-gradient(135deg, #4B004B 0%, #830283 55%, #D9266E 100%)', color: '#FDE047', borderColor: '#E5D3B3' },
       });
     }
     return items.filter((s) => s.href && s.href !== '#');
@@ -114,11 +139,12 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                     href={social.href}
                     target={social.href.startsWith('mailto:') ? undefined : '_blank'}
                     rel={social.href.startsWith('mailto:') ? undefined : 'noopener noreferrer'}
-                    className={`group flex h-11 w-11 items-center justify-center rounded-full border border-[#DFC79E] bg-gradient-to-b from-white to-[#FAF5EE] text-[#4B004B] shadow-[0_6px_16px_-6px_rgba(75,0,75,0.22)] ring-1 ring-white/80 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${social.brandBg}`}
+                    className="group flex h-11 w-11 items-center justify-center rounded-full border shadow-[0_8px_18px_-6px_rgba(30,19,38,0.35)] ring-2 ring-white/85 transition-all duration-200 hover:-translate-y-1 hover:scale-105 hover:brightness-110"
+                    style={social.style}
                     aria-label={social.label}
                     title={social.label}
                   >
-                    <social.icon className="h-[19px] w-[19px] transition-transform duration-200 group-hover:scale-110" strokeWidth={2.1} />
+                    <social.icon className="h-[19px] w-[19px] transition-transform duration-200 group-hover:scale-110" strokeWidth={2.2} />
                   </a>
                 ))}
               </div>
@@ -223,10 +249,57 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             </div>
           </div>
 
-          <div className="mb-6 flex flex-wrap justify-center gap-2 lg:justify-start" aria-label={t('payWith')}>
-            {['Cash on Delivery', 'bKash · soon', 'Nagad · soon', 'Cards · soon'].map((label) => (
-              <span key={label} className="bb-pay-chip">{label}</span>
-            ))}
+          {/* Colorful Brand Payment Method Badges */}
+          <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5 lg:justify-start" aria-label={t('payWith')}>
+            {/* Cash on Delivery (Active) */}
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/70 px-3.5 py-1.5 text-xs font-extrabold text-emerald-900 shadow-sm">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="6" width="20" height="12" rx="2" />
+                  <circle cx="12" cy="12" r="2.5" />
+                  <path d="M6 12h.01M18 12h.01" />
+                </svg>
+              </span>
+              <span>Cash on Delivery</span>
+              <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">Active</span>
+            </span>
+
+            {/* bKash */}
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#F9A8D4] bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#9D174D] shadow-sm">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E2136E] text-white shadow-sm">
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                  <path d="M4 5.5L13.5 11.2L11.1 19L4 5.5ZM14.6 10.6L20.5 6.8L16.5 14.5L14.6 10.6ZM12.3 19L16 15.1L14.2 11.5L12.3 19Z" />
+                </svg>
+              </span>
+              <span>bKash</span>
+              <span className="rounded-full bg-[#FDF2F8] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#BE185D]">Soon</span>
+            </span>
+
+            {/* Nagad */}
+            <span className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#9A3412] shadow-sm">
+              <span
+                className="flex h-6 w-6 items-center justify-center rounded-full text-white shadow-sm"
+                style={{ background: 'linear-gradient(135deg, #F7941D 0%, #ED1C24 100%)' }}
+              >
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                  <path d="M12.8 2.5C15.5 6 19 8.8 19 13.5C19 17.6 15.9 21 12 21C8.1 21 5 17.6 5 13.5C5 10.5 6.8 8.3 8.5 6.8C8.3 8.8 9.2 10.2 10.5 10.8C9.8 8.1 10.8 4.8 12.8 2.5Z" />
+                </svg>
+              </span>
+              <span>Nagad</span>
+              <span className="rounded-full bg-orange-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#C2410C]">Soon</span>
+            </span>
+
+            {/* Visa & Mastercard Cards */}
+            <span className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#1E3A8A] shadow-sm">
+              <span className="flex h-6 items-center justify-center rounded-full bg-gradient-to-r from-[#1A1F71] to-[#2563EB] px-1.5 shadow-sm">
+                <svg className="h-3.5 w-6" viewBox="0 0 36 20" fill="none" aria-hidden>
+                  <circle cx="13" cy="10" r="6.5" fill="#EB001B" />
+                  <circle cx="23" cy="10" r="6.5" fill="#F79E1B" fillOpacity="0.92" />
+                </svg>
+              </span>
+              <span>Visa · Mastercard</span>
+              <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#3730A3]">Soon</span>
+            </span>
           </div>
 
           <div className="mb-8 rounded-2xl border border-[#E5D3B3] bg-white/95 p-4 shadow-[0_12px_30px_-14px_rgba(75,0,75,0.16)] sm:p-5">

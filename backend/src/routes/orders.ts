@@ -73,7 +73,58 @@ async function resolveGuestOrderAccess(req: Request, res: Response) {
   return parsed;
 }
 
-async function serializeGuestOrder(orderId: string, userId: string) {
+function mapCourierStatusToShipmentStatus(raw: string | null | undefined): string {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'delivered') return 'delivered';
+  if (s === 'out_for_delivery' || s === 'out-for-delivery') return 'out_for_delivery';
+  if (s === 'in_transit' || s === 'shipped' || s === 'transit') return 'in_transit';
+  if (s === 'picked_up' || s === 'picked') return 'picked_up';
+  if (s === 'returned' || s === 'cancelled' || s === 'canceled') return 'returned';
+  return 'pending';
+}
+
+async function mergeOrderShipments(orderId: string, baseShipments: any[]) {
+  const courierRows = await prisma.courier_shipments
+    .findMany({
+      where: { order_id: orderId },
+      orderBy: { created_at: 'desc' },
+    })
+    .catch(() => []);
+
+  const seen = new Set<string>();
+  const merged: any[] = [];
+
+  for (const cs of courierRows) {
+    const code = String(cs.tracking_code || cs.consignment_id || '').trim();
+    if (code) seen.add(code.toLowerCase());
+    merged.push({
+      id: `cs-${cs.id}`,
+      orderId,
+      carrier: cs.courier_provider || 'Courier',
+      trackingNumber: code,
+      consignmentId: cs.consignment_id || null,
+      status: mapCourierStatusToShipmentStatus(cs.internal_status || cs.courier_status),
+      courierStatus: cs.courier_status || null,
+      estimatedDelivery: cs.pickup_slot_end ? cs.pickup_slot_end.toISOString() : null,
+      events: cs.webhook_events ?? null,
+      createdAt: cs.created_at instanceof Date ? cs.created_at.toISOString() : cs.created_at,
+      updatedAt: cs.updated_at instanceof Date ? cs.updated_at.toISOString() : cs.updated_at,
+    });
+  }
+
+  for (const s of baseShipments || []) {
+    const code = String(s.trackingNumber || '').trim();
+    if (code && seen.has(code.toLowerCase())) continue;
+    merged.push({
+      ...s,
+      trackingNumber: code,
+    });
+  }
+
+  return { mergedShipments: merged, courierShipments: courierRows };
+}
+
+async function enrichCustomerOrder(orderId: string, userId: string) {
   const order = await prisma.order.findFirst({
     where: { id: orderId, userId },
     include: {
@@ -81,29 +132,88 @@ async function serializeGuestOrder(orderId: string, userId: string) {
       timeline: { orderBy: { createdAt: 'asc' } },
       shipments: true,
       shippingAddress: true,
+      coupon: { select: { code: true, type: true, value: true } },
       user: { select: { id: true, name: true, email: true, phone: true, userType: true } },
     },
   });
   if (!order) return null;
-  const variantIds = order.items.map((i) => i.variantId).filter(Boolean) as string[];
-  const variants = variantIds.length
-    ? await prisma.productVariant.findMany({ where: { id: { in: variantIds } } })
-    : [];
-  const variantById = new Map(variants.map((v) => [v.id, v]));
+
+  const missingImageProductIds = [...new Set(order.items.filter((i) => !i.productImage).map((i) => i.productId))];
+  const imageByProductId = new Map<string, string>();
+  if (missingImageProductIds.length) {
+    const assets = await prisma.productAsset.findMany({
+      where: { productId: { in: missingImageProductIds }, assetType: 'image' },
+      orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+    });
+    for (const asset of assets) {
+      if (!imageByProductId.has(asset.productId)) imageByProductId.set(asset.productId, asset.url);
+    }
+  }
+
+  const itemsWithImages = order.items.map((it) => ({
+    ...it,
+    productImage: it.productImage || imageByProductId.get(it.productId) || null,
+    unitPrice: Number(it.unitPrice),
+    lineTotal: Number(it.lineTotal),
+    discountPct: Number(it.discountPct),
+  }));
+  const itemsWithVariants = await attachVariantLabels(prisma, itemsWithImages);
+
+  const { mergedShipments, courierShipments } = await mergeOrderShipments(order.id, order.shipments);
+
+  let paymentProcessingFee = 0;
+  try {
+    const feeRows = await prisma.$queryRaw<Array<{ fee: number | null }>>`
+      SELECT COALESCE(payment_processing_fee_amount, 0)::float AS fee
+      FROM orders WHERE id = ${order.id}
+    `;
+    paymentProcessingFee = Number(feeRows?.[0]?.fee || 0);
+  } catch { /* column may be missing before migrate */ }
+
+  const safeEmail = isDeliverableEmail(order.user?.email) ? order.user?.email ?? null : null;
+  const trimmedTracking = order.trackingNumber ? order.trackingNumber.trim() : null;
+  const bestTracking =
+    (courierShipments[0]?.tracking_code || '').trim() ||
+    trimmedTracking ||
+    (mergedShipments[0]?.trackingNumber || '').trim() ||
+    null;
+
   return {
     ...order,
+    status: String(order.status || '').toLowerCase(),
+    paymentStatus: String(order.paymentStatus || '').toLowerCase(),
+    fulfillmentStatus: String(order.fulfillmentStatus || 'unreleased').toLowerCase(),
+    onHold: Boolean(order.onHold),
+    isBackorder: Boolean(order.isBackorder),
     subtotal: Number(order.subtotal),
-    shippingFee: Number(order.shippingFee),
     discount: Number(order.discount),
+    gst: Number(order.gst),
+    shippingFee: Number(order.shippingFee),
+    serviceFee: Number(order.serviceFee),
+    obDiscount: Number(order.obDiscount),
+    codFee: Number(order.codFee),
     total: Number(order.total),
+    taxIncluded: true,
+    couponCode: order.coupon?.code ?? null,
+    trackingNumber: bestTracking,
+    paymentProcessingFee,
+    payment_processing_fee_amount: paymentProcessingFee,
     guestCheckout: order.user?.userType === 'guest',
-    items: order.items.map((it) => ({
-      ...it,
-      unitPrice: Number(it.unitPrice),
-      lineTotal: Number(it.lineTotal),
-      variant: it.variantId ? variantById.get(it.variantId) ?? null : null,
-    })),
+    items: itemsWithVariants,
+    shipments: mergedShipments,
+    courierShipments,
+    customer: order.user
+      ? {
+          name: order.user.name,
+          email: safeEmail,
+          phone: order.user.phone || null,
+        }
+      : null,
   };
+}
+
+async function serializeGuestOrder(orderId: string, userId: string) {
+  return enrichCustomerOrder(orderId, userId);
 }
 
 // POST /api/orders/place-guest — public guest checkout (no JWT)
@@ -744,13 +854,16 @@ router.get('/guest/:id/tracking', async (req: Request, res: Response) => {
     where: { id: order.id, userId: access.userId },
     include: { timeline: { orderBy: { createdAt: 'asc' } }, shipments: true },
   });
+  const { mergedShipments } = await mergeOrderShipments(order.id, refreshed!.shipments);
   res.json({
     orderId: refreshed!.id,
     orderNumber: refreshed!.orderNumber,
-    status: refreshed!.status,
-    trackingNumber: refreshed!.trackingNumber,
+    status: String(refreshed!.status || '').toLowerCase(),
+    fulfillmentStatus: String(refreshed!.fulfillmentStatus || 'unreleased').toLowerCase(),
+    onHold: Boolean(refreshed!.onHold),
+    trackingNumber: (mergedShipments[0]?.trackingNumber || refreshed!.trackingNumber || '').trim() || null,
     timeline: refreshed!.timeline,
-    shipments: refreshed!.shipments,
+    shipments: mergedShipments,
   });
 });
 
@@ -1451,14 +1564,17 @@ router.get('/:id/tracking', requireAuth, async (req: Request, res: Response) => 
     where: { id: order.id, userId: req.user!.userId },
     include: { timeline: { orderBy: { createdAt: 'asc' } }, shipments: true },
   });
+  const { mergedShipments } = await mergeOrderShipments(order.id, refreshed!.shipments);
 
   res.json({
     orderId: refreshed!.id,
     orderNumber: refreshed!.orderNumber,
-    status: refreshed!.status,
-    trackingNumber: refreshed!.trackingNumber,
+    status: String(refreshed!.status || '').toLowerCase(),
+    fulfillmentStatus: String(refreshed!.fulfillmentStatus || 'unreleased').toLowerCase(),
+    onHold: Boolean(refreshed!.onHold),
+    trackingNumber: (mergedShipments[0]?.trackingNumber || refreshed!.trackingNumber || '').trim() || null,
     timeline: refreshed!.timeline,
-    shipments: refreshed!.shipments,
+    shipments: mergedShipments,
   });
 });
 
@@ -1491,17 +1607,8 @@ router.post('/:id/survey', requireAuth, async (req: Request, res: Response) => {
 router.get('/:id', requireAuth, async (req: Request, res: Response) => {
   const id = routeParam(req.params.id);
   const requesterId = req.user!.userId;
-  const order = await prisma.order.findFirst({
-    where: { id, userId: requesterId },
-    include: {
-      items: true,
-      timeline: { orderBy: { createdAt: 'asc' } },
-      shipments: true,
-      shippingAddress: true,
-      user: { select: { id: true, name: true, email: true, phone: true } },
-    },
-  });
-  if (!order) {
+  const enriched = await enrichCustomerOrder(id, requesterId);
+  if (!enriched) {
     // Distinguish stale-session ownership mismatches from genuinely missing orders.
     const ownedByOther = await prisma.order.findFirst({ where: { id }, select: { userId: true } });
     res.status(404).json({
@@ -1510,29 +1617,7 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
     });
     return;
   }
-  // Normalize status fields for invoice / account UI (avoid stale casing mismatches)
-  const itemsWithVariants = await attachVariantLabels(prisma, order.items);
-  let paymentProcessingFee = 0;
-  try {
-    const feeRows = await prisma.$queryRaw<Array<{ fee: number | null }>>`
-      SELECT COALESCE(payment_processing_fee_amount, 0)::float AS fee
-      FROM orders WHERE id = ${order.id}
-    `;
-    paymentProcessingFee = Number(feeRows?.[0]?.fee || 0);
-  } catch { /* column may be missing before migrate */ }
-  res.json({
-    order: {
-      ...order,
-      items: itemsWithVariants,
-      status: String(order.status || '').toLowerCase(),
-      paymentStatus: String(order.paymentStatus || '').toLowerCase(),
-      paymentProcessingFee,
-      payment_processing_fee_amount: paymentProcessingFee,
-      customer: order.user
-        ? { name: order.user.name, email: order.user.email, phone: order.user.phone }
-        : null,
-    },
-  });
+  res.json({ order: enriched });
 });
 
 // POST /api/orders/:id/cancel

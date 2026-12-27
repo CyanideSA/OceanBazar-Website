@@ -2,7 +2,7 @@ export type Locale = 'en' | 'bn';
 export type UserType = 'retail' | 'wholesale';
 export type OBTier = 'Bronze' | 'Silver' | 'Gold';
 export type ProductStatus = 'active' | 'draft' | 'archived';
-export type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
+export type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'returned';
 export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'rocket' | 'upay' | 'sslcommerz' | 'installment';
 
 export interface User {
@@ -268,6 +268,7 @@ export interface OrderLineItem {
   variantId: string | null;
   variantLabel?: string | null;
   productTitle: string;
+  productImage?: string | null;
   unitPrice: number;
   quantity: number;
   lineTotal: number;
@@ -304,6 +305,16 @@ export interface OrderDetail extends Order {
   shippingAddress: SavedAddress | null;
   notes: string | null;
   updatedAt: string;
+  couponCode?: string | null;
+  fulfillmentStatus?: string | null;
+  onHold?: boolean;
+  isBackorder?: boolean;
+  taxIncluded?: boolean;
+  customer?: {
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  } | null;
 }
 
 export interface OBPointsInfo {

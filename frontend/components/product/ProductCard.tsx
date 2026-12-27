@@ -217,9 +217,8 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
     onSuccess: (data) => {
       try {
         setCart(data);
-        // Always open the Cart Drawer so customer can immediately view/edit quantity
+        // Always open the Cart Drawer so customer can immediately view/edit quantity (no overlapping green toast!)
         setOpen(true);
-        success(tp('addedToCart'));
       } catch {
         toastError(tc('error'));
         return;
