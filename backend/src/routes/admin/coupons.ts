@@ -22,6 +22,7 @@ function presentCoupon(c: {
   minOrder: unknown;
   maxUses: number | null;
   maxUsesPerUser?: number | null;
+  loggedInOnly?: boolean;
   usedCount: number;
   startsAt: Date;
   expiresAt: Date | null;
@@ -35,6 +36,7 @@ function presentCoupon(c: {
     minOrder: Number(c.minOrder ?? 0),
     maxUses: c.maxUses,
     maxUsesPerUser: c.maxUsesPerUser ?? null,
+    loggedInOnly: Boolean(c.loggedInOnly),
     usedCount: c.usedCount,
     startsAt: c.startsAt,
     expiresAt: c.expiresAt,
@@ -153,13 +155,14 @@ router.get('/:id', async (req: Request, res: Response) => {
 // POST /api/admin/coupons
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { code, type, value, minOrder, maxUses, maxUsesPerUser, startsAt, expiresAt, active } = req.body as {
+    const { code, type, value, minOrder, maxUses, maxUsesPerUser, loggedInOnly, startsAt, expiresAt, active } = req.body as {
       code?: string;
       type?: string;
       value?: number | string;
       minOrder?: number | string | null;
       maxUses?: number | string | null;
       maxUsesPerUser?: number | string | null;
+      loggedInOnly?: boolean;
       startsAt?: string;
       expiresAt?: string | null;
       active?: boolean;
@@ -210,6 +213,7 @@ router.post('/', async (req: Request, res: Response) => {
         minOrder: minOrder !== undefined && minOrder !== null && minOrder !== '' ? Number(minOrder) : 0,
         maxUses: maxUses !== undefined && maxUses !== null && maxUses !== '' ? Math.max(1, Number(maxUses)) : null,
         maxUsesPerUser: maxUsesPerUser !== undefined && maxUsesPerUser !== null && maxUsesPerUser !== '' ? Math.max(1, Number(maxUsesPerUser)) : null,
+        loggedInOnly: Boolean(loggedInOnly),
         startsAt: parsedStart,
         expiresAt: parsedEnd,
         active: active !== false,
@@ -249,13 +253,14 @@ router.put('/:id', async (req: Request, res: Response) => {
       return;
     }
 
-    const { code, type, value, minOrder, maxUses, maxUsesPerUser, startsAt, expiresAt, active } = req.body as {
+    const { code, type, value, minOrder, maxUses, maxUsesPerUser, loggedInOnly, startsAt, expiresAt, active } = req.body as {
       code?: string;
       type?: string;
       value?: number | string;
       minOrder?: number | string | null;
       maxUses?: number | string | null;
       maxUsesPerUser?: number | string | null;
+      loggedInOnly?: boolean;
       startsAt?: string;
       expiresAt?: string | null;
       active?: boolean;
@@ -305,6 +310,7 @@ router.put('/:id', async (req: Request, res: Response) => {
         ...(maxUsesPerUser !== undefined && {
           maxUsesPerUser: maxUsesPerUser === null || maxUsesPerUser === '' ? null : Math.max(1, Number(maxUsesPerUser)),
         }),
+        ...(loggedInOnly !== undefined && { loggedInOnly: Boolean(loggedInOnly) }),
         ...(startsAt && { startsAt: new Date(startsAt) }),
         ...(expiresAt !== undefined && { expiresAt: expiresAt ? new Date(expiresAt) : null }),
         ...(active !== undefined && { active: Boolean(active) }),

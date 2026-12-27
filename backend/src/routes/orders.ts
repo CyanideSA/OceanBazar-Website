@@ -258,6 +258,12 @@ router.post('/place-guest', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Invalid coupon code.' });
       return;
     }
+    if (found.loggedInOnly) {
+      res.status(403).json({
+        error: 'This coupon is exclusive to signed-in Blooming Buy members. Please sign in to unlock it!',
+      });
+      return;
+    }
     guestCouponId = found.id;
     if (found.maxUsesPerUser && found.maxUsesPerUser > 0) {
       const guestUses = await prisma.order.count({

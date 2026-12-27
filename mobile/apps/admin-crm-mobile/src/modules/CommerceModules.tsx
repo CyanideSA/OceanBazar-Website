@@ -611,6 +611,7 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
   const [minOrder, setMinOrder] = useState('0');
   const [maxUses, setMaxUses] = useState('');
   const [maxUsesPerUser, setMaxUsesPerUser] = useState('');
+  const [loggedInOnly, setLoggedInOnly] = useState<'all' | 'members'>('all');
 
   const q = useQuery({ queryKey: ['admin-coupons'], queryFn: () => adminSdk.coupons() });
   const invalidate = () => void qc.invalidateQueries({ queryKey: ['admin-coupons'] });
@@ -624,6 +625,7 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
         minOrder: Number(minOrder) || 0,
         maxUses: maxUses.trim() ? Math.max(1, Number(maxUses)) : null,
         maxUsesPerUser: maxUsesPerUser.trim() ? Math.max(1, Number(maxUsesPerUser)) : null,
+        loggedInOnly: loggedInOnly === 'members',
         active: true,
       };
       return editing ? adminSdk.updateCoupon(editing.id, payload) : adminSdk.createCoupon(payload);
@@ -648,6 +650,7 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
     setMinOrder(String(c?.minOrder ?? 0));
     setMaxUses(c?.maxUses != null ? String(c.maxUses) : '');
     setMaxUsesPerUser(c?.maxUsesPerUser != null ? String(c.maxUsesPerUser) : '');
+    setLoggedInOnly(c?.loggedInOnly ? 'members' : 'all');
     setModalOpen(true);
   };
 
@@ -683,7 +686,13 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
         <AdminCard key={String(c.id || idx)} palette={palette}>
           <View style={adminUiStyles.rowBetween}>
             <View style={{ flex: 1 }}>
-              <Text style={[adminUiStyles.cardTitle, { color: palette.plum }]}>{c.code}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Text style={[adminUiStyles.cardTitle, { color: palette.plum }]}>{c.code}</Text>
+                <BadgePill
+                  label={c.loggedInOnly ? 'Members Only' : 'All Shoppers'}
+                  tone={c.loggedInOnly ? 'gold' : 'success'}
+                />
+              </View>
               <Text style={[adminUiStyles.subText, { color: palette.textSecondary }]}>
                 {c.type === 'free_shipping' ? 'FREE SHIPPING' : c.type === 'percent' ? `${c.value}% OFF` : `${formatBdt(Number(c.value || 0), 'en')} OFF`} · Min: {formatBdt(Number(c.minOrder || 0), 'en')} · Used: {c.usedCount ?? 0}{c.maxUses ? `/${c.maxUses}` : ''}{c.maxUsesPerUser ? ` · ${c.maxUsesPerUser}/cust` : ''}
               </Text>
@@ -733,6 +742,16 @@ export function CouponsModule({ palette }: { palette: AdminPalette }) {
         <FieldInput palette={palette} value={maxUses} onChangeText={setMaxUses} keyboardType="numeric" placeholder="Unlimited" />
         <FieldLabel palette={palette} text="Max Uses Per Customer (e.g. 1 for first order)" />
         <FieldInput palette={palette} value={maxUsesPerUser} onChangeText={setMaxUsesPerUser} keyboardType="numeric" placeholder="Unlimited per customer" />
+        <FieldLabel palette={palette} text="Customer Eligibility" />
+        <PillTabs
+          palette={palette}
+          value={loggedInOnly}
+          onChange={setLoggedInOnly}
+          tabs={[
+            { key: 'all', label: 'Everyone (Logged-in & Guest)' },
+            { key: 'members', label: 'Members Only' },
+          ]}
+        />
         <LuxuryButton label="Save Coupon" loading={saveMut.isPending} disabled={!code.trim()} onPress={() => saveMut.mutate()} />
       </SheetModal>
     </View>

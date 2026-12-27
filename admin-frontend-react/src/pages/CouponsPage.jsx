@@ -22,6 +22,7 @@ function emptyCouponForm() {
     minOrder: "",
     maxUses: "",
     maxUsesPerUser: "",
+    loggedInOnly: false,
     startsAt: toLocalDatetimeInput(new Date()),
     expiresAt: "",
     active: true,
@@ -92,6 +93,7 @@ export default function CouponsPage() {
       minOrder: c.minOrder ? String(c.minOrder) : "",
       maxUses: c.maxUses ? String(c.maxUses) : "",
       maxUsesPerUser: c.maxUsesPerUser ? String(c.maxUsesPerUser) : "",
+      loggedInOnly: Boolean(c.loggedInOnly),
       startsAt: toLocalDatetimeInput(c.startsAt),
       expiresAt: c.expiresAt ? toLocalDatetimeInput(c.expiresAt) : "",
       active: c.active !== false,
@@ -124,6 +126,7 @@ export default function CouponsPage() {
         minOrder: form.minOrder !== "" ? Number(form.minOrder) : 0,
         maxUses: form.maxUses !== "" ? Number(form.maxUses) : null,
         maxUsesPerUser: form.maxUsesPerUser !== "" ? Number(form.maxUsesPerUser) : null,
+        loggedInOnly: Boolean(form.loggedInOnly),
         startsAt: new Date(form.startsAt).toISOString(),
         expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : null,
         active: Boolean(form.active),
@@ -267,9 +270,20 @@ export default function CouponsPage() {
                 filteredCoupons.map((c) => (
                   <tr key={c.id} className="group">
                     <td>
-                      <span className="font-mono text-xs font-bold text-crm-primary bg-crm-primary-dim px-2 py-1 rounded border border-crm-primary/20 uppercase">
-                        {c.code}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-crm-primary bg-crm-primary-dim px-2 py-1 rounded border border-crm-primary/20 uppercase">
+                          {c.code}
+                        </span>
+                        {c.loggedInOnly ? (
+                          <span className="rounded-full bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-[10px] font-bold text-amber-600">
+                            Members Only
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            All Shoppers
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <p className="font-medium text-crm-text-bright">{describeCoupon(c)}</p>
@@ -500,6 +514,37 @@ export default function CouponsPage() {
                       value={form.expiresAt}
                       onChange={(e) => setForm((p) => ({ ...p, expiresAt: e.target.value }))}
                     />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-crm-text-dim uppercase mb-1.5">
+                    Customer Eligibility *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, loggedInOnly: false }))}
+                      className={`rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition ${
+                        !form.loggedInOnly
+                          ? "border-crm-primary bg-crm-primary-dim text-crm-primary"
+                          : "border-crm-border bg-crm-bg text-crm-text-dim hover:border-crm-primary/40"
+                      }`}
+                    >
+                      <div>Everyone</div>
+                      <div className="mt-0.5 text-[10px] font-normal opacity-80">Logged-in &amp; Guest checkout</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, loggedInOnly: true }))}
+                      className={`rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition ${
+                        form.loggedInOnly
+                          ? "border-amber-500 bg-amber-500/15 text-amber-700"
+                          : "border-crm-border bg-crm-bg text-crm-text-dim hover:border-amber-500/40"
+                      }`}
+                    >
+                      <div>Logged-In Members Only</div>
+                      <div className="mt-0.5 text-[10px] font-normal opacity-80">Shown glowing &amp; locked to guests</div>
+                    </button>
                   </div>
                 </div>
                 <label className="flex items-center gap-2 text-sm text-crm-text cursor-pointer">

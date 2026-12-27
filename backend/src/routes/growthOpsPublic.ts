@@ -514,6 +514,12 @@ router.post('/landing-pages/:slug/order', async (req: Request, res: Response) =>
         res.status(400).json({ error: 'Invalid coupon code.' });
         return;
       }
+      if (coupon.loggedInOnly && !authUser) {
+        res.status(403).json({
+          error: 'This coupon is exclusive to signed-in Blooming Buy members. Please sign in to unlock it!',
+        });
+        return;
+      }
       const prevUses = coupon.maxUsesPerUser
         ? await prisma.order.count({
             where: { userId: customer.id, couponId: coupon.id, status: { notIn: ['cancelled'] } },

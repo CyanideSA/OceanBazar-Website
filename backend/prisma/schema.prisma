@@ -413,6 +413,7 @@ model Coupon {
   minOrder       Decimal    @default(0) @map("min_order") @db.Decimal(12, 2)
   maxUses        Int?       @map("max_uses")
   maxUsesPerUser Int?       @map("max_uses_per_user")
+  loggedInOnly   Boolean    @default(false) @map("logged_in_only")
   usedCount      Int        @default(0) @map("used_count")
   startsAt  DateTime   @map("starts_at") @db.Timestamptz(6)
   expiresAt DateTime?  @map("expires_at") @db.Timestamptz(6)

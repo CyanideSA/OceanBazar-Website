@@ -175,6 +175,7 @@ router.get('/coupons', async (_req: Request, res: Response) => {
         minOrder: true,
         maxUses: true,
         maxUsesPerUser: true,
+        loggedInOnly: true,
         usedCount: true,
         expiresAt: true,
       },
@@ -190,6 +191,7 @@ router.get('/coupons', async (_req: Request, res: Response) => {
         minOrder: Number(c.minOrder ?? 0),
         maxUses: c.maxUses,
         maxUsesPerUser: c.maxUsesPerUser ?? null,
+        loggedInOnly: Boolean(c.loggedInOnly),
         usedCount: c.usedCount,
         expiresAt: c.expiresAt,
       }));
@@ -224,18 +226,28 @@ router.post('/coupons/validate', async (req: Request, res: Response) => {
       return;
     }
 
+    let resolvedUserId: string | null = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith('Bearer ')) {
+      try {
+        const payload = jwt.verify(authHeader.slice(7), env.JWT_ACCESS_SECRET) as { userId?: string };
+        if (payload?.userId) resolvedUserId = String(payload.userId);
+      } catch {
+        /* ignore invalid/expired token on public validate */
+      }
+    }
+
+    if (coupon.loggedInOnly && !resolvedUserId) {
+      res.status(403).json({
+        valid: false,
+        requiresLogin: true,
+        error: 'This coupon is exclusive to signed-in Blooming Buy members. Sign in to unlock it!',
+      });
+      return;
+    }
+
     let userPreviousUses = 0;
     if (coupon.maxUsesPerUser && coupon.maxUsesPerUser > 0) {
-      let resolvedUserId: string | null = null;
-      const authHeader = req.headers.authorization;
-      if (authHeader?.startsWith('Bearer ')) {
-        try {
-          const payload = jwt.verify(authHeader.slice(7), env.JWT_ACCESS_SECRET) as { userId?: string };
-          if (payload?.userId) resolvedUserId = String(payload.userId);
-        } catch {
-          /* ignore invalid/expired token on public validate */
-        }
-      }
       if (!resolvedUserId && (email || phone)) {
         const cleanEmail = String(email || '').trim().toLowerCase();
         const cleanPhone = String(phone || '').replace(/\D/g, '');

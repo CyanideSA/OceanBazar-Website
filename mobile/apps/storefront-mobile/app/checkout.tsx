@@ -637,7 +637,9 @@ export default function CheckoutScreen() {
           {availableCoupons.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
               {availableCoupons.map((c) => {
-                const isSelected = appliedCoupon?.code === c.code;
+                const isMemberOnly = Boolean(c.loggedInOnly);
+                const isLockedForGuest = isMemberOnly && !user;
+                const isSelected = !isLockedForGuest && appliedCoupon?.code === c.code;
                 const offerLabel =
                   c.type === 'percent'
                     ? `${c.value}% OFF`
@@ -649,14 +651,33 @@ export default function CheckoutScreen() {
                 return (
                   <Pressable
                     key={c.id}
-                    onPress={() => void handleApplyCoupon(c.code)}
+                    disabled={isLockedForGuest}
+                    onPress={() => {
+                      if (!isLockedForGuest) void handleApplyCoupon(c.code);
+                    }}
                     style={[
                       styles.couponChip,
                       isSelected && styles.couponChipActive,
+                      isLockedForGuest && {
+                        borderColor: '#D97706',
+                        borderWidth: 2,
+                        borderStyle: 'solid',
+                        backgroundColor: '#FFFBEB',
+                        opacity: 0.92,
+                      },
                     ]}
                   >
-                    <Text style={styles.couponChipCode}>{c.code}</Text>
+                    <Text style={styles.couponChipCode}>
+                      {isLockedForGuest ? `🔒 ${c.code}` : c.code}
+                    </Text>
                     <Text style={styles.couponChipOffer}>{offerLabel}</Text>
+                    {isMemberOnly ? (
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#B45309', marginTop: 2 }}>
+                        {isLockedForGuest
+                          ? isBn ? '★ মেম্বার এক্সক্লুসিভ (সাইন ইন করুন)' : '★ Members Only (Sign in)'
+                          : isBn ? '★ মেম্বার অফার' : '★ Member Perk'}
+                      </Text>
+                    ) : null}
                     {c.minOrder > 0 ? (
                       <Text style={styles.couponChipMin}>Min {formatBdt(c.minOrder, locale)}</Text>
                     ) : null}

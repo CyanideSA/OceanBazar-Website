@@ -76,9 +76,9 @@ const EN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         heading: 'Third-party services',
         body: 'Certain trusted partners may process limited data to fulfil their specific role.',
         bullets: [
-          'Payment gateways (bKash, Nagad, SSLCommerz) — for transaction processing only',
-          'Courier partners — for delivery fulfillment',
-          'Analytics tools — anonymized usage data only',
+          'Steadfast Courier — for nationwide delivery fulfillment and live shipping calculation',
+          'Email & SMS delivery partners (Brevo SMTP) — for order notifications when contact details are provided',
+          'Analytics tools (GA4 & Meta Pixel/CAPI) — for storefront improvement and conversion measurement',
         ],
       },
       {
@@ -185,10 +185,9 @@ const EN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         heading: 'Refund timelines by payment method',
         body: 'Processing time after approval:',
         bullets: [
-          'bKash / Nagad / Rocket / Upay — within 3 business days',
-          'SSLCommerz (card/internet banking) — 5–10 business days depending on issuing bank',
-          'Bloom Points (if used) — restored within 24 hours',
-          'Cash on Delivery — refund via mobile wallet within 3 business days',
+          'Cash on Delivery (COD) — refund via bKash / Nagad / bank transfer within 3 business days',
+          'Bloom Points (if used) — restored to your account within 24 hours',
+          'Online payment methods (when enabled in future) — refunded to original payment method within 3–10 business days',
         ],
         highlight: 'All timelines start from the date our team marks the refund as approved, not from when you submit the request.',
       },
@@ -228,21 +227,21 @@ const EN_POLICIES: Record<PolicyKey, PolicyDocument> = {
 
   shipping: {
     title: 'Shipping Policy',
-    lastUpdated: 'April 2025',
+    lastUpdated: 'December 2026',
     intro:
-      'Blooming Buy delivers across all 64 districts of Bangladesh. Delivery time and cost depend on your location, product type, and courier availability.',
+      'Blooming Buy delivers across all 64 districts of Bangladesh via Steadfast Courier. Default delivery starts at the Dhaka City rate (৳70) and recalculates automatically at checkout once you select your District and City.',
     sections: [
       {
         icon: 'truck',
         tag: 'info',
         heading: 'Delivery coverage',
-        body: 'We partner with trusted couriers to reach:',
+        body: 'We deliver nationwide through Steadfast Courier:',
         bullets: [
-          'All major cities — Dhaka, Chittagong, Sylhet, Rajshahi, Khulna, Barisal, Rangpur, Mymensingh',
-          'All 64 districts nationwide',
-          'Remote and upazila-level destinations (may take longer)',
+          'Dhaka City & Dhaka Sub-Urban (Savar, Ashulia, Keraniganj, Gazipur, Narayanganj)',
+          'All major cities — Chattogram, Sylhet, Rajshahi, Khulna, Barishal, Rangpur, Mymensingh',
+          'All 64 districts and upazila-level destinations nationwide',
         ],
-        highlight: 'Some areas may have limited payment or delivery options due to courier coverage.',
+        highlight: 'Cash on Delivery (COD) is available nationwide — inspect your parcel upon arrival and pay cash.',
       },
       {
         icon: 'clock',
@@ -250,10 +249,9 @@ const EN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         heading: 'Estimated delivery timelines',
         body: 'After order dispatch:',
         bullets: [
-          'Dhaka metro area — 1–2 business days',
-          'Other major cities — 2–3 business days',
-          'District towns and rural areas — 3–5 business days',
-          'Remote or hard-to-reach zones — up to 7 business days',
+          'Dhaka City — 1–2 business days',
+          'Dhaka Sub-Urban & major cities — 2–3 business days',
+          'Outside Dhaka & district/upazila areas — 2–5 business days',
         ],
       },
       {
@@ -261,12 +259,14 @@ const EN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         tag: 'conditions',
         heading: 'Shipping charges',
         body:
-          'Shipping fees are calculated at checkout based on your location, order weight, and any active promotions. Some orders qualify for free or subsidised shipping.',
+          'Checkout displays the Inside Dhaka rate (৳70) by default and automatically pulls the exact Steadfast Courier charge as soon as you enter or update your delivery District and City.',
         bullets: [
-          'Standard shipping: ৳25–৳80 depending on zone',
-          'Free shipping thresholds may apply during campaigns',
-          'Bulky or fragile items may incur additional handling fees',
+          'Dhaka City (Default): ৳70',
+          'Dhaka Sub-Urban (Savar, Ashulia, Keraniganj, Gazipur, Narayanganj): ৳100',
+          'Outside Dhaka (All other districts): ৳130',
+          'Free delivery on qualifying retail orders of ৳5,000+ or when using a Free Shipping promo code',
         ],
+        highlight: 'Always select your accurate District and City/Thana at checkout so the live Steadfast delivery charge calculates accurately before you confirm.',
       },
       {
         icon: 'alert',
@@ -285,35 +285,35 @@ const EN_POLICIES: Record<PolicyKey, PolicyDocument> = {
 
   terms: {
     title: 'Terms & Conditions',
-    lastUpdated: 'April 2025',
+    lastUpdated: 'December 2026',
     intro:
-      'By accessing or using Blooming Buy, you agree to abide by these terms. Please read them carefully. These terms govern all transactions, account use, and platform interactions.',
+      'By accessing, browsing, or placing an order on Blooming Buy (whether as a signed-in member or via guest checkout), you agree to abide by these terms. These terms govern all orders, delivery fees, promotions, and platform interactions.',
     sections: [
       {
         icon: 'user',
         tag: 'conditions',
-        heading: 'Account responsibility',
-        body: 'You are responsible for all activity on your account.',
+        heading: 'Accounts, Guest Checkout & Member Benefits',
+        body: 'You may check out directly as a guest or sign in for full member rewards.',
         bullets: [
-          'Keep your login credentials confidential',
-          'Provide accurate name, contact, and address information',
-          'Notify us immediately of any unauthorized account access',
-          'One account per person — duplicate accounts may be merged or removed',
+          'Guest checkout requires your full name, active mobile number, and delivery address (email is optional — order confirmation emails are sent only if you provide an email)',
+          'Logged-in member checkout requires a valid email address and unlocks Bloom Points, saved addresses, full order history, and Member-Only exclusive coupons',
+          'Keep your login credentials confidential and provide accurate delivery details',
+          'One account per person — duplicate accounts created to abuse promotions may be suspended',
         ],
       },
       {
         icon: 'credit',
         tag: 'conditions',
-        heading: 'Pricing and availability',
+        heading: 'Pricing, Delivery Fees, Coupons & COD Payment',
         body:
-          'All prices are in Bangladeshi Taka (BDT) and include applicable taxes unless stated otherwise.',
+          'All prices are in Bangladeshi Taka (BDT) and are VAT-inclusive unless otherwise stated. Blooming Buy currently operates on Cash on Delivery (COD).',
         bullets: [
-          'Prices may change without prior notice',
-          'Promotions and discounts are time-limited and subject to stock',
-          'We reserve the right to correct pricing errors before dispatch',
-          'Out-of-stock items may be cancelled with a full refund',
+          'Checkout defaults to the Inside Dhaka delivery fee (৳70) and updates automatically via Steadfast Courier once you select your District & City (৳70 Dhaka City / ৳100 Sub-Urban / ৳130 Outside Dhaka)',
+          'Promotional coupons may be open to all shoppers or restricted exclusively to signed-in members, and are subject to minimum order & usage limits',
+          'Prices, flash deals, and stock availability may change without prior notice',
+          'We reserve the right to verify or cancel orders in case of pricing errors, stock shortages, or suspected fake orders',
         ],
-        highlight: 'An order confirmation email is not a guarantee of acceptance — see Order Acceptance below.',
+        highlight: 'By confirming your order at checkout, you agree to these Terms & Conditions as well as our Shipping, Return, Refund, and Privacy Policies.',
       },
       {
         icon: 'file',
@@ -625,21 +625,21 @@ const BN_POLICIES: Record<PolicyKey, PolicyDocument> = {
 
   shipping: {
     title: 'শিপিং পলিসি',
-    lastUpdated: 'এপ্রিল ২০২৫',
+    lastUpdated: 'ডিসেম্বর ২০২৬',
     intro:
-      'Blooming Buy বাংলাদেশের সকল ৬৪ জেলায় ডেলিভারি দেয়। ডেলিভারির সময় ও খরচ আপনার অবস্থান, পণ্যের ধরন ও কুরিয়ারের প্রাপ্যতার উপর নির্ভর করে।',
+      'Blooming Buy Steadfast কুরিয়ারের মাধ্যমে বাংলাদেশের সকল ৬৪ জেলায় ডেলিভারি দেয়। চেকআউটে ডিফল্ট ডেলিভারি চার্জ ঢাকার রেট (৳৭০) হিসেবে দেখানো হয় এবং আপনি জেলা ও শহর/থানা নির্বাচন করার সাথে সাথে সঠিক কুরিয়ার চার্জ অটো আপডেট হয়।',
     sections: [
       {
         icon: 'truck',
         tag: 'info',
         heading: 'ডেলিভারি কভারেজ',
-        body: 'আমরা বিশ্বস্ত কুরিয়ার পার্টনারদের সাথে ডেলিভারি দিই:',
+        body: 'আমরা Steadfast কুরিয়ারের মাধ্যমে সারাদেশে ডেলিভারি দিই:',
         bullets: [
-          'সকল প্রধান শহর — ঢাকা, চট্টগ্রাম, সিলেট, রাজশাহী, খুলনা, বরিশাল, রংপুর, ময়মনসিংহ',
-          'সারাদেশের সকল ৬৪ জেলা',
-          'দূরবর্তী ও উপজেলা পর্যায়ের গন্তব্য (বেশি সময় লাগতে পারে)',
+          'ঢাকা সিটি ও ঢাকা সাব-আরবান (সাভার, আশুলিয়া, কেরানীগঞ্জ, গাজীপুর, নারায়ণগঞ্জ)',
+          'সকল প্রধান শহর — চট্টগ্রাম, সিলেট, রাজশাহী, খুলনা, বরিশাল, রংপুর, ময়মনসিংহ',
+          'সারাদেশের সকল ৬৪ জেলা ও উপজেলা পর্যায়ের গন্তব্য',
         ],
-        highlight: 'কুরিয়ার কভারেজের কারণে কিছু এলাকায় পেমেন্ট বা ডেলিভারি অপশন সীমিত হতে পারে।',
+        highlight: 'সারাদেশে ক্যাশ অন ডেলিভারি (COD) সুবিধা চালু আছে — পণ্য হাতে পেয়ে দেখে পেমেন্ট করুন।',
       },
       {
         icon: 'clock',
@@ -647,10 +647,9 @@ const BN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         heading: 'আনুমানিক ডেলিভারি সময়',
         body: 'অর্ডার ডিসপ্যাচের পর:',
         bullets: [
-          'ঢাকা মেট্রো এলাকা — ১–২ কর্মদিবস',
-          'অন্যান্য প্রধান শহর — ২–৩ কর্মদিবস',
-          'জেলা শহর ও গ্রামীণ এলাকা — ৩–৫ কর্মদিবস',
-          'দূরবর্তী বা দুর্গম এলাকা — ৭ কর্মদিবস পর্যন্ত',
+          'ঢাকা সিটি — ১–২ কর্মদিবস',
+          'ঢাকা সাব-আরবান ও প্রধান শহর — ২–৩ কর্মদিবস',
+          'ঢাকার বাইরে জেলা ও উপজেলা এলাকা — ২–৫ কর্মদিবস',
         ],
       },
       {
@@ -658,12 +657,14 @@ const BN_POLICIES: Record<PolicyKey, PolicyDocument> = {
         tag: 'conditions',
         heading: 'শিপিং চার্জ',
         body:
-          'শিপিং ফি চেকআউটের সময় আপনার অবস্থান, অর্ডারের ওজন এবং সক্রিয় প্রমোশনের উপর ভিত্তি করে গণনা করা হয়।',
+          'চেকআউটে ডিফল্টভাবে ঢাকা সিটির ডেলিভারি চার্জ (৳৭০) দেখানো হয় এবং আপনি ঠিকানা (জেলা ও শহর/থানা) আপডেট করার সাথে সাথে Steadfast কুরিয়ারের প্রকৃত চার্জ স্বয়ংক্রিয়ভাবে আপডেট হয়ে যায়।',
         bullets: [
-          'স্ট্যান্ডার্ড শিপিং: জোন অনুযায়ী ৳২৫–৳৮০',
-          'ক্যাম্পেইনের সময় ফ্রি শিপিং থ্রেশহোল্ড প্রযোজ্য হতে পারে',
-          'ভারী বা ভঙ্গুর পণ্যে অতিরিক্ত হ্যান্ডলিং ফি লাগতে পারে',
+          'ঢাকা সিটি (ডিফল্ট): ৳৭০',
+          'ঢাকা সাব-আরবান (সাভার, আশুলিয়া, কেরানীগঞ্জ, গাজীপুর, নারায়ণগঞ্জ): ৳১০০',
+          'ঢাকার বাইরে (অন্যান্য সকল জেলা): ৳১৩০',
+          '৳৫,০০০+ রিটেইল অর্ডারে অথবা ফ্রি ডেলিভারি কুপনে সম্পূর্ণ ফ্রি ডেলিভারি',
         ],
+        highlight: 'সঠিক ডেলিভারি চার্জ দেখতে চেকআউটে আপনার সঠিক জেলা ও শহর/থানা নির্বাচন করুন।',
       },
       {
         icon: 'alert',
@@ -682,21 +683,22 @@ const BN_POLICIES: Record<PolicyKey, PolicyDocument> = {
 
   terms: {
     title: 'শর্তাবলি',
-    lastUpdated: 'এপ্রিল ২০২৫',
+    lastUpdated: 'ডিসেম্বর ২০২৬',
     intro:
-      'Blooming Buy অ্যাক্সেস বা ব্যবহার করার মাধ্যমে আপনি এই শর্তাবলি মেনে চলতে সম্মত হচ্ছেন। এই শর্তাবলি সকল লেনদেন, অ্যাকাউন্ট ব্যবহার এবং প্ল্যাটফর্ম ইন্টারঅ্যাকশন নিয়ন্ত্রণ করে।',
+      'Blooming Buy ব্যবহার বা অর্ডার করার মাধ্যমে (মেম্বার অথবা গেস্ট চেকআউট) আপনি এই শর্তাবলি মেনে চলতে সম্মত হচ্ছেন। এই শর্তাবলি সকল অর্ডার, ডেলিভারি চার্জ, কুপন এবং প্ল্যাটফর্ম ব্যবহার নিয়ন্ত্রণ করে।',
     sections: [
       {
         icon: 'user',
         tag: 'conditions',
-        heading: 'অ্যাকাউন্টের দায়িত্ব',
-        body: 'আপনার অ্যাকাউন্টের সকল কার্যক্রমের জন্য আপনি দায়ী।',
+        heading: 'অ্যাকাউন্ট, গেস্ট চেকআউট ও মেম্বার সুবিধা',
+        body: 'আপনি সরাসরি গেস্ট হিসেবে অর্ডার করতে পারেন অথবা মেম্বার হিসেবে সাইন ইন করে অতিরিক্ত সুবিধা নিতে পারেন।',
         bullets: [
-          'আপনার লগইন তথ্য গোপনীয় রাখুন',
-          'সঠিক নাম, যোগাযোগ ও ঠিকানার তথ্য প্রদান করুন',
-          'অননুমোদিত অ্যাকাউন্ট অ্যাক্সেস হলে অবিলম্বে আমাদের জানান',
-          'প্রতি ব্যক্তি একটি অ্যাকাউন্ট — ডুপ্লিকেট অ্যাকাউন্ট মার্জ বা অপসারণ করা হতে পারে',
+          'গেস্ট চেকআউটে নাম, সচল মোবাইল নম্বর ও ঠিকানা আবশ্যক (ইমেইল ঐচ্ছিক — ইমেইল দিলেই কেবল কনফার্মেশন ইমেইল পাঠানো হয়)',
+          'লগইন করা মেম্বারদের জন্য ইমেইল আবশ্যক এবং মেম্বাররা ব্লুম পয়েন্ট, সেভড ঠিকানা ও মেম্বার-এক্সক্লুসিভ কুপন উপভোগ করতে পারেন',
+          'সঠিক ডেলিভারি চার্জ পেতে চেকআউটে আপনার সঠিক জেলা ও শহর/থানা দিন (ডিফল্ট ঢাকার চার্জ ৳৭০, ঢাকার বাইরে অটো আপডেট হয়)',
+          'বর্তমানে ক্যাশ অন ডেলিভারি (COD) চালু আছে; কুপন অপব্যবহার বা ভুয়া অর্ডারের ক্ষেত্রে অর্ডার বাতিল করার অধিকার Blooming Buy সংরক্ষণ করে',
         ],
+        highlight: 'চেকআউটে অর্ডার কনফার্ম করার মাধ্যমে আপনি আমাদের শর্তাবলি, শিপিং, রিটার্ন, রিফান্ড ও প্রাইভেসি পলিসিতে সম্মত হচ্ছেন।',
       },
       {
         icon: 'credit',

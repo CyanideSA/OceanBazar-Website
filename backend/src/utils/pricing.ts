@@ -73,7 +73,8 @@ export interface OrderTotalsOptions {
 export const GST_RATE = 0.075;
 /** Customers pay merchandise (VAT-inclusive) + shipping only — no service fee. */
 export const BASE_SERVICE_FEE = 0;
-export const BASE_SHIPPING_FEE = 25.0;
+/** Default delivery fee matches Inside Dhaka (Steadfast Metro) and auto-recalculates once address is updated. */
+export const BASE_SHIPPING_FEE = 70.0;
 export const FREE_FEES_THRESHOLD = 5000;
 export const COD_LIMIT = 5000;
 
