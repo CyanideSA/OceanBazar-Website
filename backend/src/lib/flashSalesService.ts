@@ -582,13 +582,14 @@ const ITEMS_AGG = `
 `;
 
 export async function fetchActiveSales(now: Date, limit = 3): Promise<any[]> {
+  await ensureFlashSaleSchema();
   // Read-only. Pricing apply/revert stays on the 60s cron — running it on every
   // GET /api/flash-sales/active (home + product poll) exhausted Neon and killed the BFF,
   // which surfaced as nginx 502 on POST /api/cart/add.
   const sales = await prisma.$queryRawUnsafe<any[]>(`
     SELECT
       fs.id, fs.name, fs.discount_type, fs.discount_value,
-      fs.starts_at, fs.ends_at, fs.banner_text, fs.banner_color,
+      fs.starts_at, fs.ends_at, fs.banner_text, fs.banner_color, fs.banner_config,
       fs.campaign_status, fs.is_active,
       ${ITEMS_AGG}
     FROM flash_sales fs
@@ -605,9 +606,10 @@ export async function fetchActiveSales(now: Date, limit = 3): Promise<any[]> {
 }
 
 export async function fetchUpcomingSales(now: Date, limit = 3): Promise<any[]> {
+  await ensureFlashSaleSchema();
   await syncCampaignStatuses();
   const sales = await prisma.$queryRaw<any[]>`
-    SELECT id, name, starts_at, ends_at, banner_text, banner_color, campaign_status
+    SELECT id, name, starts_at, ends_at, banner_text, banner_color, banner_config, campaign_status
     FROM flash_sales
     WHERE campaign_status = 'scheduled' AND is_active = TRUE AND starts_at > ${now}
     ORDER BY starts_at ASC
@@ -617,10 +619,11 @@ export async function fetchUpcomingSales(now: Date, limit = 3): Promise<any[]> {
 }
 
 export async function fetchSaleById(saleId: string): Promise<any | null> {
+  await ensureFlashSaleSchema();
   const sales = await prisma.$queryRawUnsafe<any[]>(`
     SELECT
       fs.id, fs.name, fs.discount_type, fs.discount_value,
-      fs.starts_at, fs.ends_at, fs.banner_text, fs.banner_color,
+      fs.starts_at, fs.ends_at, fs.banner_text, fs.banner_color, fs.banner_config,
       fs.is_active, fs.campaign_status,
       ${ITEMS_AGG}
     FROM flash_sales fs
