@@ -375,7 +375,7 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
   const baseCompareAt =
     matchedVariant?.compareAtPrice ??
     product.pricing?.retail?.compareAt ??
-    product.pricing?.retail?.compareAtPrice ??
+    (product.pricing?.retail as any)?.compareAtPrice ??
     (product as any).compareAtPrice ??
     null;
   const pdpDiscountPct =
