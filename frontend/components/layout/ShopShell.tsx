@@ -55,7 +55,7 @@ export default function ShopShell({
           <NavigationLoadingOverlay />
         </Suspense>
         <Header initialFlashSale={initialFlashSale} />
-        <main className="flex-1 pb-16 md:pb-0">{children}</main>
+        <main className="flex-1">{children}</main>
         <Footer initialSettings={initialSiteSettings} />
         <CartBootstrap />
         <FloatingCartButton />

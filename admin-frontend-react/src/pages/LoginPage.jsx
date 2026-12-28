@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { adminApi, sanitizeAdminApiStorage } from "../lib/api";
 import { clearSession } from "../lib/auth";
 import TwoFaSetupDisplay from "../components/TwoFaSetupDisplay";
+import AdminAppDownloadBadges from "../components/AdminAppDownloadBadges";
 
 const STEPS = {
   credentials: "credentials",
@@ -685,6 +686,8 @@ export default function LoginPage({ onLogin, loading }) {
               )}
               </div>
             </div>
+
+            <AdminAppDownloadBadges className="mt-4" />
 
             <p className="text-center text-[11px] uppercase tracking-[0.18em] text-[#4B004B]/45">
               © 2026 Blooming Buy · Quality &amp; Integrity

@@ -8,6 +8,7 @@ import LanguageSelect from '@/components/shared/LanguageSelect';
 import Logo from '@/components/shared/Logo';
 import LiveChatLink from '@/components/chat/LiveChatLink';
 import { ThreadsIcon } from '@/components/shared/ThreadsIcon';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import {
@@ -301,6 +302,9 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
               <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#3730A3]">Soon</span>
             </span>
           </div>
+
+          {/* Mobile App Download Badges (App Store & Google Play Direct APK) */}
+          <AppStoreBadges className="mb-6" />
 
           <div className="mb-8 rounded-2xl border border-[#E5D3B3] bg-white/95 p-4 shadow-[0_12px_30px_-14px_rgba(75,0,75,0.16)] sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

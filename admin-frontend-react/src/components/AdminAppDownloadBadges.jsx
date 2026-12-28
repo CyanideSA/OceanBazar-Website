@@ -1,0 +1,115 @@
+import React from "react";
+import { FiSmartphone } from "react-icons/fi";
+
+export const ADMIN_ANDROID_APK_URL = "https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk";
+
+/**
+ * Official-style App Store & Google Play download badges for Blooming Buy Admin CRM.
+ * - Google Play / Android links directly to the signed Admin CRM APK (eligible for in-app updates).
+ * - App Store / iOS remains open and clickable with blank link for now.
+ */
+export default function AdminAppDownloadBadges({
+  compact = false,
+  dark = false,
+  androidHref = ADMIN_ANDROID_APK_URL,
+  iosHref = "",
+  className = "",
+}) {
+  return (
+    <div
+      className={`rounded-2xl border ${
+        dark
+          ? "border-crm-border bg-crm-bg p-3.5"
+          : "border-[#E5D3B3] bg-gradient-to-r from-[#FFFDF9] via-white to-[#FDF4FF] p-4 shadow-[0_10px_28px_-14px_rgba(75,0,75,0.20)]"
+      } ${className}`}
+      data-ob-admin-app-downloads="1"
+    >
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div className="flex items-center justify-center gap-2.5">
+          <span
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#F2E4C6]/60 text-[#FDE047] shadow-sm"
+            style={{ background: "linear-gradient(135deg, #4B004B 0%, #830283 55%, #C2185B 100%)" }}
+          >
+            <FiSmartphone size={15} />
+          </span>
+          <div className="text-left">
+            <p className={`text-xs font-extrabold ${dark ? "text-crm-text-bright" : "text-[#4B004B]"}`}>
+              Blooming Buy Admin CRM App
+            </p>
+            {!compact && (
+              <p className={`text-[11px] ${dark ? "text-crm-text-dim" : "text-[#5E4863]"}`}>
+                Instant order alerts, courier booking &amp; in-app updates
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {/* App Store Badge — open button, blank link for now */}
+          <a
+            href={iosHref || undefined}
+            onClick={(e) => {
+              if (!iosHref) e.preventDefault();
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label="Download Admin CRM on the App Store"
+            className="relative inline-flex h-[44px] min-w-[144px] cursor-pointer items-center gap-2.5 overflow-hidden rounded-[10px] border border-[#A6A6A6]/85 bg-[#050507] px-3 text-white shadow-[0_8px_18px_-8px_rgba(15,10,24,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#E5D3B3] active:scale-[0.98]"
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.11] to-transparent"
+            />
+            <svg
+              className="relative z-10 h-[22px] w-[20px] shrink-0 fill-white"
+              viewBox="0 0 24 28"
+              aria-hidden="true"
+            >
+              <path d="M19.66 14.84c-.03-2.96 2.42-4.39 2.53-4.46-1.38-2.02-3.53-2.29-4.29-2.32-1.82-.19-3.56 1.07-4.49 1.07-.93 0-2.36-1.05-3.88-1.02-1.99.03-3.83 1.16-4.86 2.95-2.08 3.61-.53 8.95 1.49 11.88.99 1.43 2.17 3.04 3.72 2.98 1.5-.06 2.06-.97 3.87-.97 1.81 0 2.32.97 3.9.94 1.61-.03 2.63-1.46 3.61-2.89 1.14-1.66 1.61-3.27 1.64-3.35-.04-.02-3.21-1.23-3.24-4.81zM16.71 6.13c.82-1 1.38-2.39 1.23-3.78-1.19.05-2.63.79-3.48 1.79-.76.88-1.43 2.29-1.25 3.65 1.33.1 2.68-.67 3.5-1.66z" />
+            </svg>
+            <span className="relative z-10 flex flex-col items-start leading-none">
+              <span className="text-[8.5px] font-medium tracking-[0.02em] text-white/90">
+                Download on the
+              </span>
+              <span className="mt-0.5 text-[15px] font-semibold tracking-[-0.02em] text-white">
+                App Store
+              </span>
+            </span>
+          </a>
+
+          {/* Google Play Badge — direct signed Admin CRM APK download */}
+          <a
+            href={androidHref}
+            download="BloomingBuy-AdminCRM.apk"
+            aria-label="Get Admin CRM on Google Play (Download Android APK)"
+            className="relative inline-flex h-[44px] min-w-[148px] items-center gap-2.5 overflow-hidden rounded-[10px] border border-[#A6A6A6]/85 bg-[#050507] px-3 text-white shadow-[0_8px_18px_-8px_rgba(15,10,24,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#FDE047] active:scale-[0.98]"
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.11] to-transparent"
+            />
+            <svg
+              className="relative z-10 h-[21px] w-[20px] shrink-0"
+              viewBox="0 0 24 26"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path d="M1.2 1.1C.85 1.48.65 2.06.65 2.82v20.36c0 .76.2 1.34.55 1.72l.1.09L13.1 13.2v-.4L1.3 1.01l-.1.09z" fill="#00D2FF" />
+              <path d="M17.04 17.14L13.1 13.2v-.4l3.94-3.94.09.05 4.66 2.65c1.33.76 1.33 2 0 2.76l-4.66 2.65-.09.07z" fill="#FFC900" />
+              <path d="M17.13 17.07L13.1 13.04 1.2 24.94c.44.46 1.16.52 1.98.06l13.95-7.93z" fill="#FF3A44" />
+              <path d="M17.13 8.93L3.18 1C2.36.54 1.64.6 1.2 1.06l11.9 11.9 4.03-4.03z" fill="#00F076" />
+            </svg>
+            <span className="relative z-10 flex flex-col items-start leading-none">
+              <span className="text-[8.5px] font-semibold uppercase tracking-[0.06em] text-white/90">
+                GET IT ON
+              </span>
+              <span className="mt-0.5 text-[14.5px] font-semibold tracking-[-0.02em] text-white">
+                Google Play
+              </span>
+            </span>
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

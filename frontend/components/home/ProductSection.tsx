@@ -27,7 +27,7 @@ function sectionToCollectionSlug(key: SectionKey): string {
 /**
  * Exact Phone vs Desktop Grid Matrix per section:
  * - featured:  Phone 2×4 (8)  | Desktop 5×3 (15)
- * - bestRated: Phone 3×4 (12) | Desktop 3×3 (9)
+ * - bestRated: Phone 3×3 (9)  | Desktop 4×4 (16)
  * - trending:  Horizontal cards (9)
  * Plus exactly ONE prominent "Show More" button per section.
  */
@@ -37,6 +37,7 @@ function getSectionGridConfig(titleKey: SectionKey, cardVariant: 'vertical' | 'h
       maxItems: 9,
       mobileCount: 9,
       desktopCount: 9,
+      desktopBp: 'md' as 'md' | 'lg',
       compact: false,
       gridClass: 'grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3 lg:gap-5',
     };
@@ -46,6 +47,7 @@ function getSectionGridConfig(titleKey: SectionKey, cardVariant: 'vertical' | 'h
       maxItems: 15,
       mobileCount: 8,   // Phone: 2 cols × 4 rows = 8
       desktopCount: 15, // Desktop: 5 cols × 3 rows = 15
+      desktopBp: 'md' as 'md' | 'lg',
       compact: false,
       gridClass: 'grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-5 lg:gap-4',
     };
@@ -53,27 +55,34 @@ function getSectionGridConfig(titleKey: SectionKey, cardVariant: 'vertical' | 'h
   if (titleKey === 'bestRated') {
     return {
       maxItems: 16,
-      mobileCount: 16,  // Phone: 2 cols × 8 rows (or 4×4 on tablet/desktop) = 16
+      mobileCount: 9,   // Phone: 3 cols × 3 rows = 9 + Show More button
       desktopCount: 16, // Desktop: 4 cols × 4 rows = 16 + Show More button
+      desktopBp: 'lg' as 'md' | 'lg',
       compact: true,
-      gridClass: 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3.5 lg:grid-cols-4 lg:gap-4',
+      gridClass: 'grid grid-cols-3 gap-2 sm:gap-3.5 lg:grid-cols-4 lg:gap-4',
     };
   }
   return {
     maxItems: 12,
     mobileCount: 8,
     desktopCount: 12,
+    desktopBp: 'md' as 'md' | 'lg',
     compact: false,
     gridClass: 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-5',
   };
 }
 
-function getResponsiveItemVisibility(idx: number, mobileCount: number, desktopCount: number): string {
+function getResponsiveItemVisibility(
+  idx: number,
+  mobileCount: number,
+  desktopCount: number,
+  desktopBp: 'md' | 'lg' = 'md',
+): string {
   const showMobile = idx < mobileCount;
   const showDesktop = idx < desktopCount;
   if (showMobile && showDesktop) return '';
-  if (!showMobile && showDesktop) return 'hidden md:block';
-  if (showMobile && !showDesktop) return 'md:hidden';
+  if (!showMobile && showDesktop) return desktopBp === 'lg' ? 'hidden lg:block' : 'hidden md:block';
+  if (showMobile && !showDesktop) return desktopBp === 'lg' ? 'lg:hidden' : 'md:hidden';
   return 'hidden';
 }
 
@@ -195,7 +204,7 @@ export default function ProductSection({
         {showSkeleton ? (
           <div className={cfg.gridClass}>
             {Array.from({ length: cfg.maxItems }).map((_, i) => (
-              <div key={`sk-${i}`} className={getResponsiveItemVisibility(i, cfg.mobileCount, cfg.desktopCount)}>
+              <div key={`sk-${i}`} className={getResponsiveItemVisibility(i, cfg.mobileCount, cfg.desktopCount, cfg.desktopBp)}>
                 <SkeletonCard horizontal={isHorizontal} />
               </div>
             ))}
@@ -203,7 +212,7 @@ export default function ProductSection({
         ) : (
           <div className={cfg.gridClass}>
             {displayed.map((p, idx) => (
-              <div key={p.id} className={getResponsiveItemVisibility(idx, cfg.mobileCount, cfg.desktopCount)}>
+              <div key={p.id} className={getResponsiveItemVisibility(idx, cfg.mobileCount, cfg.desktopCount, cfg.desktopBp)}>
                 <ProductCard product={p} variant={cardVariant} compact={cfg.compact} />
               </div>
             ))}

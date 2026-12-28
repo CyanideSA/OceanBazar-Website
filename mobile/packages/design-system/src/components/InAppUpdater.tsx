@@ -114,10 +114,14 @@ export function MandatoryUpdateGate({
       return;
     }
 
+    const isAdminApp = appName.toLowerCase().includes('admin');
+    const fallbackAndroidUrl = isAdminApp
+      ? 'https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk'
+      : 'https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk';
     const url =
       Platform.OS === 'ios'
         ? release?.appStoreUrl || 'https://bloomingbuy.shop'
-        : release?.playStoreUrl || 'https://play.google.com/store/apps/details?id=com.bloomingbuy.store';
+        : release?.playStoreUrl || fallbackAndroidUrl;
     void Linking.openURL(url);
   };
 
@@ -254,10 +258,14 @@ export function InAppUpdaterCard({
   };
 
   const openStore = () => {
+    const isAdminApp = appName.toLowerCase().includes('admin');
+    const fallbackAndroidUrl = isAdminApp
+      ? 'https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk'
+      : 'https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk';
     const url =
       Platform.OS === 'ios'
         ? release?.appStoreUrl || 'https://bloomingbuy.shop'
-        : release?.playStoreUrl || 'https://play.google.com/store/apps/details?id=com.bloomingbuy.store';
+        : release?.playStoreUrl || fallbackAndroidUrl;
     void Linking.openURL(url);
   };
 

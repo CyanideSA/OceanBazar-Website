@@ -69,7 +69,7 @@ export default function HomeBloomPointsSection() {
 
   return (
     <section
-      className="relative overflow-hidden py-12 sm:py-16"
+      className="relative overflow-x-clip py-7 pb-9 sm:py-14"
       data-ob-bloom-points-home="1"
     >
       <style>{`
@@ -87,7 +87,7 @@ export default function HomeBloomPointsSection() {
 
       <div className="container-tight">
         <div
-          className="relative overflow-hidden rounded-[32px] border-2 border-[#E9C98E] p-5 text-white shadow-[0_28px_72px_-16px_rgba(75,0,75,0.52)] sm:p-8 lg:p-11"
+          className="relative overflow-hidden rounded-[28px] border-2 border-[#E9C98E] p-5 text-white shadow-[0_18px_40px_-14px_rgba(75,0,75,0.34)] sm:rounded-[32px] sm:p-8 lg:p-11"
           style={{
             background:
               'linear-gradient(125deg, #2D0036 0%, #5B0268 40%, #9E0E6F 75%, #D9266E 100%)',

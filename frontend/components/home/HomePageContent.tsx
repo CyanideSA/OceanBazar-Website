@@ -71,7 +71,7 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
       {/* Mid-Page Hero Slide #1 (After Featured Products, Before Best Rated) */}
       <HeroSection initial={heroMid1Initial} slot="mid1" initialSlideOffset={0} />
 
-      {/* Best Rated: Phone 3×4 (12) | Desktop 3×3 (9) + Show More */}
+      {/* Best Rated: Phone 3×3 (9) | Desktop 4×4 (16) + Show More */}
       <ProductSection titleKey="bestRated" initialProducts={catalog?.sections?.bestRated?.products} cardVariant="vertical" />
 
       {/* Mid-Page Hero Slide #2 (After Best Rated, Before Top Trending) */}

@@ -4,6 +4,7 @@ import { FiLock, FiSave, FiUser, FiX } from "react-icons/fi";
 import { adminApi } from "../lib/api";
 import { useToast } from "./ToastProvider";
 import AdminProfileAvatar from "./AdminProfileAvatar";
+import AdminAppDownloadBadges from "./AdminAppDownloadBadges";
 
 export default function AdminAccountModal({ open, onClose, admin, onAdminUpdate }) {
   const toast = useToast();
@@ -304,6 +305,11 @@ export default function AdminAccountModal({ open, onClose, admin, onAdminUpdate 
               </div>
             </form>
           )}
+
+          {/* Admin CRM Mobile App Download Badges */}
+          <div className="border-t border-crm-border pt-4">
+            <AdminAppDownloadBadges dark compact />
+          </div>
         </div>
       </div>
     </div>
