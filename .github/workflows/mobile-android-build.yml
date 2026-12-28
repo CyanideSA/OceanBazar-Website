@@ -100,14 +100,32 @@ jobs:
             if (!txt.includes("MYAPP_UPLOAD_STORE_FILE")) {
               txt = txt.replace(
                 /signingConfigs\s*\{/,
-                `signingConfigs {\n        release {\n            storeFile file("release.keystore")\n            storePassword System.getenv("ANDROID_STORE_PASSWORD")\n            keyAlias System.getenv("ANDROID_KEY_ALIAS")\n            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n        }`
+                `signingConfigs {\n        release {\n            storeFile file("release.keystore")\n            storePassword System.getenv("ANDROID_STORE_PASSWORD")\n            keyAlias System.getenv("ANDROID_KEY_ALIAS")\n            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n            enableV1Signing true\n            enableV2Signing true\n            enableV3Signing true\n        }`
               );
               txt = txt.replace(
                 /(release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/,
                 "$1signingConfig signingConfigs.release"
               );
               fs.writeFileSync(p, txt, "utf8");
-              console.log("Patched android/app/build.gradle with release signingConfig.");
+              console.log("Patched android/app/build.gradle with release signingConfig (v1+v2+v3).");
+            }
+          '
+
+      - name: Ensure debug fallback also enables v1 + v2 + v3 signing
+        if: env.USE_RELEASE_SIGNING != 'true'
+        working-directory: mobile/apps/${{ inputs.app }}/android/app
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "build.gradle";
+            let txt = fs.readFileSync(p, "utf8");
+            if (!txt.includes("enableV1Signing")) {
+              txt = txt.replace(
+                /(debug\s*\{[^}]*keyPassword[^\n]*\n)/,
+                "$1            enableV1Signing true\n            enableV2Signing true\n            enableV3Signing true\n"
+              );
+              fs.writeFileSync(p, txt, "utf8");
+              console.log("Patched debug signingConfig with v1+v2+v3.");
             }
           '
 

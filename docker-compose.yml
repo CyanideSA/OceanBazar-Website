@@ -434,6 +434,7 @@ services:
       - ./nginx/nginx-ip-default.conf:/etc/nginx/nginx-ip-default.conf:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
       - ./nginx/certbot-www:/var/www/certbot:ro
+      - ./nginx/downloads:/var/www/downloads:ro
       - ./content-id-frontend/dist:/var/www/contentid:ro
     depends_on:
       - web
