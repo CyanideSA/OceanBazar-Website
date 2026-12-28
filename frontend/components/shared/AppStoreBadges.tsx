@@ -1,14 +1,14 @@
 'use client';
 
 import { useLocale } from 'next-intl';
-import { Smartphone, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
-export const STOREFRONT_ANDROID_APK_URL = 'https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk';
+export const STOREFRONT_ANDROID_APK_URL = 'https://bloomingbuy.shop/downloads/blooming_buy.v1.0.0.apk';
 
 /**
- * Official-style App Store & Google Play download badges (high-commercial black badges with crisp metallic border).
- * - Google Play / Android downloads the live signed Storefront APK directly.
- * - App Store / iOS stays open and visible with blank link for now (per business requirement).
+ * Official-style App Store & Google Play download badges with the authentic Blooming Buy App Icon.
+ * - Google Play / Android downloads the live versioned Storefront APK (or opens Play Store URL from Settings).
+ * - App Store / iOS stays open and visible with blank link until configured in Admin CRM Settings.
  */
 export default function AppStoreBadges({
   androidHref = STOREFRONT_ANDROID_APK_URL,
@@ -25,6 +25,7 @@ export default function AppStoreBadges({
   const cleanAndroid = (androidHref || STOREFRONT_ANDROID_APK_URL).trim();
   const cleanIos = (iosHref || '').trim();
   const androidIsApk = /\.apk(\?|$)/i.test(cleanAndroid);
+  const apkFilename = cleanAndroid.split('/').pop()?.split('?')[0] || 'blooming_buy.v1.0.0.apk';
 
   return (
     <div
@@ -32,13 +33,16 @@ export default function AppStoreBadges({
       data-ob-app-downloads="1"
     >
       <div className="flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
-        <div className="flex flex-col items-center gap-1 sm:flex-row sm:items-center sm:gap-3.5">
-          <span
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#F2E4C6] text-[#FDE047] shadow-[0_10px_22px_-8px_rgba(131,2,131,0.55)]"
-            style={{ background: 'linear-gradient(135deg, #4B004B 0%, #830283 55%, #C2185B 100%)' }}
-          >
-            <Smartphone className="h-5 w-5" />
-          </span>
+        <div className="flex flex-col items-center gap-2.5 sm:flex-row sm:items-center sm:gap-3.5">
+          {/* Authentic Blooming Buy Mobile App Icon */}
+          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[15px] border-2 border-[#E5D3B3] bg-[#FAF8F4] shadow-[0_10px_24px_-8px_rgba(75,0,75,0.38)] ring-2 ring-white">
+            <img
+              src="/brand/storefront-app-icon.png"
+              alt="Blooming Buy Mobile App Icon"
+              className="h-full w-full object-cover"
+              loading="lazy"
+            />
+          </div>
           <div>
             <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#4B004B]">
               <span>{isBn ? 'ব্লুমিং বাই মোবাইল অ্যাপ ডাউনলোড করুন' : 'Get the Blooming Buy App'}</span>
@@ -90,7 +94,7 @@ export default function AppStoreBadges({
           {/* Google Play Badge — direct APK download or Play Store URL from Admin CRM Settings */}
           <a
             href={cleanAndroid}
-            download={androidIsApk ? 'BloomingBuy-Storefront.apk' : undefined}
+            download={androidIsApk ? apkFilename : undefined}
             target={androidIsApk ? undefined : '_blank'}
             rel={androidIsApk ? undefined : 'noopener noreferrer'}
             aria-label="Get it on Google Play (Download Android App)"

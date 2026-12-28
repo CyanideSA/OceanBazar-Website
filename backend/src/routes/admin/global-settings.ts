@@ -175,9 +175,9 @@ function buildUpdateData(body: Record<string, unknown>): { ok: true; data: Recor
 }
 
 const DEFAULT_APP_DOWNLOAD = {
-  storefrontAndroidUrl: 'https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk',
+  storefrontAndroidUrl: 'https://bloomingbuy.shop/downloads/blooming_buy.v1.0.0.apk',
   storefrontIosUrl: '',
-  adminAndroidUrl: 'https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk',
+  adminAndroidUrl: 'https://bloomingbuy.shop/downloads/blooming_buy_admin.v1.0.0.apk',
   adminIosUrl: '',
 };
 

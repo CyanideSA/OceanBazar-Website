@@ -110,9 +110,9 @@ export default function GlobalSettingsPage() {
     logoDarkUrl: "", logoLightUrl: "",
     showProductReviews: false,
     useDisplayOrderBoost: true,
-    storefrontAndroidUrl: "https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk",
+    storefrontAndroidUrl: "https://bloomingbuy.shop/downloads/blooming_buy.v1.0.0.apk",
     storefrontIosUrl: "",
-    adminAndroidUrl: "https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk",
+    adminAndroidUrl: "https://bloomingbuy.shop/downloads/blooming_buy_admin.v1.0.0.apk",
     adminIosUrl: ""
   });
   const [logoUploading, setLogoUploading] = useState(null);
@@ -144,9 +144,9 @@ export default function GlobalSettingsPage() {
         logoDarkUrl: d.logoDarkUrl || "", logoLightUrl: d.logoLightUrl || "",
         showProductReviews: Boolean(d.showProductReviews ?? d.show_product_reviews ?? false),
         useDisplayOrderBoost: (d.useDisplayOrderBoost ?? d.use_display_order_boost) !== false,
-        storefrontAndroidUrl: d.appDownload?.storefrontAndroidUrl ?? "https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk",
+        storefrontAndroidUrl: d.appDownload?.storefrontAndroidUrl ?? "https://bloomingbuy.shop/downloads/blooming_buy.v1.0.0.apk",
         storefrontIosUrl: d.appDownload?.storefrontIosUrl ?? "",
-        adminAndroidUrl: d.appDownload?.adminAndroidUrl ?? "https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk",
+        adminAndroidUrl: d.appDownload?.adminAndroidUrl ?? "https://bloomingbuy.shop/downloads/blooming_buy_admin.v1.0.0.apk",
         adminIosUrl: d.appDownload?.adminIosUrl ?? ""
       });
       setSf({
@@ -462,7 +462,7 @@ export default function GlobalSettingsPage() {
                           className="crm-input text-xs font-mono"
                           value={form.storefrontAndroidUrl}
                           onChange={(e) => setForm({ ...form, storefrontAndroidUrl: e.target.value })}
-                          placeholder="https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk"
+                          placeholder="https://bloomingbuy.shop/downloads/blooming_buy.v1.0.0.apk"
                           disabled={!canEdit}
                         />
                       </div>
@@ -493,7 +493,7 @@ export default function GlobalSettingsPage() {
                           className="crm-input text-xs font-mono"
                           value={form.adminAndroidUrl}
                           onChange={(e) => setForm({ ...form, adminAndroidUrl: e.target.value })}
-                          placeholder="https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk"
+                          placeholder="https://bloomingbuy.shop/downloads/blooming_buy_admin.v1.0.0.apk"
                           disabled={!canEdit}
                         />
                       </div>

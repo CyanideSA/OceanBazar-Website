@@ -88,7 +88,7 @@ router.get('/settings', async (_req: Request, res: Response) => {
       storefrontAndroidUrl:
         rawAppDownload.storefrontAndroidUrl !== undefined && rawAppDownload.storefrontAndroidUrl !== null
           ? String(rawAppDownload.storefrontAndroidUrl).trim()
-          : 'https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk',
+          : 'https://bloomingbuy.shop/downloads/blooming_buy.v1.0.0.apk',
       storefrontIosUrl:
         rawAppDownload.storefrontIosUrl !== undefined && rawAppDownload.storefrontIosUrl !== null
           ? String(rawAppDownload.storefrontIosUrl).trim()
@@ -96,7 +96,7 @@ router.get('/settings', async (_req: Request, res: Response) => {
       adminAndroidUrl:
         rawAppDownload.adminAndroidUrl !== undefined && rawAppDownload.adminAndroidUrl !== null
           ? String(rawAppDownload.adminAndroidUrl).trim()
-          : 'https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk',
+          : 'https://bloomingbuy.shop/downloads/blooming_buy_admin.v1.0.0.apk',
       adminIosUrl:
         rawAppDownload.adminIosUrl !== undefined && rawAppDownload.adminIosUrl !== null
           ? String(rawAppDownload.adminIosUrl).trim()

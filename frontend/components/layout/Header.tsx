@@ -63,6 +63,8 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
 
   const headerWrapRef = useRef<HTMLDivElement>(null);
   const guestNotifRef = useRef<HTMLDivElement>(null);
+  const drawerScrollRef = useRef<HTMLDivElement>(null);
+  const savedScrollYRef = useRef<number>(0);
 
   // Dynamically measure fixed header height so content never overlaps underneath
   useEffect(() => {
@@ -85,16 +87,85 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Rock-solid mobile scroll lock: freezes html + body at exact scrollY and blocks
+  // iOS Safari / Android Chrome touch scroll-chaining so the homepage behind NEVER scrolls
+  // or hijacks menu scrolling.
   useEffect(() => {
-    if (mobileMenuOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
+    const locked = mobileMenuOpen || megaMobile;
+    if (!locked) return;
+
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    savedScrollYRef.current = scrollY;
+
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyLeft = body.style.left;
+    const prevBodyRight = body.style.right;
+    const prevBodyWidth = body.style.width;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overscrollBehavior = 'none';
+
+    let touchStartY = 0;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        touchStartY = e.touches[0].clientY;
+      }
     };
-  }, [mobileMenuOpen]);
+    const onTouchMove = (e: TouchEvent) => {
+      // If CategoryMegaMenu mobile sheet is open on top, let its own scroll container handle touches
+      if (megaMobile) return;
+      const scroller = drawerScrollRef.current;
+      const target = e.target as Node | null;
+      if (!scroller || !target || !scroller.contains(target)) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      const canScroll = scroller.scrollHeight > scroller.clientHeight + 1;
+      if (!canScroll) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      const currentY = e.touches[0]?.clientY ?? touchStartY;
+      const deltaY = currentY - touchStartY;
+      const atTop = scroller.scrollTop <= 0;
+      const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+      if ((atTop && deltaY > 0) || (atBottom && deltaY < 0)) {
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+
+    document.addEventListener('touchstart', onTouchStart, { passive: true });
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+
+    return () => {
+      document.removeEventListener('touchstart', onTouchStart);
+      document.removeEventListener('touchmove', onTouchMove);
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.left = prevBodyLeft;
+      body.style.right = prevBodyRight;
+      body.style.width = prevBodyWidth;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+      window.scrollTo(0, savedScrollYRef.current);
+    };
+  }, [mobileMenuOpen, megaMobile]);
 
   // Close transient popovers on navigation
   useEffect(() => {
@@ -533,7 +604,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
           ════════════════════════════════════════════════════════════════ */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-[60] backdrop-blur-[2px] transition-opacity"
+          className="fixed inset-0 z-[60] touch-none overscroll-none backdrop-blur-[2px] transition-opacity"
           style={{ backgroundColor: 'rgba(29, 11, 36, 0.48)' }}
           aria-hidden="true"
           onClick={closeAll}
@@ -542,9 +613,9 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
 
       <div
         className={cn(
-          'fixed inset-y-0 left-0 z-[65] flex w-[min(85vw,340px)] flex-col border-r border-[#E5D3B3] bg-[#FAF8F4] shadow-[16px_0_48px_-12px_rgba(75,0,75,0.34)]',
+          'fixed top-0 left-0 z-[65] flex h-[100dvh] max-h-[100dvh] w-[min(85vw,340px)] flex-col overflow-hidden overscroll-none border-r border-[#E5D3B3] bg-[#FAF8F4] shadow-[16px_0_48px_-12px_rgba(75,0,75,0.34)]',
           'transition-transform duration-300 ease-in-out',
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full',
+          mobileMenuOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none',
         )}
         aria-label="Site navigation menu"
         role="dialog"
@@ -552,7 +623,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
         data-ob-menu-drawer="1"
       >
         {/* Clean Light Drawer Header — NO Logo, NO Gradient */}
-        <div className="flex items-center justify-between border-b border-[#E5D3B3] bg-white px-4 py-3.5">
+        <div className="flex shrink-0 touch-none items-center justify-between border-b border-[#E5D3B3] bg-white px-4 py-3.5">
           <span className="text-base font-extrabold tracking-tight text-[#4B004B]">
             {isBn ? 'মেনু' : 'Menu'}
           </span>
@@ -566,8 +637,12 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
           </button>
         </div>
 
-        {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto">
+        {/* Drawer Body — strictly self-contained vertical scroll with overscroll trap */}
+        <div
+          ref={drawerScrollRef}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y pb-[calc(2rem+env(safe-area-inset-bottom,0px))]"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           {/* Categories Drawer trigger — right on spot in Menu Bar on Phone view */}
           <div className="border-b border-[#EFE1C6] p-3 md:hidden" data-ob-menu-categories="1">
             <button
