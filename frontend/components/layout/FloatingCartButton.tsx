@@ -38,7 +38,7 @@ export default function FloatingCartButton() {
       type="button"
       onClick={() => setOpen(true)}
       className={cn(
-        'bb-cart-jump fixed right-0 top-1/2 z-[45]',
+        'bb-cart-jump fixed right-0 top-1/2 z-[45] print:hidden',
         'flex flex-col items-center gap-1 rounded-l-2xl px-3 py-3.5 text-white',
         'border-2 border-r-0 border-[#F2E4C6]/80',
         'shadow-[0_14px_34px_-4px_rgba(75,0,75,0.65),0_6px_16px_rgba(217,38,110,0.42)]',

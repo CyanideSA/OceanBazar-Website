@@ -88,7 +88,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
 
   return (
     <footer
-      className="relative overflow-hidden border-t border-[#e5d5bc] bg-gradient-to-b from-[#fbf9f7] via-[#faf6f2] to-[#f6efe8] text-[#201428] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]"
+      className="relative overflow-hidden border-t border-[#e5d5bc] bg-gradient-to-b from-[#fbf9f7] via-[#faf6f2] to-[#f6efe8] text-[#201428] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] print:hidden"
       data-ob-footer="visible"
     >
       <style>{`

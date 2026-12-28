@@ -15,7 +15,7 @@ export default function CompareDock() {
 
   return (
     <div className={cn(
-      'fixed bottom-20 left-1/2 z-50 -translate-x-1/2 md:bottom-6',
+      'fixed bottom-20 left-1/2 z-50 -translate-x-1/2 md:bottom-6 print:hidden',
       'flex items-center gap-3 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-2xl backdrop-blur-md',
       'animate-in slide-in-from-bottom-4 duration-300',
     )}>

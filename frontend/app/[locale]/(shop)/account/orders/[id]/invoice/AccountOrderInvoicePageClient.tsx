@@ -65,15 +65,16 @@ type BizSettings = {
   registeredAddress?: string;
   contactAddress?: string;
   supportEmail?: string;
+  supportPhone?: string;
   tradeLicenseNo?: string;
   tinNumber?: string;
   logoLightUrl?: string;
   logoDarkUrl?: string;
 };
 
-/** Printable A4 sheet dimensions (210x297mm with 10mm page margin) at 96dpi */
-const PRINT_WIDTH_PX = 718;
-const PRINT_HEIGHT_PX = 1046;
+/** Full A4 portrait at 96dpi (210mm x 297mm) */
+const A4_WIDTH_PX = 794;
+const A4_HEIGHT_PX = 1122;
 
 function formatPaymentMethod(method?: string): string {
   const m = String(method || '').toLowerCase();
@@ -85,6 +86,20 @@ function formatPaymentMethod(method?: string): string {
 function formatStatus(status?: string): string {
   const s = String(status || 'pending').toLowerCase();
   return s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function buildInvoicePdfFilenameBase(order: OrderDetail): string {
+  const cleanNum = String(order.orderNumber || order.id || '')
+    .replace(/^#/, '')
+    .replace(/[\\/:*?"<>|]/g, '')
+    .trim();
+  let datePart = '';
+  try {
+    datePart = format(new Date(order.createdAt), 'yyyy-MM-dd');
+  } catch {
+    datePart = format(new Date(), 'yyyy-MM-dd');
+  }
+  return `blooming_buy_#${cleanNum}_${datePart}`;
 }
 
 function InvoiceContent() {
@@ -105,11 +120,14 @@ function InvoiceContent() {
     const el = sheetRef.current;
     if (!el) return;
     const prevWidth = el.style.width;
+    const prevHeight = el.style.height;
     el.style.setProperty('--print-scale', '1');
-    el.style.width = `${PRINT_WIDTH_PX}px`;
+    el.style.width = `${A4_WIDTH_PX}px`;
+    el.style.height = 'auto';
     const contentHeight = el.scrollHeight;
     el.style.width = prevWidth;
-    const scale = contentHeight > PRINT_HEIGHT_PX ? PRINT_HEIGHT_PX / contentHeight : 1;
+    el.style.height = prevHeight;
+    const scale = contentHeight > A4_HEIGHT_PX ? A4_HEIGHT_PX / contentHeight : 1;
     el.style.setProperty('--print-scale', String(Math.max(0.55, Math.min(1, scale))));
   }, []);
 
@@ -132,15 +150,24 @@ function InvoiceContent() {
       .finally(() => setLoading(false));
   }, [orderId, isGuestMode, guestToken]);
 
+  // Set exact PDF filename (`blooming_buy_#<OrderNumber>_<OrderDate>.pdf`) via document.title
   useEffect(() => {
     if (loading || !order) return;
+    const prevTitle = document.title;
+    const pdfBase = buildInvoicePdfFilenameBase(order);
+    document.title = pdfBase;
     fitToOnePage();
-    const onBeforePrint = () => fitToOnePage();
+
+    const onBeforePrint = () => {
+      document.title = pdfBase;
+      fitToOnePage();
+    };
     window.addEventListener('beforeprint', onBeforePrint);
     window.addEventListener('resize', fitToOnePage);
     return () => {
       window.removeEventListener('beforeprint', onBeforePrint);
       window.removeEventListener('resize', fitToOnePage);
+      document.title = prevTitle;
     };
   }, [loading, order, fitToOnePage]);
 
@@ -190,73 +217,106 @@ function InvoiceContent() {
   const gross = Number(order.subtotal) || 0;
   const discount = Number(order.discount) || 0;
   const obDiscount = Number(order.obDiscount) || 0;
-  const vat = Number(order.gst) || 0;
   const shipping = Number(order.shippingFee) || 0;
-  const legacyServiceFee = Number(order.serviceFee) || 0;
   const payFee = Number(order.paymentProcessingFee ?? order.payment_processing_fee_amount ?? 0);
   const total = Number(order.total) || 0;
 
-  const afterDiscount = Math.max(0, gross - discount);
-  const inclusiveExpected = afterDiscount + shipping + legacyServiceFee + payFee - obDiscount;
-  const exclusiveExpected = afterDiscount + vat + shipping + legacyServiceFee + payFee - obDiscount;
-  const vatInclusive =
-    vat <= 0 ? true : Math.abs(inclusiveExpected - total) <= Math.abs(exclusiveExpected - total);
-
-  const taxableBase = vatInclusive ? Math.max(0, afterDiscount - vat) : afterDiscount;
-  const vatRatePct = taxableBase > 0 && vat > 0 ? (vat / taxableBase) * 100 : 0;
-  const vatRateLabel = vatRatePct > 0 ? (Number.isInteger(Number(vatRatePct.toFixed(1))) ? String(Math.round(vatRatePct)) : vatRatePct.toFixed(1)) : '';
+  // Transparently account for any legacy service/COD fee on older orders so totals always sum exactly
+  const baseSum = Math.max(0, gross - discount - obDiscount) + shipping + payFee;
+  const explicitServiceFee = Number(order.serviceFee) || 0;
+  const otherFee = explicitServiceFee > 0 ? explicitServiceFee : Math.max(0, Math.round(total - baseSum));
 
   const isPaid = String(order.paymentStatus || '').toLowerCase() === 'paid';
   const backHref = isGuestMode
     ? `/${locale}/account/orders/${orderId}?guest=1&token=${encodeURIComponent(guestToken)}`
     : `/${locale}/account/orders/${orderId}`;
+  const pdfFilenameBase = buildInvoicePdfFilenameBase(order);
 
   return (
-    <div className="min-h-screen bg-[#F5F1EA] pb-12 print:min-h-0 print:bg-white print:pb-0">
+    <div className="invoice-page-root min-h-screen bg-[#F5F1EA] pb-12 print:min-h-0 print:bg-white print:pb-0">
       <style>{`
-        @page { size: A4 portrait; margin: 10mm; }
+        @page {
+          size: A4 portrait;
+          margin: 0;
+        }
         @media print {
           html, body {
+            width: 210mm !important;
+            height: 297mm !important;
+            max-height: 297mm !important;
+            overflow: hidden !important;
             background: #ffffff !important;
             margin: 0 !important;
             padding: 0 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
-          .no-print { display: none !important; }
-          header, footer, nav, [data-ob-floating], .floating-cart, .chat-widget {
+          .no-print,
+          header,
+          footer,
+          nav,
+          aside,
+          [data-ob-header],
+          [data-ob-footer],
+          [data-ob-mobile-bottom-nav],
+          [data-ob-menu-drawer],
+          [data-ob-floating],
+          .bb-cart-jump,
+          .floating-cart,
+          .chat-widget {
             display: none !important;
           }
-          .invoice-stage {
+          .invoice-page-root {
+            min-height: 0 !important;
+            height: 297mm !important;
+            max-height: 297mm !important;
             padding: 0 !important;
             margin: 0 !important;
             background: #ffffff !important;
+            overflow: hidden !important;
+          }
+          .invoice-stage {
+            max-width: none !important;
+            width: 210mm !important;
+            height: 297mm !important;
+            max-height: 297mm !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: #ffffff !important;
+            overflow: hidden !important;
           }
           .invoice-sheet {
-            width: 190mm !important;
-            max-width: 190mm !important;
-            margin: 0 auto !important;
+            width: 210mm !important;
+            max-width: 210mm !important;
+            min-height: 297mm !important;
+            height: 297mm !important;
+            max-height: 297mm !important;
+            margin: 0 !important;
             box-shadow: none !important;
             border: none !important;
             border-radius: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
             transform: scale(var(--print-scale, 1));
-            transform-origin: top center;
+            transform-origin: top left;
+            page-break-before: avoid !important;
             page-break-after: avoid !important;
+            break-before: avoid !important;
             break-after: avoid !important;
           }
           .invoice-sheet, .invoice-sheet * {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
-          .avoid-break { page-break-inside: avoid; break-inside: avoid; }
-          .invoice-sheet tr, .invoice-sheet thead, .invoice-sheet tfoot {
-            page-break-inside: avoid;
-            break-inside: avoid;
+          .avoid-break {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
           }
         }
       `}</style>
 
-      {/* Action Bar (screen only) */}
+      {/* Action Bar (screen only — never printed) */}
       <div className="no-print sticky top-0 z-20 border-b border-[#E5DDD0] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <Link
@@ -269,32 +329,34 @@ function InvoiceContent() {
           <button
             type="button"
             onClick={() => {
+              document.title = pdfFilenameBase;
               fitToOnePage();
               window.print();
             }}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#4B004B] px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#3A003A] sm:text-sm"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-full px-5 py-2 text-xs font-extrabold text-white shadow-[0_10px_22px_-8px_rgba(131,2,131,0.55)] transition-all hover:brightness-110 active:scale-95 sm:text-sm"
+            style={{ background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #C2185B 100%)' }}
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4 text-[#FDE047]" />
             Print / Save PDF
           </button>
         </div>
       </div>
 
-      {/* Invoice Sheet — identical on-screen and print/PDF */}
-      <div className="invoice-stage mx-auto max-w-4xl px-3 pt-6 sm:px-6">
+      {/* Single-Page A4 Invoice Sheet — spotless on screen AND in 1-page PDF */}
+      <div className="invoice-stage mx-auto max-w-4xl px-3 pt-6 sm:px-6 print:px-0 print:pt-0">
         <div
           ref={sheetRef}
-          className="invoice-sheet mx-auto max-w-[760px] overflow-hidden rounded-2xl border border-[#E5DDD0] bg-white font-sans text-[#2D1F36] shadow-[0_14px_40px_rgba(75,0,75,0.08)]"
+          className="invoice-sheet mx-auto flex max-w-[794px] flex-col overflow-hidden rounded-2xl border border-[#E5DDD0] bg-white font-sans text-[#2D1F36] shadow-[0_14px_40px_rgba(75,0,75,0.08)]"
         >
-          {/* Top Luxury Accent Bar */}
+          {/* Top Luxury Brand Bar */}
           <div
-            className="h-2 w-full"
-            style={{ background: 'linear-gradient(90deg, #4B004B 0%, #830283 55%, #C9A86A 100%)' }}
+            className="h-2.5 w-full shrink-0"
+            style={{ background: 'linear-gradient(90deg, #4B004B 0%, #830283 50%, #C2185B 78%, #C9A86A 100%)' }}
           />
 
-          <div className="p-7 sm:p-9">
-            {/* Header: Logo Only (Left) + Invoice Meta (Right) */}
-            <div className="avoid-break flex items-start justify-between gap-6 border-b border-[#EFE8DC] pb-6">
+          <div className="flex flex-1 flex-col p-6 sm:p-10 print:p-[12mm]">
+            {/* Header: Logo (Left) + Invoice Meta (Right) */}
+            <div className="avoid-break flex items-start justify-between gap-6 border-b border-[#EFE8DC] pb-5">
               <div className="space-y-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -305,7 +367,7 @@ function InvoiceContent() {
                 <div className="space-y-0.5 text-xs leading-relaxed text-[#6B5B73]">
                   {address ? <p className="max-w-xs">{address}</p> : null}
                   <p>
-                    <span className="font-medium text-[#4B004B]">bloomingbuy.shop</span>
+                    <span className="font-semibold text-[#4B004B]">bloomingbuy.shop</span>
                     <span className="mx-1.5 text-[#C9A86A]">·</span>
                     <span>{supportEmail}</span>
                   </p>
@@ -334,7 +396,7 @@ function InvoiceContent() {
                     className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${
                       isPaid
                         ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border border-[#C9A86A]/50 bg-[#FAF8F4] text-[#4B004B]'
+                        : 'border border-[#C9A86A]/55 bg-[#FAF8F4] text-[#4B004B]'
                     }`}
                   >
                     {isPaid ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5 text-[#C9A86A]" />}
@@ -345,7 +407,7 @@ function InvoiceContent() {
             </div>
 
             {/* Bill To & Order Details Cards */}
-            <div className="avoid-break mt-6 grid grid-cols-2 gap-4">
+            <div className="avoid-break mt-5 grid grid-cols-2 gap-4">
               <div className="rounded-xl border border-[#EFE8DC] bg-[#FAF8F4] p-4">
                 <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#9A7A42]">
                   Bill To
@@ -394,7 +456,7 @@ function InvoiceContent() {
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2 border-t border-[#E8DFD1] pt-1.5">
-                    <dt className="font-semibold text-[#4B004B]">Amount Due</dt>
+                    <dt className="font-semibold text-[#4B004B]">{isPaid ? 'Amount Paid' : 'Amount Due'}</dt>
                     <dd className="text-sm font-extrabold text-[#4B004B]">
                       ৳{total.toLocaleString()}
                     </dd>
@@ -404,7 +466,7 @@ function InvoiceContent() {
             </div>
 
             {/* Line Items Table */}
-            <div className="mt-6 overflow-hidden rounded-xl border border-[#EFE8DC]">
+            <div className="mt-5 overflow-hidden rounded-xl border border-[#EFE8DC]">
               <table className="w-full border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-[#4B004B] text-white">
@@ -447,8 +509,8 @@ function InvoiceContent() {
             </div>
 
             {/* Totals Breakdown */}
-            <div className="avoid-break mt-6 flex justify-end">
-              <div className="w-full max-w-[310px] rounded-xl border border-[#EFE8DC] bg-[#FAF8F4] p-4 text-xs sm:text-sm">
+            <div className="avoid-break mt-5 flex justify-end">
+              <div className="w-full max-w-[320px] rounded-xl border border-[#EFE8DC] bg-[#FAF8F4] p-4 text-xs sm:text-sm">
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-[#574960]">
                     <span>Product Subtotal</span>
@@ -462,17 +524,10 @@ function InvoiceContent() {
                     </div>
                   )}
 
-                  {vat > 0 && vatInclusive && (
-                    <div className="flex justify-between text-[11px] text-[#7A6B82]">
-                      <span>Includes VAT{vatRateLabel ? ` (${vatRateLabel}%)` : ''}</span>
-                      <span>৳{vat.toLocaleString()}</span>
-                    </div>
-                  )}
-
-                  {vat > 0 && !vatInclusive && (
-                    <div className="flex justify-between text-[#574960]">
-                      <span>VAT{vatRateLabel ? ` (${vatRateLabel}%)` : ''}</span>
-                      <span className="font-medium text-[#2D1F36]">+৳{vat.toLocaleString()}</span>
+                  {obDiscount > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>Bloom Points</span>
+                      <span className="font-medium">−৳{obDiscount.toLocaleString()}</span>
                     </div>
                   )}
 
@@ -487,6 +542,13 @@ function InvoiceContent() {
                     </span>
                   </div>
 
+                  {otherFee > 0 && (
+                    <div className="flex justify-between text-[#574960]">
+                      <span>Handling / Service Fee</span>
+                      <span className="font-medium text-[#2D1F36]">৳{otherFee.toLocaleString()}</span>
+                    </div>
+                  )}
+
                   {payFee > 0 && (
                     <div className="flex justify-between text-[#574960]">
                       <span>Payment Processing Fee</span>
@@ -494,48 +556,53 @@ function InvoiceContent() {
                     </div>
                   )}
 
-                  {obDiscount > 0 && (
-                    <div className="flex justify-between text-emerald-700">
-                      <span>Bloom Points</span>
-                      <span className="font-medium">−৳{obDiscount.toLocaleString()}</span>
-                    </div>
-                  )}
+                  <div className="flex items-center justify-between text-[#574960]">
+                    <span>Tax / VAT</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                      Included
+                    </span>
+                  </div>
                 </div>
 
                 <div className="mt-3 flex items-baseline justify-between border-t border-[#E2D6C3] pt-3">
                   <span className="text-sm font-bold text-[#4B004B]">
-                    {isPaid ? 'Total Paid' : 'Total Payable'}
+                    {isPaid ? 'Total Paid' : 'Total Amount'}
                   </span>
                   <span className="text-lg font-extrabold text-[#4B004B]">
                     ৳{total.toLocaleString()}
                   </span>
                 </div>
 
-                {vat > 0 && (
-                  <p className="mt-2 text-[10px] leading-snug text-[#8B7D92]">
-                    {vatInclusive
-                      ? `Listed prices are VAT-inclusive (${vatRateLabel ? `${vatRateLabel}%` : 'VAT'} = ৳${vat.toLocaleString()} included).`
-                      : `VAT (${vatRateLabel ? `${vatRateLabel}%` : ''}) applied on product value.`}
-                    {biz.tinNumber ? ` · TIN: ${biz.tinNumber}` : ''}
-                  </p>
-                )}
+                <p className="mt-2 text-[10px] leading-snug text-[#8B7D92]">
+                  All listed prices include applicable VAT.
+                  {biz.tinNumber ? ` · TIN: ${biz.tinNumber}` : ''}
+                </p>
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="avoid-break mt-7 border-t border-[#EFE8DC] pt-4 text-center">
-              <p className="text-xs font-semibold text-[#4B004B]">
-                Thank you for shopping with Blooming Buy
-              </p>
-              <p className="mt-1 text-[11px] text-[#7A6B82]">
-                Need assistance? Reach us at <span className="font-medium text-[#4B004B]">{supportEmail}</span> ·{' '}
-                <span className="font-medium text-[#4B004B]">bloomingbuy.shop</span>
-              </p>
-              <p className="mt-1 text-[10px] text-[#9A8EA1]">
-                This is a computer-generated invoice and does not require a physical signature.
-              </p>
+            {/* Footer — pinned cleanly to bottom of single A4 page */}
+            <div className="avoid-break mt-auto pt-8">
+              <div className="border-t border-[#EFE8DC] pt-4 text-center">
+                <p className="text-xs font-bold text-[#4B004B]">
+                  Thank you for shopping with Blooming Buy
+                </p>
+                <p className="mt-1 text-[11px] text-[#7A6B82]">
+                  Need assistance? Reach us at{' '}
+                  <span className="font-semibold text-[#4B004B]">{supportEmail}</span> ·{' '}
+                  <span className="font-semibold text-[#4B004B]">bloomingbuy.shop</span>
+                </p>
+                <p className="mt-1 text-[10px] text-[#9A8EA1]">
+                  This is a computer-generated invoice and does not require a physical signature.
+                </p>
+              </div>
             </div>
           </div>
+
+          {/* Bottom Luxury Hairline */}
+          <div
+            className="h-1.5 w-full shrink-0"
+            style={{ background: 'linear-gradient(90deg, #C9A86A 0%, #830283 50%, #4B004B 100%)' }}
+          />
         </div>
       </div>
     </div>

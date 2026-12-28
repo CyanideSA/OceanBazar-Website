@@ -433,7 +433,7 @@ export default function ChatWidget() {
       type="button"
       onClick={() => setWidgetState('open')}
       className={cn(
-        'fixed bottom-6 right-6 z-50 hidden h-14 w-14 items-center justify-center rounded-full border-2 border-[#F2E4C6]/80 shadow-[0_14px_32px_-6px_rgba(75,0,75,0.65)] ring-4 ring-[#830283]/20 transition-transform hover:scale-105 active:scale-95 md:flex'
+        'fixed bottom-6 right-6 z-50 hidden h-14 w-14 items-center justify-center rounded-full border-2 border-[#F2E4C6]/80 shadow-[0_14px_32px_-6px_rgba(75,0,75,0.65)] ring-4 ring-[#830283]/20 transition-transform hover:scale-105 active:scale-95 md:flex print:hidden'
       )}
       style={{
         background: 'linear-gradient(145deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
@@ -465,7 +465,7 @@ export default function ChatWidget() {
       />
       <div
         className={cn(
-          'fixed bottom-20 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl border-2 border-[#E9D7B7] bg-[#FAF8F4] text-[#381538] shadow-[0_24px_60px_-14px_rgba(75,0,75,0.45)] transition-all sm:bottom-6 sm:right-6 sm:w-[430px]',
+          'fixed bottom-20 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl border-2 border-[#E9D7B7] bg-[#FAF8F4] text-[#381538] shadow-[0_24px_60px_-14px_rgba(75,0,75,0.45)] transition-all sm:bottom-6 sm:right-6 sm:w-[430px] print:hidden',
           widgetState === 'minimised' ? 'h-14' : 'h-[min(540px,76vh)] max-h-[76vh]',
         )}
         data-ob-chat-widget="1"

@@ -69,7 +69,7 @@ export default function MobileBottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-[55] border-t border-[#E8D8BC] bg-white shadow-[0_-8px_28px_-8px_rgba(75,0,75,0.16)] transform-gpu md:hidden"
+      className="fixed inset-x-0 bottom-0 z-[55] border-t border-[#E8D8BC] bg-white shadow-[0_-8px_28px_-8px_rgba(75,0,75,0.16)] transform-gpu md:hidden print:hidden"
       style={{
         backgroundColor: '#FFFFFF',
         paddingTop: '6px',

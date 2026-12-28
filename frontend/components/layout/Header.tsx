@@ -229,8 +229,8 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
 
   return (
     <>
-      {/* Fixed Header Wrapper — guaranteed fixed on both Mobile & Desktop */}
-      <div ref={headerWrapRef} className="fixed inset-x-0 top-0 z-50 w-full">
+      {/* Fixed Header Wrapper — guaranteed fixed on both Mobile & Desktop, hidden in print/PDF */}
+      <div ref={headerWrapRef} className="fixed inset-x-0 top-0 z-50 w-full print:hidden">
         <FlashSaleBanner initialSale={initialFlashSale} />
 
         {/* Colorful Blooming Buy Luxury Top Hairline */}
@@ -593,7 +593,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
       {/* Exact spacer matching fixed header height so content never hides underneath */}
       <div
         aria-hidden="true"
-        className={headerHeight > 0 ? undefined : 'h-[106px] md:h-[124px]'}
+        className={cn('print:hidden', headerHeight > 0 ? undefined : 'h-[106px] md:h-[124px]')}
         style={headerHeight > 0 ? { height: headerHeight } : undefined}
       />
 
@@ -613,7 +613,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
 
       <div
         className={cn(
-          'fixed top-0 left-0 z-[65] flex h-[100dvh] max-h-[100dvh] w-[min(85vw,340px)] flex-col overflow-hidden overscroll-none border-r border-[#E5D3B3] bg-[#FAF8F4] shadow-[16px_0_48px_-12px_rgba(75,0,75,0.34)]',
+          'fixed top-0 left-0 z-[65] flex h-[100dvh] max-h-[100dvh] w-[min(85vw,340px)] flex-col overflow-hidden overscroll-none border-r border-[#E5D3B3] bg-[#FAF8F4] shadow-[16px_0_48px_-12px_rgba(75,0,75,0.34)] print:hidden',
           'transition-transform duration-300 ease-in-out',
           mobileMenuOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none',
         )}
