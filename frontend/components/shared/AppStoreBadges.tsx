@@ -22,6 +22,10 @@ export default function AppStoreBadges({
   const locale = useLocale();
   const isBn = locale === 'bn';
 
+  const cleanAndroid = (androidHref || STOREFRONT_ANDROID_APK_URL).trim();
+  const cleanIos = (iosHref || '').trim();
+  const androidIsApk = /\.apk(\?|$)/i.test(cleanAndroid);
+
   return (
     <div
       className={`rounded-2xl border border-[#E5D3B3] bg-gradient-to-r from-[#FFFDF9] via-white to-[#FDF4FF] p-4 shadow-[0_12px_30px_-14px_rgba(75,0,75,0.18)] sm:p-5 ${className}`}
@@ -49,11 +53,13 @@ export default function AppStoreBadges({
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2.5 sm:shrink-0 sm:justify-end">
-          {/* Apple App Store Badge — open button, blank link for now */}
+          {/* Apple App Store Badge — open button, blank link until set in Admin CRM Settings */}
           <a
-            href={iosHref || undefined}
+            href={cleanIos || undefined}
+            target={cleanIos ? '_blank' : undefined}
+            rel={cleanIos ? 'noopener noreferrer' : undefined}
             onClick={(e) => {
-              if (!iosHref) e.preventDefault();
+              if (!cleanIos) e.preventDefault();
             }}
             role="button"
             tabIndex={0}
@@ -81,11 +87,13 @@ export default function AppStoreBadges({
             </span>
           </a>
 
-          {/* Google Play Badge — direct signed APK download */}
+          {/* Google Play Badge — direct APK download or Play Store URL from Admin CRM Settings */}
           <a
-            href={androidHref}
-            download="BloomingBuy-Storefront.apk"
-            aria-label="Get it on Google Play (Download Android APK)"
+            href={cleanAndroid}
+            download={androidIsApk ? 'BloomingBuy-Storefront.apk' : undefined}
+            target={androidIsApk ? undefined : '_blank'}
+            rel={androidIsApk ? undefined : 'noopener noreferrer'}
+            aria-label="Get it on Google Play (Download Android App)"
             className="group relative inline-flex h-[48px] min-w-[158px] items-center gap-2.5 overflow-hidden rounded-[11px] border border-[#A6A6A6]/85 bg-[#050507] px-3.5 text-white shadow-[0_8px_20px_-8px_rgba(15,10,24,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#FDE047] hover:shadow-[0_12px_26px_-8px_rgba(131,2,131,0.5)] active:scale-[0.98]"
           >
             <span

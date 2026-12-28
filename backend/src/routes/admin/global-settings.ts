@@ -174,6 +174,27 @@ function buildUpdateData(body: Record<string, unknown>): { ok: true; data: Recor
   return { ok: true, data: updateData };
 }
 
+const DEFAULT_APP_DOWNLOAD = {
+  storefrontAndroidUrl: 'https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk',
+  storefrontIosUrl: '',
+  adminAndroidUrl: 'https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk',
+  adminIosUrl: '',
+};
+
+function normalizeAppDownload(raw: unknown) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const cleanUrl = (v: unknown, fallback: string) => {
+    if (v === undefined || v === null) return fallback;
+    return String(v).trim().slice(0, 500);
+  };
+  return {
+    storefrontAndroidUrl: cleanUrl(src.storefrontAndroidUrl ?? src.storefront_android_url, DEFAULT_APP_DOWNLOAD.storefrontAndroidUrl),
+    storefrontIosUrl: cleanUrl(src.storefrontIosUrl ?? src.storefront_ios_url, DEFAULT_APP_DOWNLOAD.storefrontIosUrl),
+    adminAndroidUrl: cleanUrl(src.adminAndroidUrl ?? src.admin_android_url, DEFAULT_APP_DOWNLOAD.adminAndroidUrl),
+    adminIosUrl: cleanUrl(src.adminIosUrl ?? src.admin_ios_url, DEFAULT_APP_DOWNLOAD.adminIosUrl),
+  };
+}
+
 // GET /api/admin/global-settings
 router.get('/', async (_req: Request, res: Response) => {
   try {
@@ -185,9 +206,11 @@ router.get('/', async (_req: Request, res: Response) => {
       settings.page_content && typeof settings.page_content === 'object' && !Array.isArray(settings.page_content)
         ? (settings.page_content as Record<string, unknown>)
         : {};
+    const appDownload = normalizeAppDownload(settings.app_download);
     res.json({
       ...settings,
       ...camelizeObj(settings as unknown as Record<string, unknown>),
+      appDownload,
       heroSlidesMid1: Array.isArray(pageContent.heroSlidesMid1) ? pageContent.heroSlidesMid1 : [],
       heroSlidesMid2: Array.isArray(pageContent.heroSlidesMid2) ? pageContent.heroSlidesMid2 : [],
       heroSlidesMid3: Array.isArray(pageContent.heroSlidesMid3) ? pageContent.heroSlidesMid3 : [],
@@ -276,11 +299,66 @@ router.put('/', requireRole('super_admin', 'admin'), async (req: Request, res: R
     }).catch(() => {});
     // #endregion
 
+    if (built.data.app_download !== undefined) {
+      built.data.app_download = normalizeAppDownload(built.data.app_download);
+    }
+
     const settings = await prisma.site_settings.upsert({
       where: { id: 'default' },
       create: { id: 'default', ...built.data },
       update: built.data,
     });
+
+    // Keep mobile_app_releases in-app update URLs in sync whenever appDownload links are saved
+    if (built.data.app_download) {
+      const normalizedLinks = normalizeAppDownload(built.data.app_download);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const dbAny = prisma as any;
+      try {
+        await Promise.all([
+          dbAny.mobileAppRelease.upsert({
+            where: { app: 'store' },
+            create: {
+              id: 'mob_store_default',
+              app: 'store',
+              runtimeVersion: '1.0.0',
+              otaVersion: '1.0.0-ota.1',
+              minVersion: '1.0.0',
+              latestVersion: '1.0.0',
+              forceUpdate: true,
+              playStoreUrl: normalizedLinks.storefrontAndroidUrl || null,
+              appStoreUrl: normalizedLinks.storefrontIosUrl || null,
+              active: true,
+            },
+            update: {
+              playStoreUrl: normalizedLinks.storefrontAndroidUrl || null,
+              appStoreUrl: normalizedLinks.storefrontIosUrl || null,
+            },
+          }),
+          dbAny.mobileAppRelease.upsert({
+            where: { app: 'admin' },
+            create: {
+              id: 'mob_admin_default',
+              app: 'admin',
+              runtimeVersion: '1.0.0',
+              otaVersion: '1.0.0-ota.1',
+              minVersion: '1.0.0',
+              latestVersion: '1.0.0',
+              forceUpdate: true,
+              playStoreUrl: normalizedLinks.adminAndroidUrl || null,
+              appStoreUrl: normalizedLinks.adminIosUrl || null,
+              active: true,
+            },
+            update: {
+              playStoreUrl: normalizedLinks.adminAndroidUrl || null,
+              appStoreUrl: normalizedLinks.adminIosUrl || null,
+            },
+          }),
+        ]);
+      } catch (syncErr) {
+        console.warn('[global-settings] mobile_app_releases sync warning (non-fatal):', syncErr);
+      }
+    }
 
     try {
       const { getRedisClient } = await import('../../cache/redisClient');
@@ -338,7 +416,11 @@ router.put('/', requireRole('super_admin', 'admin'), async (req: Request, res: R
     }).catch(() => {});
     // #endregion
 
-    return res.json({ ...settings, ...camelizeObj(settings as unknown as Record<string, unknown>) });
+    return res.json({
+      ...settings,
+      ...camelizeObj(settings as unknown as Record<string, unknown>),
+      appDownload: normalizeAppDownload(settings.app_download),
+    });
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
     const message = err instanceof Error ? err.message : 'Failed to save settings';

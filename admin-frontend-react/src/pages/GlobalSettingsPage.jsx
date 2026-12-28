@@ -3,12 +3,13 @@ import {
   FiSettings, FiGlobe, FiLayout, FiCreditCard, FiSave,
   FiRefreshCw, FiMail, FiFacebook, FiInstagram,
   FiYoutube, FiImage, FiGrid, FiClock, FiStar, FiTruck, FiZap, FiAward,
-  FiChevronDown, FiChevronRight, FiSearch, FiBell,
+  FiChevronDown, FiChevronRight, FiSearch, FiBell, FiSmartphone,
 } from "react-icons/fi";
 import { adminApi, resolveAdminApiBase } from "../lib/api";
 import { getAdminUser } from "../lib/auth";
 import { hasPermission } from "../auth/permissionMatrix";
 import { useToast } from "../components/ToastProvider";
+import { invalidateAdminAppLinksCache } from "../components/AdminAppDownloadBadges";
 import {
   HeroSlidesRowEditor, TestimonialsRowEditor, WelcomePopupsRowEditor,
   FrequentlySearchedRowEditor,
@@ -108,7 +109,11 @@ export default function GlobalSettingsPage() {
     twitterUrl: "", instagramUrl: "", youtubeUrl: "",
     logoDarkUrl: "", logoLightUrl: "",
     showProductReviews: false,
-    useDisplayOrderBoost: true
+    useDisplayOrderBoost: true,
+    storefrontAndroidUrl: "https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk",
+    storefrontIosUrl: "",
+    adminAndroidUrl: "https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk",
+    adminIosUrl: ""
   });
   const [logoUploading, setLogoUploading] = useState(null);
   const [sf, setSf] = useState({
@@ -138,7 +143,11 @@ export default function GlobalSettingsPage() {
         instagramUrl: d.instagramUrl || "", youtubeUrl: d.youtubeUrl || "",
         logoDarkUrl: d.logoDarkUrl || "", logoLightUrl: d.logoLightUrl || "",
         showProductReviews: Boolean(d.showProductReviews ?? d.show_product_reviews ?? false),
-        useDisplayOrderBoost: (d.useDisplayOrderBoost ?? d.use_display_order_boost) !== false
+        useDisplayOrderBoost: (d.useDisplayOrderBoost ?? d.use_display_order_boost) !== false,
+        storefrontAndroidUrl: d.appDownload?.storefrontAndroidUrl ?? "https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk",
+        storefrontIosUrl: d.appDownload?.storefrontIosUrl ?? "",
+        adminAndroidUrl: d.appDownload?.adminAndroidUrl ?? "https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk",
+        adminIosUrl: d.appDownload?.adminIosUrl ?? ""
       });
       setSf({
         heroSlidesJson: JSON.stringify(d.heroSlides || [], null, 2),
@@ -217,6 +226,12 @@ export default function GlobalSettingsPage() {
       const splitIds = (txt) => String(txt).split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
       await adminApi.updateGlobalSettings({
         ...form,
+        appDownload: {
+          storefrontAndroidUrl: String(form.storefrontAndroidUrl || "").trim(),
+          storefrontIosUrl: String(form.storefrontIosUrl || "").trim(),
+          adminAndroidUrl: String(form.adminAndroidUrl || "").trim(),
+          adminIosUrl: String(form.adminIosUrl || "").trim(),
+        },
         ...sf,
         heroSlides: heroResult.value,
         heroSlidesMid1: heroMid1Result.value,
@@ -233,6 +248,7 @@ export default function GlobalSettingsPage() {
         newArrivalsProductIds: splitIds(sf.newArrivalsProductIds),
         ...gw
       });
+      invalidateAdminAppLinksCache();
       toast.success("Settings saved successfully");
     } catch (err) {
       const msg = err?.response?.data?.error || err?.message || "Failed to save settings";
@@ -420,6 +436,82 @@ export default function GlobalSettingsPage() {
                   </div>
                 </div>
               </div>
+
+                {/* Mobile App Download Links (Storefront & Admin CRM — APK / Play Store / App Store) */}
+                <div className="rounded-xl border border-crm-border bg-crm-bg p-5 space-y-5">
+                  <div>
+                    <h3 className="text-sm font-black text-crm-text-bright uppercase tracking-widest border-b border-crm-border pb-2 flex items-center gap-2">
+                      <FiSmartphone className="text-crm-primary" /> Mobile App Download Links (APK / Play Store / App Store)
+                    </h3>
+                    <p className="text-xs text-crm-text-dim mt-2">
+                      Update direct APK links or switch to official Google Play / Apple App Store URLs anytime. Changes sync automatically across the Storefront footer, Admin CRM login &amp; profile popup, and both apps&apos; in-app updater.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Storefront App Links */}
+                    <div className="space-y-3 rounded-xl border border-crm-border bg-crm-bg-alt/60 p-4">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-crm-primary">
+                        Storefront Customer App
+                      </p>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-crm-text-dim uppercase">
+                          Android (Google Play / APK URL)
+                        </label>
+                        <input
+                          className="crm-input text-xs font-mono"
+                          value={form.storefrontAndroidUrl}
+                          onChange={(e) => setForm({ ...form, storefrontAndroidUrl: e.target.value })}
+                          placeholder="https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk"
+                          disabled={!canEdit}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-crm-text-dim uppercase">
+                          iOS (App Store URL — leave blank until live)
+                        </label>
+                        <input
+                          className="crm-input text-xs font-mono"
+                          value={form.storefrontIosUrl}
+                          onChange={(e) => setForm({ ...form, storefrontIosUrl: e.target.value })}
+                          placeholder="https://apps.apple.com/app/..."
+                          disabled={!canEdit}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Admin CRM App Links */}
+                    <div className="space-y-3 rounded-xl border border-crm-border bg-crm-bg-alt/60 p-4">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-crm-primary">
+                        Admin CRM Staff App
+                      </p>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-crm-text-dim uppercase">
+                          Android (Google Play / APK URL)
+                        </label>
+                        <input
+                          className="crm-input text-xs font-mono"
+                          value={form.adminAndroidUrl}
+                          onChange={(e) => setForm({ ...form, adminAndroidUrl: e.target.value })}
+                          placeholder="https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk"
+                          disabled={!canEdit}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-crm-text-dim uppercase">
+                          iOS (App Store URL — leave blank until live)
+                        </label>
+                        <input
+                          className="crm-input text-xs font-mono"
+                          value={form.adminIosUrl}
+                          onChange={(e) => setForm({ ...form, adminIosUrl: e.target.value })}
+                          placeholder="https://apps.apple.com/app/..."
+                          disabled={!canEdit}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
                 {/* Storefront Product Reviews & Ratings Visibility Toggle */}
                 <div className="rounded-xl border border-crm-border bg-crm-bg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

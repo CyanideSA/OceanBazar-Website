@@ -303,8 +303,12 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
             </span>
           </div>
 
-          {/* Mobile App Download Badges (App Store & Google Play Direct APK) */}
-          <AppStoreBadges className="mb-6" />
+          {/* Mobile App Download Badges (App Store & Google Play — configurable in Admin CRM Settings) */}
+          <AppStoreBadges
+            className="mb-6"
+            androidHref={siteSettings?.appDownload?.storefrontAndroidUrl}
+            iosHref={siteSettings?.appDownload?.storefrontIosUrl}
+          />
 
           <div className="mb-8 rounded-2xl border border-[#E5D3B3] bg-white/95 p-4 shadow-[0_12px_30px_-14px_rgba(75,0,75,0.16)] sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

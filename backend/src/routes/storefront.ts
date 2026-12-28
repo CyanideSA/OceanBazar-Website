@@ -80,7 +80,31 @@ router.get('/settings', async (_req: Request, res: Response) => {
         ? (db.pageContent as Record<string, unknown>)
         : {};
 
+    const rawAppDownload =
+      db.appDownload && typeof db.appDownload === 'object' && !Array.isArray(db.appDownload)
+        ? (db.appDownload as Record<string, unknown>)
+        : {};
+    const appDownload = {
+      storefrontAndroidUrl:
+        rawAppDownload.storefrontAndroidUrl !== undefined && rawAppDownload.storefrontAndroidUrl !== null
+          ? String(rawAppDownload.storefrontAndroidUrl).trim()
+          : 'https://bloomingbuy.shop/downloads/BloomingBuy-Storefront.apk',
+      storefrontIosUrl:
+        rawAppDownload.storefrontIosUrl !== undefined && rawAppDownload.storefrontIosUrl !== null
+          ? String(rawAppDownload.storefrontIosUrl).trim()
+          : '',
+      adminAndroidUrl:
+        rawAppDownload.adminAndroidUrl !== undefined && rawAppDownload.adminAndroidUrl !== null
+          ? String(rawAppDownload.adminAndroidUrl).trim()
+          : 'https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk',
+      adminIosUrl:
+        rawAppDownload.adminIosUrl !== undefined && rawAppDownload.adminIosUrl !== null
+          ? String(rawAppDownload.adminIosUrl).trim()
+          : '',
+    };
+
     const publicSettings = {
+      appDownload,
       heroSlides: m('heroSlides', []),
       heroSlidesMid1: Array.isArray(pageContentObj.heroSlidesMid1) ? pageContentObj.heroSlidesMid1 : [],
       heroSlidesMid2: Array.isArray(pageContentObj.heroSlidesMid2) ? pageContentObj.heroSlidesMid2 : [],

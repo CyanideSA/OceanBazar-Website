@@ -146,6 +146,12 @@ export type CategoryProductBannerGroup = {
 
 /** Public site settings used by footer, contact, and business pages. */
 export type StorefrontPublicSettings = {
+  appDownload?: {
+    storefrontAndroidUrl?: string;
+    storefrontIosUrl?: string;
+    adminAndroidUrl?: string;
+    adminIosUrl?: string;
+  };
   heroSlides?: unknown[];
   heroSlidesMid1?: unknown[];
   heroSlidesMid2?: unknown[];

@@ -1,20 +1,79 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { FiSmartphone } from "react-icons/fi";
+import { resolveAdminApiBase } from "../lib/api";
 
 export const ADMIN_ANDROID_APK_URL = "https://bloomingbuy.shop/downloads/BloomingBuy-AdminCRM.apk";
 
+let cachedAdminAppLinks = null;
+let inflightLinksPromise = null;
+
+async function fetchPublicAdminAppLinks() {
+  if (cachedAdminAppLinks) return cachedAdminAppLinks;
+  if (!inflightLinksPromise) {
+    const base = resolveAdminApiBase().replace(/\/$/, "");
+    inflightLinksPromise = fetch(`${base}/api/storefront/settings`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const d = data?.appDownload || {};
+        cachedAdminAppLinks = {
+          adminAndroidUrl:
+            typeof d.adminAndroidUrl === "string" && d.adminAndroidUrl.trim()
+              ? d.adminAndroidUrl.trim()
+              : ADMIN_ANDROID_APK_URL,
+          adminIosUrl: typeof d.adminIosUrl === "string" ? d.adminIosUrl.trim() : "",
+        };
+        return cachedAdminAppLinks;
+      })
+      .catch(() => ({
+        adminAndroidUrl: ADMIN_ANDROID_APK_URL,
+        adminIosUrl: "",
+      }))
+      .finally(() => {
+        inflightLinksPromise = null;
+      });
+  }
+  return inflightLinksPromise;
+}
+
+export function invalidateAdminAppLinksCache() {
+  cachedAdminAppLinks = null;
+}
+
 /**
  * Official-style App Store & Google Play download badges for Blooming Buy Admin CRM.
- * - Google Play / Android links directly to the signed Admin CRM APK (eligible for in-app updates).
- * - App Store / iOS remains open and clickable with blank link for now.
+ * - Pulls live URLs configured in Admin CRM -> Settings -> Mobile App Download Links.
+ * - Google Play / Android defaults to the signed Admin CRM APK (or Play Store URL when set).
+ * - App Store / iOS remains open and clickable with blank link until configured in Settings.
  */
 export default function AdminAppDownloadBadges({
   compact = false,
   dark = false,
-  androidHref = ADMIN_ANDROID_APK_URL,
-  iosHref = "",
+  androidHref,
+  iosHref,
   className = "",
 }) {
+  const [links, setLinks] = useState(
+    () =>
+      cachedAdminAppLinks || {
+        adminAndroidUrl: ADMIN_ANDROID_APK_URL,
+        adminIosUrl: "",
+      }
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicAdminAppLinks().then((resolved) => {
+      if (active && resolved) setLinks(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const finalAndroid = (androidHref !== undefined ? androidHref : links.adminAndroidUrl || ADMIN_ANDROID_APK_URL).trim();
+  const finalIos = (iosHref !== undefined ? iosHref : links.adminIosUrl || "").trim();
+  const androidIsApk = /\.apk(\?|$)/i.test(finalAndroid);
+
   return (
     <div
       className={`rounded-2xl border ${
@@ -45,11 +104,13 @@ export default function AdminAppDownloadBadges({
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2.5">
-          {/* App Store Badge — open button, blank link for now */}
+          {/* App Store Badge — open button, blank link until configured in Settings */}
           <a
-            href={iosHref || undefined}
+            href={finalIos || undefined}
+            target={finalIos ? "_blank" : undefined}
+            rel={finalIos ? "noopener noreferrer" : undefined}
             onClick={(e) => {
-              if (!iosHref) e.preventDefault();
+              if (!finalIos) e.preventDefault();
             }}
             role="button"
             tabIndex={0}
@@ -77,11 +138,13 @@ export default function AdminAppDownloadBadges({
             </span>
           </a>
 
-          {/* Google Play Badge — direct signed Admin CRM APK download */}
+          {/* Google Play Badge — direct signed Admin CRM APK or Play Store URL from Settings */}
           <a
-            href={androidHref}
-            download="BloomingBuy-AdminCRM.apk"
-            aria-label="Get Admin CRM on Google Play (Download Android APK)"
+            href={finalAndroid}
+            download={androidIsApk ? "BloomingBuy-AdminCRM.apk" : undefined}
+            target={androidIsApk ? undefined : "_blank"}
+            rel={androidIsApk ? undefined : "noopener noreferrer"}
+            aria-label="Get Admin CRM on Google Play (Download Android App)"
             className="relative inline-flex h-[44px] min-w-[148px] items-center gap-2.5 overflow-hidden rounded-[10px] border border-[#A6A6A6]/85 bg-[#050507] px-3 text-white shadow-[0_8px_18px_-8px_rgba(15,10,24,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#FDE047] active:scale-[0.98]"
           >
             <span
