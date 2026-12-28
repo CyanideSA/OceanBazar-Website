@@ -107,7 +107,7 @@ function objToKv(raw: unknown): KvRow[] {
 }
 
 export default function AdminProductWizardScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, categoryId: initialCatId } = useLocalSearchParams<{ id?: string; categoryId?: string }>();
   const isEdit = Boolean(id);
   const router = useRouter();
   const qc = useQueryClient();
@@ -123,11 +123,16 @@ export default function AdminProductWizardScreen() {
   const [newTagEn, setNewTagEn] = useState('');
   const [newTagBn, setNewTagBn] = useState('');
 
-  // Step 2: Media Studio (Images, Videos, Banners)
+  // Step 2: Media Studio (Images, Videos, Banners + URL paste + reorder + multi-upload)
   const [images, setImages] = useState<string[]>([]);
   const [videos, setVideos] = useState<string[]>([]);
   const [banners, setBanners] = useState<string[]>([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState('');
+  const [imageUrlInput, setImageUrlInput] = useState('');
+  const [videoUrlInput, setVideoUrlInput] = useState('');
+  const [bannerUrlInput, setBannerUrlInput] = useState('');
+  const [descMediaLayout, setDescMediaLayout] = useState<'top' | 'left' | 'right' | 'bottom'>('top');
 
   // Step 3: Pricing (Non-Tiered + Tiered Retail & Wholesale)
   const [pricingMode, setPricingMode] = useState<'non_tiered' | 'tiered'>('non_tiered');
@@ -146,7 +151,7 @@ export default function AdminProductWizardScreen() {
   const [sku, setSku] = useState('');
   const [weight, setWeight] = useState('100');
   const [weightUnit, setWeightUnit] = useState<(typeof WEIGHT_UNITS)[number]>('g');
-  const [categoryId, setCategoryId] = useState('');
+  const [categoryId, setCategoryId] = useState(initialCatId ? String(initialCatId) : '');
   const [newCatName, setNewCatName] = useState('');
   const [brandId, setBrandId] = useState('');
   const [newBrandName, setNewBrandName] = useState('');
@@ -358,7 +363,33 @@ export default function AdminProductWizardScreen() {
     onError: (e: any) => Alert.alert('Brand Error', e?.response?.data?.error || e?.message),
   });
 
-  // Cloudinary Upload for Images, Videos, Banners, and Inline Description Media
+  // Cloudinary Upload for Images (multi-select + GIF), Videos, Banners, and Inline Description Media
+  const moveItem = (list: string[], idx: number, dir: -1 | 1): string[] => {
+    const target = idx + dir;
+    if (target < 0 || target >= list.length) return list;
+    const next = [...list];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    return next;
+  };
+
+  const addMediaUrl = (target: 'image' | 'video' | 'banner') => {
+    const raw = (target === 'image' ? imageUrlInput : target === 'video' ? videoUrlInput : bannerUrlInput).trim();
+    if (!/^https?:\/\//i.test(raw)) {
+      Alert.alert('Invalid URL', 'Enter a valid https:// media URL.');
+      return;
+    }
+    if (target === 'image') {
+      setImages((p) => [...p, raw]);
+      setImageUrlInput('');
+    } else if (target === 'video') {
+      setVideos((p) => [...p, raw]);
+      setVideoUrlInput('');
+    } else {
+      setBanners((p) => [...p, raw]);
+      setBannerUrlInput('');
+    }
+  };
+
   const pickAndUploadMedia = async (
     target: 'image' | 'video' | 'banner' | 'desc',
     fromCamera = false,
@@ -374,36 +405,59 @@ export default function AdminProductWizardScreen() {
       const mediaTypes: ImagePicker.MediaType[] =
         target === 'video' ? ['videos'] : target === 'desc' ? ['images', 'videos'] : ['images'];
       const res = fromCamera
-        ? await ImagePicker.launchCameraAsync({ quality: 0.9 })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes, quality: 1 });
-      if (res.canceled || !res.assets?.[0]?.uri) return;
+        ? await ImagePicker.launchCameraAsync({ quality: 0.92 })
+        : await ImagePicker.launchImageLibraryAsync({
+            mediaTypes,
+            allowsMultipleSelection: target === 'image' || target === 'banner',
+            quality: 1,
+          });
+      if (res.canceled || !res.assets?.length) return;
 
       setUploadingMedia(true);
-      const asset = res.assets[0];
-      const isVid = target === 'video' || asset.type === 'video';
-      const up = await uploadAdminMediaFile(asset.uri, {
-        folder: isVid ? 'bloomingbuy/products/videos' : target === 'banner' ? 'bloomingbuy/products/banners' : 'bloomingbuy/products',
-        mimeType: asset.mimeType || undefined,
-        isVideo: isVid,
-      });
+      const assets = res.assets;
+      let uploadedCount = 0;
+      for (let i = 0; i < assets.length; i++) {
+        const asset = assets[i];
+        if (!asset?.uri) continue;
+        setUploadStatusText(`Uploading ${i + 1}/${assets.length}…`);
+        const isVid = target === 'video' || asset.type === 'video';
+        const up = await uploadAdminMediaFile(asset.uri, {
+          folder: isVid
+            ? 'bloomingbuy/products/videos'
+            : target === 'banner'
+              ? 'bloomingbuy/products/banners'
+              : 'bloomingbuy/products',
+          mimeType: asset.mimeType || undefined,
+          fileName: asset.fileName || undefined,
+          isVideo: isVid,
+        });
 
-      if (up.url) {
-        if (target === 'image') setImages((p) => [...p, up.url]);
-        else if (target === 'video') setVideos((p) => [...p, up.url]);
-        else if (target === 'banner') setBanners((p) => [...p, up.url]);
-        else if (target === 'desc') {
-          const snippet =
-            up.resourceType === 'video'
-              ? `\n<video src="${up.url}" controls></video>\n`
-              : `\n<img src="${up.url}" alt="${titleEn || 'Product'}" />\n`;
-          if (descLang === 'en') setDescriptionEn((prev) => `${prev}${snippet}`);
-          else setDescriptionBn((prev) => `${prev}${snippet}`);
+        if (up.url) {
+          uploadedCount++;
+          if (target === 'image') setImages((p) => [...p, up.url]);
+          else if (target === 'video') setVideos((p) => [...p, up.url]);
+          else if (target === 'banner') setBanners((p) => [...p, up.url]);
+          else if (target === 'desc') {
+            const w = descMediaLayout === 'left' || descMediaLayout === 'right' ? 48 : 100;
+            const mType = up.resourceType === 'video' ? 'video' : 'image';
+            const inner =
+              mType === 'video'
+                ? `<div class="bb-media-video-wrap" data-bb-video-wrap="1"><video src="${up.url}" controls="controls" playsinline="playsinline" preload="metadata" class="bb-media-video"></video></div>`
+                : `<img src="${up.url}" alt="${titleEn || 'Product'}" loading="lazy" class="bb-media-img" />`;
+            const snippet = `\n<figure class="bb-media bb-media--${descMediaLayout} bb-media--${mType}" style="width: ${w}%" data-bb-media="1" data-media-type="${mType}" data-layout="${descMediaLayout}" data-width="${w}" data-src="${up.url}">${inner}</figure>\n`;
+            if (descLang === 'en') setDescriptionEn((prev) => `${prev}${snippet}`);
+            else setDescriptionBn((prev) => `${prev}${snippet}`);
+          }
         }
       }
+      if (uploadedCount === 0) {
+        Alert.alert('Upload Issue', 'No media URL was returned by the server. Please try again.');
+      }
     } catch (err: any) {
-      Alert.alert('Upload Failed', err?.response?.data?.error || err?.message);
+      Alert.alert('Upload Failed', err?.response?.data?.error || err?.message || 'Could not upload media');
     } finally {
       setUploadingMedia(false);
+      setUploadStatusText('');
     }
   };
 
@@ -751,48 +805,85 @@ export default function AdminProductWizardScreen() {
             </View>
           )}
 
-          {/* ─── STEP 2: MEDIA STUDIO (IMAGES, VIDEOS, BANNERS) ─── */}
+          {/* ─── STEP 2: MEDIA STUDIO (IMAGES / GIFs, VIDEOS, BANNERS + FULL REORDER & URL CONTROLS) ─── */}
           {step === 2 && (
             <>
               <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Product Images ({images.length})</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                  {images.map((url, idx) => (
-                    <View key={`${url}-${idx}`} style={styles.thumbWrap}>
-                      <Image source={{ uri: url }} style={styles.thumb} contentFit="cover" />
-                      {idx === 0 ? (
-                        <View style={styles.primaryBadge}>
-                          <Star size={10} color="#FFFFFF" fill="#FFFFFF" />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Product Photos &amp; GIFs ({images.length})</Text>
+                  {uploadingMedia ? <Text style={{ fontSize: 11.5, fontWeight: '700', color: palette.plum }}>{uploadStatusText || 'Uploading…'}</Text> : null}
+                </View>
+                <Text style={{ fontSize: 11.5, color: palette.textSecondary }}>
+                  First photo is the Primary Cover. Tap ← / → to reorder or Primary to set cover. Supports JPG, PNG, WebP &amp; GIF.
+                </Text>
+                {images.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
+                    {images.map((url, idx) => (
+                      <View key={`${url}-${idx}`} style={{ width: 108, gap: 4 }}>
+                        <View style={styles.thumbWrap}>
+                          <Image source={{ uri: url }} style={{ width: 108, height: 108, borderRadius: 12, backgroundColor: palette.surfaceMuted }} contentFit="cover" />
+                          {idx === 0 ? (
+                            <View style={styles.primaryBadge}>
+                              <Star size={10} color="#FDE047" fill="#FDE047" />
+                            </View>
+                          ) : (
+                            <Pressable
+                              onPress={() => setImages((prev) => [url, ...prev.filter((_, i) => i !== idx)])}
+                              style={styles.makePrimaryBtn}
+                            >
+                              <Text style={{ color: '#FFFFFF', fontSize: 9.5, fontWeight: '800' }}>★ Primary</Text>
+                            </Pressable>
+                          )}
+                          <Pressable
+                            onPress={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                            style={styles.removeImgBtn}
+                          >
+                            <X size={12} color="#FFFFFF" />
+                          </Pressable>
                         </View>
-                      ) : (
-                        <Pressable
-                          onPress={() =>
-                            setImages((prev) => [url, ...prev.filter((_, i) => i !== idx)])
-                          }
-                          style={styles.makePrimaryBtn}
-                        >
-                          <Text style={{ color: '#FFFFFF', fontSize: 9, fontWeight: '800' }}>Primary</Text>
-                        </Pressable>
-                      )}
-                      <Pressable
-                        onPress={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
-                        style={styles.removeImgBtn}
-                      >
-                        <X size={12} color="#FFFFFF" />
-                      </Pressable>
-                    </View>
-                  ))}
-                </ScrollView>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 4 }}>
+                          <Pressable
+                            disabled={idx === 0}
+                            onPress={() => setImages((p) => moveItem(p, idx, -1))}
+                            style={[styles.unitChip, { flex: 1, alignItems: 'center', paddingVertical: 4, opacity: idx === 0 ? 0.35 : 1, backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: palette.plum }}>←</Text>
+                          </Pressable>
+                          <Pressable
+                            disabled={idx === images.length - 1}
+                            onPress={() => setImages((p) => moveItem(p, idx, 1))}
+                            style={[styles.unitChip, { flex: 1, alignItems: 'center', paddingVertical: 4, opacity: idx === images.length - 1 ? 0.35 : 1, backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: palette.plum }}>→</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ))}
+                  </ScrollView>
+                )}
                 <View style={styles.rowGap}>
-                  <Pressable onPress={() => void pickAndUploadMedia('image', true)} disabled={uploadingMedia} style={[styles.uploadPill, { backgroundColor: palette.goldTint }]}>
-                    <Camera size={15} color={palette.plum} />
-                    <Text style={{ color: palette.plum, fontWeight: '700', fontSize: 12 }}>
-                      {uploadingMedia ? 'Uploading…' : 'Take Photo'}
+                  <Pressable onPress={() => void pickAndUploadMedia('image', false)} disabled={uploadingMedia} style={[styles.uploadPill, { backgroundColor: palette.plumButton }]}>
+                    <Upload size={15} color="#FFFFFF" />
+                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>
+                      {uploadingMedia ? (uploadStatusText || 'Uploading…') : 'Upload Photos / GIFs'}
                     </Text>
                   </Pressable>
-                  <Pressable onPress={() => void pickAndUploadMedia('image', false)} disabled={uploadingMedia} style={[styles.uploadPill, { backgroundColor: palette.goldTint }]}>
-                    <Upload size={15} color={palette.plum} />
-                    <Text style={{ color: palette.plum, fontWeight: '700', fontSize: 12 }}>Upload Photo</Text>
+                  <Pressable onPress={() => void pickAndUploadMedia('image', true)} disabled={uploadingMedia} style={[styles.uploadPill, { backgroundColor: palette.goldTint }]}>
+                    <Camera size={15} color={palette.plum} />
+                    <Text style={{ color: palette.plum, fontWeight: '700', fontSize: 12 }}>Camera</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.twoCol}>
+                  <TextInput
+                    value={imageUrlInput}
+                    onChangeText={setImageUrlInput}
+                    placeholder="Or paste direct image / GIF URL…"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.input, { flex: 1, color: palette.textPrimary, borderColor: palette.border }]}
+                  />
+                  <Pressable onPress={() => addMediaUrl('image')} style={[styles.autoSkuBtn, { backgroundColor: palette.plumButton }]}>
+                    <Plus size={15} color="#FFFFFF" />
+                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>Add</Text>
                   </Pressable>
                 </View>
               </View>
@@ -800,9 +891,15 @@ export default function AdminProductWizardScreen() {
               <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                 <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Product Videos ({videos.length})</Text>
                 {videos.map((v, i) => (
-                  <View key={i} style={[styles.mediaRow, { borderColor: palette.border }]}>
+                  <View key={`${v}-${i}`} style={[styles.mediaRow, { borderColor: palette.border }]}>
                     <Film size={16} color={palette.plum} />
                     <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, color: palette.textPrimary }}>{v}</Text>
+                    <Pressable disabled={i === 0} onPress={() => setVideos((p) => moveItem(p, i, -1))} style={{ opacity: i === 0 ? 0.3 : 1 }}>
+                      <Text style={{ fontWeight: '800', color: palette.plum, paddingHorizontal: 4 }}>↑</Text>
+                    </Pressable>
+                    <Pressable disabled={i === videos.length - 1} onPress={() => setVideos((p) => moveItem(p, i, 1))} style={{ opacity: i === videos.length - 1 ? 0.3 : 1 }}>
+                      <Text style={{ fontWeight: '800', color: palette.plum, paddingHorizontal: 4 }}>↓</Text>
+                    </Pressable>
                     <Pressable onPress={() => setVideos((p) => p.filter((_, idx) => idx !== i))}>
                       <Trash2 size={16} color="#B42318" />
                     </Pressable>
@@ -811,29 +908,67 @@ export default function AdminProductWizardScreen() {
                 <Pressable onPress={() => void pickAndUploadMedia('video', false)} disabled={uploadingMedia} style={[styles.uploadPill, { backgroundColor: palette.goldTint }]}>
                   <Film size={15} color={palette.plum} />
                   <Text style={{ color: palette.plum, fontWeight: '700', fontSize: 12 }}>
-                    {uploadingMedia ? 'Uploading Video…' : 'Upload Product Video (Cloudinary)'}
+                    {uploadingMedia ? (uploadStatusText || 'Uploading Video…') : 'Upload Product Video (MP4 / MOV)'}
                   </Text>
                 </Pressable>
+                <View style={styles.twoCol}>
+                  <TextInput
+                    value={videoUrlInput}
+                    onChangeText={setVideoUrlInput}
+                    placeholder="Or paste MP4 / Cloudinary video URL…"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.input, { flex: 1, color: palette.textPrimary, borderColor: palette.border }]}
+                  />
+                  <Pressable onPress={() => addMediaUrl('video')} style={[styles.autoSkuBtn, { backgroundColor: palette.plumButton }]}>
+                    <Plus size={15} color="#FFFFFF" />
+                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>Add</Text>
+                  </Pressable>
+                </View>
               </View>
 
               <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                 <Text style={[styles.secTitle, { color: palette.textPrimary }]}>Promotional Banners ({banners.length})</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                  {banners.map((url, idx) => (
-                    <View key={idx} style={{ position: 'relative' }}>
-                      <Image source={{ uri: url }} style={{ width: 160, height: 74, borderRadius: 10 }} contentFit="cover" />
-                      <Pressable onPress={() => setBanners((p) => p.filter((_, i) => i !== idx))} style={styles.removeImgBtn}>
-                        <X size={12} color="#FFFFFF" />
-                      </Pressable>
-                    </View>
-                  ))}
-                </ScrollView>
+                {banners.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                    {banners.map((url, idx) => (
+                      <View key={`${url}-${idx}`} style={{ gap: 4 }}>
+                        <View style={{ position: 'relative' }}>
+                          <Image source={{ uri: url }} style={{ width: 170, height: 80, borderRadius: 10, backgroundColor: palette.surfaceMuted }} contentFit="cover" />
+                          <Pressable onPress={() => setBanners((p) => p.filter((_, i) => i !== idx))} style={styles.removeImgBtn}>
+                            <X size={12} color="#FFFFFF" />
+                          </Pressable>
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 4 }}>
+                          <Pressable disabled={idx === 0} onPress={() => setBanners((p) => moveItem(p, idx, -1))} style={[styles.unitChip, { flex: 1, alignItems: 'center', paddingVertical: 3, opacity: idx === 0 ? 0.35 : 1, backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: palette.plum }}>←</Text>
+                          </Pressable>
+                          <Pressable disabled={idx === banners.length - 1} onPress={() => setBanners((p) => moveItem(p, idx, 1))} style={[styles.unitChip, { flex: 1, alignItems: 'center', paddingVertical: 3, opacity: idx === banners.length - 1 ? 0.35 : 1, backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: palette.plum }}>→</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ))}
+                  </ScrollView>
+                )}
                 <Pressable onPress={() => void pickAndUploadMedia('banner', false)} disabled={uploadingMedia} style={[styles.uploadPill, { backgroundColor: palette.goldTint }]}>
                   <ImageIcon size={15} color={palette.plum} />
                   <Text style={{ color: palette.plum, fontWeight: '700', fontSize: 12 }}>
-                    {uploadingMedia ? 'Uploading Banner…' : 'Upload Product Banner'}
+                    {uploadingMedia ? (uploadStatusText || 'Uploading Banner…') : 'Upload Product Banner (Photo / GIF)'}
                   </Text>
                 </Pressable>
+                <View style={styles.twoCol}>
+                  <TextInput
+                    value={bannerUrlInput}
+                    onChangeText={setBannerUrlInput}
+                    placeholder="Or paste direct banner image / GIF URL…"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.input, { flex: 1, color: palette.textPrimary, borderColor: palette.border }]}
+                  />
+                  <Pressable onPress={() => addMediaUrl('banner')} style={[styles.autoSkuBtn, { backgroundColor: palette.plumButton }]}>
+                    <Plus size={15} color="#FFFFFF" />
+                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>Add</Text>
+                  </Pressable>
+                </View>
               </View>
             </>
           )}
@@ -1074,7 +1209,30 @@ export default function AdminProductWizardScreen() {
                   ))}
                 </View>
 
-                {/* Rich Formatting Toolbar + Inline Photo/Video Upload */}
+                {/* Media Position Selector for inline description uploads */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: palette.textSecondary }}>Media Position:</Text>
+                  {(['top', 'left', 'right', 'bottom'] as const).map((pos) => (
+                    <Pressable
+                      key={pos}
+                      onPress={() => setDescMediaLayout(pos)}
+                      style={[
+                        styles.unitChip,
+                        {
+                          paddingVertical: 4,
+                          backgroundColor: descMediaLayout === pos ? palette.plumButton : palette.surfaceMuted,
+                          borderColor: palette.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: descMediaLayout === pos ? '#FFFFFF' : palette.textPrimary }}>
+                        {pos.toUpperCase()}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                {/* Rich Formatting Toolbar + Inline Photo/GIF/Video Upload */}
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                   <Pressable onPress={() => insertRichTag('<h3>', '</h3>', 'Heading')} style={[styles.toolBtn, { borderColor: palette.border }]}>
                     <Type size={14} color={palette.plum} />
@@ -1092,7 +1250,7 @@ export default function AdminProductWizardScreen() {
                   <Pressable onPress={() => void pickAndUploadMedia('desc', false)} disabled={uploadingMedia} style={[styles.toolBtn, { backgroundColor: palette.goldTint, borderColor: palette.gold }]}>
                     <ImageIcon size={14} color={palette.plum} />
                     <Text style={{ fontSize: 11, fontWeight: '700', color: palette.plum }}>
-                      {uploadingMedia ? 'Uploading…' : '+ Insert Photo/Video'}
+                      {uploadingMedia ? (uploadStatusText || 'Uploading…') : `+ Photo/GIF/Video (${descMediaLayout})`}
                     </Text>
                   </Pressable>
                 </ScrollView>
