@@ -126,6 +126,7 @@ function corsOriginCheck(origin: string | undefined, cb: (err: Error | null, all
 }
 
 const app = express();
+app.set('json replacer', (_key: string, value: unknown) => (typeof value === 'bigint' ? Number(value) : value));
 
 const trustProxy = env.TRUST_PROXY?.trim();
 if (trustProxy === '1' || trustProxy?.toLowerCase() === 'true') {
