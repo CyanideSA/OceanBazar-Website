@@ -70,6 +70,9 @@ export async function generateMetadata(props: {
           },
         }
       : {}),
+    other: {
+      thumbnail: `${SITE_URL}/brand/blooming-buy-logo-square.png`,
+    },
     openGraph: {
       type: 'website',
       locale: isBn ? 'bn_BD' : 'en_US',
@@ -78,7 +81,10 @@ export async function generateMetadata(props: {
       siteName: 'Blooming Buy',
       title: defaultTitle,
       description: defaultDesc,
-      images: [{ url: '/brand/og-image.png', width: 1200, height: 630, alt: 'Blooming Buy — Quality & Integrity' }],
+      images: [
+        { url: '/brand/og-image.png', width: 1200, height: 630, alt: 'Blooming Buy — Quality & Integrity' },
+        { url: '/brand/blooming-buy-logo-square.png', width: 1200, height: 1200, alt: 'Blooming Buy Logo' },
+      ],
     },
     twitter: {
       card: 'summary_large_image',

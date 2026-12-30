@@ -15,9 +15,11 @@ import {
   FolderInput,
   FolderPlus,
   Image as ImageIcon,
+  Layers,
   Package,
   Plus,
   Sparkles,
+  Star,
   Trash2,
 } from 'lucide-react-native';
 import { BadgePill, LuxuryButton } from '@bloomingbuy/design-system';
@@ -40,25 +42,55 @@ import {
   type AdminPalette,
 } from '../components/AdminPrimitives';
 
-// ─── #5 CATALOG EXPLORER (File-Navigator Folder Tree + Full CRUD + Move) ────
+const QUICK_CATEGORY_EMOJIS = ['✨', '💅', '💄', '🧴', '🌿', '💎', '👑', '🌸', '🦋', '💧', '🧼', '🎀'];
+
+// ─── #5 CATALOG EXPLORER (File-Navigator Folder Tree + Full CRUD + Homepage Featured + Brands + Banners) ────
 export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
   const router = useRouter();
   const qc = useQueryClient();
   const [viewMode, setViewMode] = useState<'folders' | 'all'>('folders');
   const [currentCatId, setCurrentCatId] = useState<string | null>(null);
+  const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [newCatModal, setNewCatModal] = useState(false);
-  const [renameTarget, setRenameTarget] = useState<{ id: string; nameEn: string; nameBn: string; imageUrl: string } | null>(null);
+  const [homepageModal, setHomepageModal] = useState(false);
+  const [bannerTarget, setBannerTarget] = useState<any>(null);
+  const [editTarget, setEditTarget] = useState<{
+    id: string;
+    nameEn: string;
+    nameBn: string;
+    icon: string;
+    imageUrl: string;
+    showOnHomepage: boolean;
+  } | null>(null);
   const [moveProductTarget, setMoveProductTarget] = useState<any>(null);
   const [moveFolderTarget, setMoveFolderTarget] = useState<any>(null);
   const [catNameEn, setCatNameEn] = useState('');
   const [catNameBn, setCatNameBn] = useState('');
+  const [catIcon, setCatIcon] = useState('');
   const [catImageUrl, setCatImageUrl] = useState('');
+  const [catShowOnHomepage, setCatShowOnHomepage] = useState(true);
   const [uploadingIcon, setUploadingIcon] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
 
   const contentsQ = useQuery({
     queryKey: ['admin-explorer-contents', currentCatId],
-    queryFn: () => (currentCatId ? adminSdk.categoryContents(currentCatId, { page: 1, size: 100 }) : adminSdk.rootContents()),
+    queryFn: () =>
+      currentCatId
+        ? adminSdk.categoryContents(currentCatId, { page: 1, size: 120, includeDescendants: 1 })
+        : adminSdk.rootContents(),
+  });
+
+  const brandsInCatQ = useQuery({
+    queryKey: ['admin-explorer-brands', currentCatId],
+    queryFn: () => adminSdk.brandsInCategory(currentCatId!),
+    enabled: Boolean(currentCatId),
+  });
+
+  const brandProductsQ = useQuery({
+    queryKey: ['admin-explorer-brand-prods', currentCatId, selectedBrandId],
+    queryFn: () => adminSdk.productsByBrandInCategory(currentCatId!, selectedBrandId!),
+    enabled: Boolean(currentCatId && selectedBrandId),
   });
 
   const allCatsQ = useQuery({
@@ -66,9 +98,14 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
     queryFn: () => adminSdk.categories(),
   });
 
+  const homepageCatsQ = useQuery({
+    queryKey: ['admin-homepage-cats'],
+    queryFn: () => adminSdk.homepageCategories(),
+  });
+
   const allProductsQ = useQuery({
     queryKey: ['admin-explorer-all-products'],
-    queryFn: () => adminSdk.products({ limit: 150 }),
+    queryFn: () => adminSdk.products({ limit: 200 }),
   });
 
   const breadcrumbQ = useQuery({
@@ -83,19 +120,41 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
     enabled: search.trim().length >= 2,
   });
 
-  const invalidate = () => {
-    void qc.invalidateQueries({ queryKey: ['admin-explorer-contents'] });
-    void qc.invalidateQueries({ queryKey: ['admin-explorer-bc'] });
-    void qc.invalidateQueries({ queryKey: ['admin-explorer-all-products'] });
-    void qc.invalidateQueries({ queryKey: ['admin-cats'] });
-    void qc.invalidateQueries({ queryKey: ['admin-products'] });
+  const catBannersQ = useQuery({
+    queryKey: ['admin-cat-banners', bannerTarget?.id],
+    queryFn: () => adminSdk.banners({ categoryId: String(bannerTarget.id) }),
+    enabled: Boolean(bannerTarget?.id),
+  });
+
+  const allCategories: any[] = Array.isArray(allCatsQ.data) ? allCatsQ.data : allCatsQ.data?.categories || [];
+
+  const getEffectiveHomepageSet = (): Set<string> => {
+    const raw: any = homepageCatsQ.data;
+    if (raw?.configured && Array.isArray(raw?.categoryIds)) {
+      return new Set(raw.categoryIds.map((x: any) => String(x)));
+    }
+    return new Set(allCategories.filter((c: any) => Boolean(c.parentId)).map((c: any) => String(c.id)));
   };
 
-  const uploadCategoryImage = async (onUrl: (url: string) => void) => {
+  const homepageSet = getEffectiveHomepageSet();
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['admin-explorer-contents'] });
+    void qc.invalidateQueries({ queryKey: ['admin-explorer-brands'] });
+    void qc.invalidateQueries({ queryKey: ['admin-explorer-brand-prods'] });
+    void qc.invalidateQueries({ queryKey: ['admin-explorer-bc'] });
+    void qc.invalidateQueries({ queryKey: ['admin-explorer-all-products'] });
+    void qc.invalidateQueries({ queryKey: ['admin-homepage-cats'] });
+    void qc.invalidateQueries({ queryKey: ['admin-cats'] });
+    void qc.invalidateQueries({ queryKey: ['admin-products'] });
+    void qc.invalidateQueries({ queryKey: ['admin-cat-banners'] });
+  };
+
+  const uploadCategoryImage = async (onUrl: (url: string) => void, folder = 'categories/labels') => {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert('Permission Needed', 'Allow gallery access to upload a category icon.');
+        Alert.alert('Permission Needed', 'Allow gallery access to upload an image.');
         return;
       }
       const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
@@ -103,29 +162,66 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
       setUploadingIcon(true);
       const asset = res.assets[0];
       const up = await uploadAdminMediaFile(asset.uri, {
-        folder: 'categories',
+        folder,
         mimeType: asset.mimeType || undefined,
         fileName: asset.fileName || undefined,
       });
       if (up.url) onUrl(up.url);
     } catch (e: any) {
-      Alert.alert('Upload Failed', e?.message || 'Could not upload category image');
+      Alert.alert('Upload Failed', e?.message || 'Could not upload image');
     } finally {
       setUploadingIcon(false);
     }
   };
 
+  const saveHomepageIdsMut = useMutation({
+    mutationFn: (ids: string[]) => adminSdk.setHomepageCategories(ids),
+    onSuccess: invalidate,
+    onError: (e: any) => Alert.alert('Update Failed', e?.response?.data?.error || e?.message),
+  });
+
+  const toggleCategoryOnHomepage = (catId: string, catName?: string) => {
+    const next = getEffectiveHomepageSet();
+    const willShow = !next.has(catId);
+    if (willShow) next.add(catId);
+    else next.delete(catId);
+    saveHomepageIdsMut.mutate([...next], {
+      onSuccess: () => {
+        invalidate();
+        if (catName) {
+          Alert.alert(
+            willShow ? 'Added to Homepage' : 'Removed from Homepage',
+            willShow
+              ? `"${catName}" is now visible in Storefront Homepage Featured Category.`
+              : `"${catName}" was removed from Storefront Homepage Featured Category.`,
+          );
+        }
+      },
+    });
+  };
+
   const createCatMut = useMutation({
-    mutationFn: () =>
-      adminSdk.createCategory({
+    mutationFn: async () => {
+      const created: any = await adminSdk.createCategory({
         nameEn: catNameEn.trim(),
         nameBn: catNameBn.trim() || catNameEn.trim(),
         parentId: currentCatId || undefined,
-        imageUrl: catImageUrl.trim() || undefined,
-      }),
+        icon: catIcon.trim() || null,
+        imageUrl: catImageUrl.trim() || null,
+      });
+      const cid = created?.category?.id || created?.id;
+      if (cid) {
+        const next = getEffectiveHomepageSet();
+        if (catShowOnHomepage) next.add(String(cid));
+        else next.delete(String(cid));
+        await adminSdk.setHomepageCategories([...next]);
+      }
+      return created;
+    },
     onSuccess: () => {
       setCatNameEn('');
       setCatNameBn('');
+      setCatIcon('');
       setCatImageUrl('');
       setNewCatModal(false);
       invalidate();
@@ -133,15 +229,22 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
     onError: (e: any) => Alert.alert('Create Failed', e?.response?.data?.error || e?.message),
   });
 
-  const renameCatMut = useMutation({
-    mutationFn: () =>
-      adminSdk.updateCategory(renameTarget!.id, {
-        nameEn: renameTarget!.nameEn.trim(),
-        nameBn: renameTarget!.nameBn.trim() || renameTarget!.nameEn.trim(),
-        imageUrl: renameTarget!.imageUrl.trim() || null,
-      }),
+  const editCatMut = useMutation({
+    mutationFn: async () => {
+      if (!editTarget) return;
+      await adminSdk.updateCategory(editTarget.id, {
+        nameEn: editTarget.nameEn.trim(),
+        nameBn: editTarget.nameBn.trim() || editTarget.nameEn.trim(),
+        icon: editTarget.icon.trim() || null,
+        imageUrl: editTarget.imageUrl.trim() || null,
+      });
+      const next = getEffectiveHomepageSet();
+      if (editTarget.showOnHomepage) next.add(editTarget.id);
+      else next.delete(editTarget.id);
+      await adminSdk.setHomepageCategories([...next]);
+    },
     onSuccess: () => {
-      setRenameTarget(null);
+      setEditTarget(null);
       invalidate();
     },
     onError: (e: any) => Alert.alert('Update Failed', e?.response?.data?.error || e?.message),
@@ -179,7 +282,7 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
     mutationFn: (id: string) => adminSdk.duplicateProduct(id),
     onSuccess: () => {
       invalidate();
-      Alert.alert('Duplicated', 'Product copy created.');
+      Alert.alert('Duplicated', 'Product copy created as draft.');
     },
     onError: (e: any) => Alert.alert('Error', e?.response?.data?.error || e?.message),
   });
@@ -190,23 +293,74 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
     onError: (e: any) => Alert.alert('Delete Failed', e?.response?.data?.error || e?.message),
   });
 
+  const addCatBanner = async () => {
+    if (!bannerTarget?.id) return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Needed', 'Allow gallery access to upload a banner.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      if (res.canceled || !res.assets?.[0]?.uri) return;
+      setUploadingBanner(true);
+      const asset = res.assets[0];
+      const up = await uploadAdminMediaFile(asset.uri, {
+        folder: 'banners',
+        mimeType: asset.mimeType || undefined,
+        fileName: asset.fileName || undefined,
+      });
+      if (up.url) {
+        await adminSdk.createBanner({
+          categoryId: String(bannerTarget.id),
+          imageUrl: up.url,
+          placement: 'ALL',
+          enabled: true,
+        });
+        invalidate();
+      }
+    } catch (e: any) {
+      Alert.alert('Upload Failed', e?.message || 'Could not upload category banner');
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
   const data: any = search.trim().length >= 2 ? searchQ.data || {} : contentsQ.data || {};
-  // Backend returns `{ subfolders, products, brands }`! Always read `subfolders` first!
   const folders: any[] = data.subfolders || data.categories || data.subcategories || data.folders || [];
-  const folderProducts: any[] = data.products || [];
+  const folderProducts: any[] =
+    selectedBrandId && currentCatId
+      ? brandProductsQ.data?.products || []
+      : data.products || [];
+  const brandsInCurrentCat: any[] = Array.isArray(brandsInCatQ.data?.brands)
+    ? brandsInCatQ.data.brands
+    : Array.isArray(brandsInCatQ.data)
+      ? brandsInCatQ.data
+      : [];
   const allCatalogProducts: any[] = allProductsQ.data?.products || (Array.isArray(allProductsQ.data) ? allProductsQ.data : []);
-  const allCategories: any[] = Array.isArray(allCatsQ.data) ? allCatsQ.data : allCatsQ.data?.categories || [];
 
   const breadcrumbs: any[] = Array.isArray(breadcrumbQ.data)
     ? breadcrumbQ.data
     : breadcrumbQ.data?.breadcrumb || breadcrumbQ.data?.path || [];
 
+  // At root in Folders mode, if there are no uncategorized root products, show All Store Products so Explorer is NEVER empty!
   const shownProducts =
-    viewMode === 'all' && search.trim().length < 2
-      ? allCatalogProducts
-      : folderProducts;
+    search.trim().length >= 2
+      ? folderProducts
+      : viewMode === 'all'
+        ? allCatalogProducts
+        : currentCatId
+          ? folderProducts
+          : folderProducts.length > 0
+            ? folderProducts
+            : allCatalogProducts;
 
   const parentBreadcrumbId = breadcrumbs.length >= 2 ? String(breadcrumbs[breadcrumbs.length - 2].id) : null;
+  const catBanners: any[] = Array.isArray(catBannersQ.data?.banners)
+    ? catBannersQ.data.banners
+    : Array.isArray(catBannersQ.data)
+      ? catBannersQ.data
+      : [];
 
   return (
     <View style={{ gap: 12 }}>
@@ -214,11 +368,89 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
         palette={palette}
         items={[
           { label: 'Folders Here', value: String(folders.length), accent: palette.gold },
-          { label: currentCatId ? 'In This Folder' : 'Uncategorized', value: String(folderProducts.length), accent: palette.plum },
-          { label: 'Total Catalog', value: String(allCatalogProducts.length), accent: palette.success },
+          { label: currentCatId ? 'In This Folder' : 'Catalog Items', value: String(shownProducts.length), accent: palette.plum },
+          { label: 'Homepage Featured', value: String(homepageSet.size), accent: palette.success },
           { label: 'All Categories', value: String(allCategories.length), accent: palette.textPrimary },
         ]}
       />
+
+      {/* Big High-Premium New Folder & New Product CTA Row */}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Pressable
+          onPress={() => {
+            setCatNameEn('');
+            setCatNameBn('');
+            setCatIcon('');
+            setCatImageUrl('');
+            setCatShowOnHomepage(Boolean(currentCatId));
+            setNewCatModal(true);
+          }}
+          style={{
+            flex: 1,
+            minHeight: 48,
+            borderRadius: 14,
+            backgroundColor: palette.goldTint,
+            borderWidth: 1.5,
+            borderColor: palette.gold,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            paddingHorizontal: 12,
+          }}
+        >
+          <FolderPlus size={18} color={palette.plum} />
+          <Text style={{ color: palette.plum, fontSize: 13.5, fontWeight: '800' }}>
+            {currentCatId ? 'New Subfolder' : 'New Folder'}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() =>
+            router.push(
+              currentCatId
+                ? { pathname: '/product-editor', params: { categoryId: currentCatId } }
+                : '/product-editor',
+            )
+          }
+          style={{
+            flex: 1,
+            minHeight: 48,
+            borderRadius: 14,
+            backgroundColor: palette.plumButton,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            paddingHorizontal: 12,
+          }}
+        >
+          <Plus size={18} color="#FFFFFF" />
+          <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' }}>New Product</Text>
+        </Pressable>
+      </View>
+
+      {/* Homepage Featured Categories Quick Manager Button */}
+      <Pressable
+        onPress={() => setHomepageModal(true)}
+        style={{
+          minHeight: 42,
+          borderRadius: 12,
+          backgroundColor: palette.surface,
+          borderWidth: 1.5,
+          borderColor: palette.border,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+          paddingHorizontal: 14,
+        }}
+      >
+        <Star size={15} color={palette.gold} fill={palette.gold} />
+        <Text style={{ color: palette.textPrimary, fontSize: 13, fontWeight: '800' }}>
+          Manage Homepage Featured Categories ({homepageSet.size})
+        </Text>
+      </Pressable>
 
       <PillTabs
         palette={palette}
@@ -233,65 +465,42 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
       <SearchBar palette={palette} value={search} onChangeText={setSearch} placeholder="Search categories & products in Explorer…" />
 
       {viewMode === 'folders' && (
-        <>
-          {/* Breadcrumb Bar */}
-          <View style={adminUiStyles.rowWrap}>
-            {currentCatId && (
-              <MiniActionBtn
-                label="Up"
-                onPress={() => setCurrentCatId(parentBreadcrumbId)}
-                bg={palette.goldTint}
-                fg={palette.plum}
-                icon={<ArrowLeft size={12} color={palette.plum} />}
-              />
-            )}
+        <View style={adminUiStyles.rowWrap}>
+          {currentCatId && (
             <MiniActionBtn
-              label="Root Catalog"
-              onPress={() => setCurrentCatId(null)}
-              bg={!currentCatId ? palette.plumButton : palette.surfaceMuted}
-              fg={!currentCatId ? '#FFFFFF' : palette.textPrimary}
+              label="Up"
+              onPress={() => {
+                setSelectedBrandId(null);
+                setCurrentCatId(parentBreadcrumbId);
+              }}
+              bg={palette.goldTint}
+              fg={palette.plum}
+              icon={<ArrowLeft size={12} color={palette.plum} />}
             />
-            {breadcrumbs.map((b: any) => (
-              <MiniActionBtn
-                key={String(b.id)}
-                label={`/ ${b.nameEn || b.name}`}
-                onPress={() => setCurrentCatId(String(b.id))}
-                bg={String(b.id) === currentCatId ? palette.plumButton : palette.surfaceMuted}
-                fg={String(b.id) === currentCatId ? '#FFFFFF' : palette.textPrimary}
-              />
-            ))}
-          </View>
-        </>
+          )}
+          <MiniActionBtn
+            label="Root Catalog"
+            onPress={() => {
+              setSelectedBrandId(null);
+              setCurrentCatId(null);
+            }}
+            bg={!currentCatId ? palette.plumButton : palette.surfaceMuted}
+            fg={!currentCatId ? '#FFFFFF' : palette.textPrimary}
+          />
+          {breadcrumbs.map((b: any) => (
+            <MiniActionBtn
+              key={String(b.id)}
+              label={`/ ${b.nameEn || b.name}`}
+              onPress={() => {
+                setSelectedBrandId(null);
+                setCurrentCatId(String(b.id));
+              }}
+              bg={String(b.id) === currentCatId ? palette.plumButton : palette.surfaceMuted}
+              fg={String(b.id) === currentCatId ? '#FFFFFF' : palette.textPrimary}
+            />
+          ))}
+        </View>
       )}
-
-      {/* Toolbar Actions */}
-      <View style={adminUiStyles.rowWrap}>
-        <MiniActionBtn
-          label={currentCatId ? 'New Subfolder' : 'New Folder'}
-          onPress={() => {
-            setCatNameEn('');
-            setCatNameBn('');
-            setCatImageUrl('');
-            setNewCatModal(true);
-          }}
-          bg={palette.plumButton}
-          fg="#FFFFFF"
-          icon={<FolderPlus size={13} color="#FFFFFF" />}
-        />
-        <MiniActionBtn
-          label="New Product Here"
-          onPress={() =>
-            router.push(
-              currentCatId
-                ? { pathname: '/product-editor', params: { categoryId: currentCatId } }
-                : '/product-editor',
-            )
-          }
-          bg={palette.goldTint}
-          fg={palette.plum}
-          icon={<Plus size={13} color={palette.plum} />}
-        />
-      </View>
 
       {contentsQ.isLoading || (viewMode === 'all' && allProductsQ.isLoading) ? (
         <EmptyOrLoading loading palette={palette} />
@@ -306,103 +515,148 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
           {folders.map((f: any, idx: number) => {
             const pCount = f.productCount ?? f._count?.products ?? 0;
             const cCount = f.childCount ?? f._count?.children ?? (Array.isArray(f.children) ? f.children.length : 0);
+            const isOnHomepage = homepageSet.has(String(f.id));
             return (
               <View
                 key={String(f.id || idx)}
                 style={[
-                  { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+                  { paddingVertical: 11, gap: 8 },
                   idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
                 ]}
               >
                 <Pressable
                   onPress={() => {
                     setSearch('');
+                    setSelectedBrandId(null);
                     setViewMode('folders');
                     setCurrentCatId(String(f.id));
                   }}
-                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
                 >
                   {f.imageUrl ? (
                     <Image
                       source={{ uri: normalizeMediaUrl(f.imageUrl) }}
-                      style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: palette.surfaceMuted }}
-                      contentFit="cover"
+                      style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: palette.surfaceMuted }}
+                      contentFit="contain"
                     />
+                  ) : f.icon ? (
+                    <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: palette.goldTint, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ fontSize: 22 }}>{f.icon}</Text>
+                    </View>
                   ) : (
-                    <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: palette.goldTint, alignItems: 'center', justifyContent: 'center' }}>
+                    <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: palette.goldTint, alignItems: 'center', justifyContent: 'center' }}>
                       <Folder size={20} color={palette.plum} />
                     </View>
                   )}
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.textPrimary, fontSize: 13.5, fontWeight: '800' }}>{f.nameEn || f.name}</Text>
-                    <Text style={{ color: palette.textMuted, fontSize: 11 }}>
-                      {f.nameBn ? `${f.nameBn} · ` : ''}
+                    <Text style={{ color: palette.textPrimary, fontSize: 14, fontWeight: '800' }}>{f.nameEn || f.name}</Text>
+                    <Text style={{ color: palette.textMuted, fontSize: 11.5 }}>
+                      {f.nameBn && f.nameBn !== f.nameEn ? `${f.nameBn} · ` : ''}
                       {cCount > 0 ? `${cCount} subfolders · ` : ''}
-                      {pCount} direct products
+                      {pCount} products
                     </Text>
                   </View>
-                  <ChevronRight size={16} color={palette.textMuted} />
+                  <ChevronRight size={17} color={palette.textMuted} />
                 </Pressable>
-                <MiniActionBtn
-                  label=""
-                  onPress={() =>
-                    setRenameTarget({
-                      id: String(f.id),
-                      nameEn: f.nameEn || f.name || '',
-                      nameBn: f.nameBn || '',
-                      imageUrl: f.imageUrl || '',
-                    })
-                  }
-                  bg={palette.surfaceMuted}
-                  fg={palette.plum}
-                  icon={<Edit3 size={13} color={palette.plum} />}
-                />
-                <MiniActionBtn
-                  label=""
-                  onPress={() => setMoveFolderTarget(f)}
-                  bg={palette.goldTint}
-                  fg={palette.plum}
-                  icon={<FolderInput size={13} color={palette.plum} />}
-                />
-                <MiniActionBtn
-                  label=""
-                  onPress={() =>
-                    Alert.alert('Delete Category', `Delete "${f.nameEn || f.name}" and detach its products?`, [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Delete', style: 'destructive', onPress: () => deleteCatMut.mutate(String(f.id)) },
-                    ])
-                  }
-                  bg={palette.dangerSoft}
-                  fg={palette.danger}
-                  icon={<Trash2 size={13} color={palette.danger} />}
-                />
+
+                <View style={adminUiStyles.rowWrap}>
+                  <MiniActionBtn
+                    label={isOnHomepage ? 'Home ✓' : 'Hidden'}
+                    onPress={() => toggleCategoryOnHomepage(String(f.id), f.nameEn || f.name)}
+                    bg={isOnHomepage ? palette.goldTint : palette.surfaceMuted}
+                    fg={isOnHomepage ? palette.plum : palette.textMuted}
+                    icon={<Star size={12} color={isOnHomepage ? palette.gold : palette.textMuted} fill={isOnHomepage ? palette.gold : 'transparent'} />}
+                  />
+                  <MiniActionBtn
+                    label="Edit"
+                    onPress={() =>
+                      setEditTarget({
+                        id: String(f.id),
+                        nameEn: f.nameEn || f.name || '',
+                        nameBn: f.nameBn || '',
+                        icon: f.icon || '',
+                        imageUrl: f.imageUrl || '',
+                        showOnHomepage: isOnHomepage,
+                      })
+                    }
+                    bg={palette.surfaceMuted}
+                    fg={palette.plum}
+                    icon={<Edit3 size={12} color={palette.plum} />}
+                  />
+                  <MiniActionBtn
+                    label="Banners"
+                    onPress={() => setBannerTarget(f)}
+                    bg={palette.surfaceMuted}
+                    fg={palette.textPrimary}
+                    icon={<Layers size={12} color={palette.textPrimary} />}
+                  />
+                  <MiniActionBtn
+                    label="Move"
+                    onPress={() => setMoveFolderTarget(f)}
+                    bg={palette.surfaceMuted}
+                    fg={palette.plum}
+                    icon={<FolderInput size={12} color={palette.plum} />}
+                  />
+                  <MiniActionBtn
+                    label=""
+                    onPress={() =>
+                      Alert.alert('Delete Category', `Delete "${f.nameEn || f.name}" and detach its products?`, [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Delete', style: 'destructive', onPress: () => deleteCatMut.mutate(String(f.id)) },
+                      ])
+                    }
+                    bg={palette.dangerSoft}
+                    fg={palette.danger}
+                    icon={<Trash2 size={12} color={palette.danger} />}
+                  />
+                </View>
               </View>
             );
           })}
         </AdminCard>
       )}
 
+      {/* Brand Filter Chips inside a Category (matching Web Explorer!) */}
+      {viewMode === 'folders' && currentCatId && brandsInCurrentCat.length > 0 && (
+        <View style={adminUiStyles.rowWrap}>
+          <MiniActionBtn
+            label="All Brands"
+            onPress={() => setSelectedBrandId(null)}
+            bg={!selectedBrandId ? palette.plumButton : palette.surfaceMuted}
+            fg={!selectedBrandId ? '#FFFFFF' : palette.textPrimary}
+          />
+          {brandsInCurrentCat.map((b: any) => {
+            const active = selectedBrandId === String(b.id);
+            return (
+              <MiniActionBtn
+                key={String(b.id)}
+                label={`${b.nameEn} (${b.productCount ?? 0})`}
+                onPress={() => setSelectedBrandId(active ? null : String(b.id))}
+                bg={active ? palette.plumButton : palette.goldTint}
+                fg={active ? '#FFFFFF' : palette.plum}
+              />
+            );
+          })}
+        </View>
+      )}
+
       {/* Products Inside Folder (or All Store Products) */}
       <AdminCard palette={palette}>
         <Text style={[adminUiStyles.cardTitle, { color: palette.textPrimary }]}>
-          {viewMode === 'all' && search.trim().length < 2
-            ? `All Store Products (${shownProducts.length})`
-            : currentCatId
-              ? `Products in Folder (${shownProducts.length})`
-              : `Uncategorized Root Products (${shownProducts.length})`}
+          {search.trim().length >= 2
+            ? `Matching Products (${shownProducts.length})`
+            : viewMode === 'all' || !currentCatId
+              ? `Store Products (${shownProducts.length})`
+              : `Products in Folder (${shownProducts.length})`}
         </Text>
         {shownProducts.length === 0 ? (
           <EmptyOrLoading
             palette={palette}
-            message={
-              !currentCatId && viewMode === 'folders' && folders.length > 0
-                ? 'All products are organized inside the category folders above — tap any folder to browse, or switch to "All Store Products".'
-                : 'No products in this folder yet. Tap "New Product Here" to add one.'
-            }
+            message='No products in this folder yet. Tap "New Product" above to add one.'
           />
         ) : (
           shownProducts.map((p: any, idx: number) => {
-            const img = p.productAssets?.[0]?.url || p.imageUrl || p.image;
+            const img = p.productAssets?.[0]?.url || p.primaryImage || p.imageUrl || p.image;
             const retail = Array.isArray(p.pricing)
               ? p.pricing.find((x: any) => x.customerType === 'retail')?.price ?? p.pricing[0]?.price
               : p.retailPrice ?? p.price;
@@ -421,19 +675,19 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
                   {img ? (
                     <Image
                       source={{ uri: normalizeMediaUrl(img) }}
-                      style={{ width: 46, height: 46, borderRadius: 10, backgroundColor: palette.surfaceMuted }}
+                      style={{ width: 50, height: 50, borderRadius: 10, backgroundColor: palette.surfaceMuted }}
                       contentFit="cover"
                     />
                   ) : (
-                    <View style={{ width: 46, height: 46, borderRadius: 10, backgroundColor: palette.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
-                      <Package size={18} color={palette.plum} />
+                    <View style={{ width: 50, height: 50, borderRadius: 10, backgroundColor: palette.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+                      <Package size={20} color={palette.plum} />
                     </View>
                   )}
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.textPrimary, fontSize: 13.5, fontWeight: '700' }} numberOfLines={1}>
+                    <Text style={{ color: palette.textPrimary, fontSize: 13.5, fontWeight: '800' }} numberOfLines={2}>
                       {p.titleEn || p.title || p.name}
                     </Text>
-                    <Text style={{ color: palette.textSecondary, fontSize: 11.5 }}>
+                    <Text style={{ color: palette.textSecondary, fontSize: 11.5, marginTop: 2 }}>
                       {retail != null ? `${formatBdt(Number(retail), 'en')} · ` : ''}
                       SKU: {p.sku || p.id} · Stock: {Number(p.stock ?? 0)}
                     </Text>
@@ -485,41 +739,187 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
       {/* Create Folder Modal */}
       <SheetModal visible={newCatModal} title={currentCatId ? 'Create Subfolder' : 'Create Category Folder'} palette={palette} onClose={() => setNewCatModal(false)}>
         <FieldLabel palette={palette} text="Category Name (English) *" />
-        <FieldInput palette={palette} value={catNameEn} onChangeText={setCatNameEn} placeholder="e.g. Korean Skincare" />
+        <FieldInput palette={palette} value={catNameEn} onChangeText={setCatNameEn} placeholder="e.g. Sheet Mask" />
         <FieldLabel palette={palette} text="Category Name (বাংলা)" />
-        <FieldInput palette={palette} value={catNameBn} onChangeText={setCatNameBn} placeholder="কোরিয়ান স্কিনকেয়ার" />
+        <FieldInput palette={palette} value={catNameBn} onChangeText={setCatNameBn} placeholder="শিট মাস্ক" />
+        <FieldLabel palette={palette} text="Emoji Icon (Optional)" />
+        <FieldInput palette={palette} value={catIcon} onChangeText={setCatIcon} placeholder="e.g. ✨" />
+        <View style={adminUiStyles.rowWrap}>
+          {QUICK_CATEGORY_EMOJIS.map((em) => (
+            <Pressable
+              key={em}
+              onPress={() => setCatIcon(em)}
+              style={{
+                width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
+                backgroundColor: catIcon === em ? palette.goldTint : palette.surfaceMuted,
+                borderWidth: catIcon === em ? 1.5 : 1,
+                borderColor: catIcon === em ? palette.plum : palette.border,
+              }}
+            >
+              <Text style={{ fontSize: 17 }}>{em}</Text>
+            </Pressable>
+          ))}
+        </View>
         <MiniActionBtn
-          label={uploadingIcon ? 'Uploading Icon…' : catImageUrl ? 'Icon Uploaded ✓ (Change)' : 'Upload Folder Icon'}
+          label={uploadingIcon ? 'Uploading Icon…' : catImageUrl ? 'Custom Icon Uploaded ✓ (Change)' : 'Upload Custom Icon Image'}
           onPress={() => void uploadCategoryImage(setCatImageUrl)}
           bg={palette.goldTint}
           fg={palette.plum}
           icon={<ImageIcon size={13} color={palette.plum} />}
         />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: palette.textPrimary, fontSize: 13, fontWeight: '700' }}>Show on Homepage Featured Category</Text>
+            <Text style={{ color: palette.textMuted, fontSize: 11 }}>Display this folder tile on the Storefront homepage</Text>
+          </View>
+          <Switch value={catShowOnHomepage} onValueChange={setCatShowOnHomepage} trackColor={{ true: palette.plum, false: palette.border }} />
+        </View>
         <LuxuryButton label="Create Folder" loading={createCatMut.isPending} disabled={!catNameEn.trim()} onPress={() => createCatMut.mutate()} />
       </SheetModal>
 
-      {/* Edit / Rename Folder Modal */}
-      <SheetModal visible={Boolean(renameTarget)} title="Edit Category Folder" palette={palette} onClose={() => setRenameTarget(null)}>
+      {/* Edit Category Modal (English, Bangla, Emoji Icon, Image Icon & Homepage Visibility) */}
+      <SheetModal visible={Boolean(editTarget)} title="Edit Category" palette={palette} onClose={() => setEditTarget(null)}>
         <FieldLabel palette={palette} text="English Name *" />
         <FieldInput
           palette={palette}
-          value={renameTarget?.nameEn || ''}
-          onChangeText={(v) => setRenameTarget((r) => (r ? { ...r, nameEn: v } : null))}
+          value={editTarget?.nameEn || ''}
+          onChangeText={(v) => setEditTarget((r) => (r ? { ...r, nameEn: v } : null))}
         />
-        <FieldLabel palette={palette} text="Bangla Name" />
+        <FieldLabel palette={palette} text="Bangla Name (বাংলা)" />
         <FieldInput
           palette={palette}
-          value={renameTarget?.nameBn || ''}
-          onChangeText={(v) => setRenameTarget((r) => (r ? { ...r, nameBn: v } : null))}
+          value={editTarget?.nameBn || ''}
+          onChangeText={(v) => setEditTarget((r) => (r ? { ...r, nameBn: v } : null))}
         />
+        <FieldLabel palette={palette} text="Emoji Icon" />
+        <FieldInput
+          palette={palette}
+          value={editTarget?.icon || ''}
+          onChangeText={(v) => setEditTarget((r) => (r ? { ...r, icon: v } : null))}
+          placeholder="e.g. 💅 or 🧴"
+        />
+        <View style={adminUiStyles.rowWrap}>
+          {QUICK_CATEGORY_EMOJIS.map((em) => (
+            <Pressable
+              key={em}
+              onPress={() => setEditTarget((r) => (r ? { ...r, icon: em } : null))}
+              style={{
+                width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
+                backgroundColor: editTarget?.icon === em ? palette.goldTint : palette.surfaceMuted,
+                borderWidth: editTarget?.icon === em ? 1.5 : 1,
+                borderColor: editTarget?.icon === em ? palette.plum : palette.border,
+              }}
+            >
+              <Text style={{ fontSize: 17 }}>{em}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {editTarget?.imageUrl ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Image source={{ uri: normalizeMediaUrl(editTarget.imageUrl) }} style={{ width: 48, height: 48, borderRadius: 10, backgroundColor: '#fff' }} contentFit="contain" />
+            <MiniActionBtn
+              label="Remove Image"
+              onPress={() => setEditTarget((r) => (r ? { ...r, imageUrl: '' } : null))}
+              bg={palette.dangerSoft}
+              fg={palette.danger}
+            />
+          </View>
+        ) : null}
         <MiniActionBtn
-          label={uploadingIcon ? 'Uploading Icon…' : renameTarget?.imageUrl ? 'Icon Set ✓ (Change)' : 'Upload Folder Icon'}
-          onPress={() => void uploadCategoryImage((url) => setRenameTarget((r) => (r ? { ...r, imageUrl: url } : null)))}
+          label={uploadingIcon ? 'Uploading Icon…' : editTarget?.imageUrl ? 'Change Icon Image' : 'Upload Icon Image'}
+          onPress={() => void uploadCategoryImage((url) => setEditTarget((r) => (r ? { ...r, imageUrl: url } : null)))}
           bg={palette.goldTint}
           fg={palette.plum}
           icon={<ImageIcon size={13} color={palette.plum} />}
         />
-        <LuxuryButton label="Save Changes" loading={renameCatMut.isPending} onPress={() => renameCatMut.mutate()} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: palette.textPrimary, fontSize: 13, fontWeight: '700' }}>Show on Homepage Featured Category</Text>
+            <Text style={{ color: palette.textMuted, fontSize: 11 }}>Toggle visibility on Storefront homepage</Text>
+          </View>
+          <Switch
+            value={Boolean(editTarget?.showOnHomepage)}
+            onValueChange={(v) => setEditTarget((r) => (r ? { ...r, showOnHomepage: v } : null))}
+            trackColor={{ true: palette.plum, false: palette.border }}
+          />
+        </View>
+        <LuxuryButton label="Save Changes" loading={editCatMut.isPending} onPress={() => editCatMut.mutate()} />
+      </SheetModal>
+
+      {/* Homepage Featured Categories Quick Manager Sheet */}
+      <SheetModal visible={homepageModal} title="Homepage Featured Categories" palette={palette} onClose={() => setHomepageModal(false)}>
+        <Text style={{ fontSize: 12, color: palette.textSecondary }}>
+          Toggle which categories or subcategories appear in the Storefront Homepage "Featured Category" grid:
+        </Text>
+        <View style={{ gap: 8 }}>
+          {allCategories.map((c: any) => {
+            const isOn = homepageSet.has(String(c.id));
+            return (
+              <View
+                key={String(c.id)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: 10,
+                  borderRadius: 12,
+                  backgroundColor: isOn ? palette.goldTint : palette.canvas,
+                  borderWidth: 1,
+                  borderColor: isOn ? palette.gold : palette.border,
+                }}
+              >
+                {c.imageUrl ? (
+                  <Image source={{ uri: normalizeMediaUrl(c.imageUrl) }} style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#fff' }} contentFit="contain" />
+                ) : c.icon ? (
+                  <Text style={{ fontSize: 20, width: 32, textAlign: 'center' }}>{c.icon}</Text>
+                ) : (
+                  <Folder size={18} color={palette.plum} />
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: palette.textPrimary }}>{c.nameEn || c.name}</Text>
+                  <Text style={{ fontSize: 11, color: palette.textMuted }}>
+                    {c.parentId ? 'Subcategory' : 'Main Category'}
+                    {c.nameBn && c.nameBn !== c.nameEn ? ` · ${c.nameBn}` : ''}
+                  </Text>
+                </View>
+                <Switch
+                  value={isOn}
+                  onValueChange={() => toggleCategoryOnHomepage(String(c.id))}
+                  trackColor={{ true: palette.plum, false: palette.border }}
+                />
+              </View>
+            );
+          })}
+        </View>
+      </SheetModal>
+
+      {/* Category Banners Sheet */}
+      <SheetModal visible={Boolean(bannerTarget)} title={`Banners — ${bannerTarget?.nameEn || ''}`} palette={palette} onClose={() => setBannerTarget(null)}>
+        <LuxuryButton
+          label={uploadingBanner ? 'Uploading Banner…' : '+ Upload Category Banner'}
+          loading={uploadingBanner}
+          onPress={() => void addCatBanner()}
+        />
+        {catBanners.length === 0 ? (
+          <EmptyOrLoading palette={palette} message="No banners attached to this category yet." />
+        ) : (
+          catBanners.map((b: any) => (
+            <View key={String(b.id)} style={{ borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: palette.border }}>
+              <Image source={{ uri: normalizeMediaUrl(b.imageUrl) }} style={{ width: '100%', height: 110 }} contentFit="cover" />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 8, backgroundColor: palette.surfaceMuted }}>
+                <BadgePill label={b.enabled !== false ? 'ACTIVE' : 'DISABLED'} tone={b.enabled !== false ? 'success' : 'gold'} />
+                <MiniActionBtn
+                  label="Delete"
+                  onPress={() => {
+                    void adminSdk.deleteBanner(b.id).then(invalidate);
+                  }}
+                  bg={palette.dangerSoft}
+                  fg={palette.danger}
+                />
+              </View>
+            </View>
+          ))
+        )}
       </SheetModal>
 
       {/* Move Product to Folder Modal */}

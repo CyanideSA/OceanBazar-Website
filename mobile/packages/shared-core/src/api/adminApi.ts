@@ -83,10 +83,17 @@ export function createAdminSdk(api: AxiosInstance) {
     categories: () => api.get('/admin/categories').then((r) => r.data),
     categoryTree: () => api.get('/admin/categories/tree').then((r) => r.data),
     rootContents: () => api.get('/admin/categories/root/contents').then((r) => r.data),
-    categoryContents: (id: string, params?: { page?: number; size?: number }) =>
+    categoryContents: (id: string, params?: { page?: number; size?: number; includeDescendants?: number | boolean }) =>
       api.get(`/admin/categories/${encodeURIComponent(id)}/contents`, { params }).then((r) => r.data),
+    brandsInCategory: (id: string) =>
+      api.get(`/admin/categories/${encodeURIComponent(id)}/brands`).then((r) => r.data),
+    productsByBrandInCategory: (categoryId: string, brandId: string) =>
+      api.get(`/admin/categories/${encodeURIComponent(categoryId)}/brands/${encodeURIComponent(brandId)}/products`).then((r) => r.data),
     categoryBreadcrumb: (id: string) =>
       api.get(`/admin/categories/${encodeURIComponent(id)}/breadcrumb`).then((r) => r.data),
+    homepageCategories: () => api.get('/admin/homepage/categories').then((r) => r.data),
+    setHomepageCategories: (categoryIds: string[]) =>
+      api.post('/admin/homepage/categories', { categoryIds }).then((r) => r.data),
     catalogSearch: (q: string) => api.get('/admin/search', { params: { q } }).then((r) => r.data),
     createCategory: (payload: Record<string, unknown>) => api.post('/admin/categories', payload).then((r) => r.data),
     updateCategory: (id: string, payload: Record<string, unknown>) =>
@@ -98,7 +105,9 @@ export function createAdminSdk(api: AxiosInstance) {
     banners: (params?: { productId?: string; categoryId?: string }) =>
       api.get('/admin/banners', { params }).then((r) => r.data),
     createBanner: (payload: Record<string, unknown>) => api.post('/admin/banners', payload).then((r) => r.data),
-    deleteBanner: (id: string) => api.delete(`/admin/banners/${encodeURIComponent(id)}`).then((r) => r.data),
+    updateBanner: (id: string | number, payload: Record<string, unknown>) =>
+      api.put(`/admin/banners/${encodeURIComponent(String(id))}`, payload).then((r) => r.data),
+    deleteBanner: (id: string | number) => api.delete(`/admin/banners/${encodeURIComponent(String(id))}`).then((r) => r.data),
 
     // ─── #6 Brands, #7 Tags, #8 Trust Badges ────────────────────────────────
     brands: () => api.get('/admin/brands').then((r) => r.data),

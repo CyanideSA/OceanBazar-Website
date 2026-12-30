@@ -1771,39 +1771,53 @@ router.post('/categories', requireAdmin, requireRole('super_admin', 'admin'), as
 const EXPLORER_PRODUCT_STATUSES = ['active', 'draft', 'suspended'] as const;
 const MAX_CATEGORY_TREE_DEPTH = 5;
 
-async function getCategoryCountMaps(categoryIds?: string[]) {
-  const productWhere = {
-    product: { status: { in: [...EXPLORER_PRODUCT_STATUSES] } },
-    ...(categoryIds?.length ? { categoryId: { in: categoryIds } } : {}),
-  };
-
-  const [childCounts, productCounts] = await Promise.all([
-    prisma.category.groupBy({
-      by: ['parentId'],
-      where: {
-        parentId: { not: null },
-        ...(categoryIds?.length ? { parentId: { in: categoryIds } } : {}),
-      },
-      _count: { id: true },
-    }),
+async function getCategoryCountMaps(_categoryIds?: string[]) {
+  const [allCategories, productCounts] = await Promise.all([
+    prisma.category.findMany({ select: { id: true, parentId: true } }),
     prisma.productCategoryMap.groupBy({
       by: ['categoryId'],
-      where: productWhere,
+      where: {
+        product: { status: { in: [...EXPLORER_PRODUCT_STATUSES] } },
+      },
       _count: { productId: true },
     }),
   ]);
 
+  const childrenByParent = new Map<string, string[]>();
+  for (const cat of allCategories) {
+    if (cat.parentId) {
+      if (!childrenByParent.has(cat.parentId)) childrenByParent.set(cat.parentId, []);
+      childrenByParent.get(cat.parentId)!.push(cat.id);
+    }
+  }
+
   const childCountMap = new Map<string, number>();
-  for (const row of childCounts) {
-    if (row.parentId) childCountMap.set(row.parentId, row._count.id);
+  for (const [parentId, kids] of childrenByParent.entries()) {
+    childCountMap.set(parentId, kids.length);
   }
 
-  const productCountMap = new Map<string, number>();
+  const directCountMap = new Map<string, number>();
   for (const row of productCounts) {
-    productCountMap.set(row.categoryId, row._count.productId);
+    directCountMap.set(row.categoryId, row._count.productId);
   }
 
-  return { childCountMap, productCountMap };
+  // Recursive product count (self + all descendant subcategories) so parent folders never display 0 when subcategories have products!
+  const totalProductCountMap = new Map<string, number>();
+  const calcTotal = (id: string, depth = 0): number => {
+    if (totalProductCountMap.has(id)) return totalProductCountMap.get(id)!;
+    if (depth > MAX_CATEGORY_TREE_DEPTH) return directCountMap.get(id) ?? 0;
+    let sum = directCountMap.get(id) ?? 0;
+    for (const kid of childrenByParent.get(id) || []) {
+      sum += calcTotal(kid, depth + 1);
+    }
+    totalProductCountMap.set(id, sum);
+    return sum;
+  };
+  for (const cat of allCategories) {
+    calcTotal(cat.id, 0);
+  }
+
+  return { childCountMap, productCountMap: totalProductCountMap, directCountMap };
 }
 
 function decorateCategoryNode<T extends { id: string; is_leaf?: boolean }>(
@@ -1972,15 +1986,36 @@ router.get('/categories/:id/contents', requireAdmin, async (req: Request, res: R
   const id = routeParam(req.params.id);
   const page = parseInt(String(req.query.page || '1'));
   const size = parseInt(String(req.query.size || '50'));
-  const [rawSubfolders, products] = await Promise.all([
-    prisma.category.findMany({
-      where: { parentId: id },
-      orderBy: { sortOrder: 'asc' },
-    }),
+  const includeDescendants = String(req.query.includeDescendants || '') === '1' || String(req.query.includeDescendants || '') === 'true';
+
+  const rawSubfolders = await prisma.category.findMany({
+    where: { parentId: id },
+    orderBy: { sortOrder: 'asc' },
+  });
+
+  let categoryIdsToMatch = [id];
+  if (includeDescendants && rawSubfolders.length > 0) {
+    const allCats = await prisma.category.findMany({ select: { id: true, parentId: true } });
+    const queue = [id];
+    const visited = new Set<string>([id]);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      for (const c of allCats) {
+        if (c.parentId === cur && !visited.has(c.id)) {
+          visited.add(c.id);
+          queue.push(c.id);
+        }
+      }
+    }
+    categoryIdsToMatch = Array.from(visited);
+  }
+
+  const [subfolders, products] = await Promise.all([
+    enrichSubfolders(rawSubfolders),
     prisma.product.findMany({
       where: {
         status: { in: [...EXPLORER_PRODUCT_STATUSES] },
-        productCategories: { some: { categoryId: id } },
+        productCategories: { some: { categoryId: { in: categoryIdsToMatch } } },
       },
       skip: (page - 1) * size,
       take: size,
@@ -1988,7 +2023,6 @@ router.get('/categories/:id/contents', requireAdmin, async (req: Request, res: R
       include: { productAssets: { orderBy: { sortOrder: 'asc' } }, pricing: true },
     }),
   ]);
-  const subfolders = await enrichSubfolders(rawSubfolders);
   res.json({ subfolders, products, brands: [] });
 });
 

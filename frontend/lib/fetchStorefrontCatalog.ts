@@ -28,6 +28,7 @@ export type ProductsListPayload = {
 
 export type CategoriesPayload = {
   categories: Category[];
+  homepageCategoryIds?: string[] | null;
 };
 
 export async function fetchStorefrontJson<T>(
@@ -110,14 +111,22 @@ export async function fetchProductList(query: ProductListQuery): Promise<Product
   };
 }
 
-export async function fetchCategoriesList(): Promise<Category[]> {
+export async function fetchCategoriesPayload(): Promise<{ categories: Category[]; homepageCategoryIds: string[] | null }> {
   const data = await fetchStorefrontJson<CategoriesPayload | Category[]>(
     `${STOREFRONT_API_URL}/api/categories`,
     60,
     ['storefront-categories'],
   );
-  if (Array.isArray(data)) return data;
-  return Array.isArray(data?.categories) ? data.categories : [];
+  if (Array.isArray(data)) return { categories: data, homepageCategoryIds: null };
+  return {
+    categories: Array.isArray(data?.categories) ? data.categories : [],
+    homepageCategoryIds: Array.isArray(data?.homepageCategoryIds) ? data.homepageCategoryIds : null,
+  };
+}
+
+export async function fetchCategoriesList(): Promise<Category[]> {
+  const { categories } = await fetchCategoriesPayload();
+  return categories;
 }
 
 export type CategoryProductBannerSlide = {

@@ -22,54 +22,101 @@ function ModalWrapper({ title, icon, onClose, children }) {
   );
 }
 
+const QUICK_CATEGORY_EMOJIS = ["✨", "💅", "💄", "🧴", "🌿", "💎", "👑", "🌸", "🦋", "💧", "🧼", "🎀", "💍", "🛍️"];
+
+function flattenCategoryTree(nodes, depth = 0, parentName = "") {
+  const out = [];
+  for (const n of nodes || []) {
+    out.push({ ...n, _depth: depth, _parentName: parentName });
+    if (Array.isArray(n.children) && n.children.length > 0) {
+      out.push(...flattenCategoryTree(n.children, depth + 1, n.nameEn || n.name || ""));
+    }
+  }
+  return out;
+}
+
+export function getEffectiveHomepageIds(tree, homepageCategoryIds, homepageConfigured) {
+  if (homepageConfigured && Array.isArray(homepageCategoryIds)) {
+    return new Set(homepageCategoryIds);
+  }
+  const flat = flattenCategoryTree(tree);
+  return new Set(flat.filter((c) => Boolean(c.parentId) || c._depth > 0).map((c) => c.id));
+}
+
 // ─── Create Category ─────────────────────────────────────────
 export function CreateCategoryModal({ data, onClose, onSuccess }) {
+  const { tree, homepageCategoryIds, homepageConfigured, setHomepageCategories } = useCatalogStore();
   const [nameEn, setNameEn] = useState("");
   const [nameBn, setNameBn] = useState("");
   const [icon, setIcon] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [showOnHomepage, setShowOnHomepage] = useState(Boolean(data?.parentId));
   const [imageUploading, setImageUploading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!nameEn.trim()) { setError("Name is required"); return; }
+    if (!nameEn.trim()) { setError("English name is required"); return; }
     setLoading(true); setError("");
     try {
-      await adminApi.createCategory({
+      const createdRes = await adminApi.createCategory({
         nameEn: nameEn.trim(),
         nameBn: nameBn.trim() || nameEn.trim(),
         parentId: data?.parentId || null,
         icon: icon.trim() || null,
         imageUrl: imageUrl.trim() || null,
       });
+      const createdId = createdRes?.category?.id || createdRes?.id;
+      if (createdId) {
+        const currentSet = getEffectiveHomepageIds(tree, homepageCategoryIds, homepageConfigured);
+        if (showOnHomepage) currentSet.add(createdId);
+        else currentSet.delete(createdId);
+        const nextIds = [...currentSet];
+        await adminApi.setHomepageCategories({ categoryIds: nextIds });
+        setHomepageCategories(nextIds, true);
+      }
       onSuccess(); onClose();
-    } catch (err) { setError(err?.response?.data?.message || "Failed to create category"); }
+    } catch (err) { setError(err?.response?.data?.error || err?.response?.data?.message || "Failed to create category"); }
     finally { setLoading(false); }
   };
 
   return (
-    <ModalWrapper title="New Folder" icon={<IconFolder size={14} color="var(--crm-warning)" />} onClose={onClose}>
+    <ModalWrapper title={data?.parentId ? "New Subcategory Folder" : "New Category Folder"} icon={<IconFolder size={15} color="var(--crm-warning)" />} onClose={onClose}>
       <form onSubmit={handleSubmit} className="modal-form">
         {error && <div className="form-error">{error}</div>}
         <div className="form-group">
-          <span className="form-label">Name (English)</span>
-          <input className="form-input" value={nameEn} onChange={(e) => setNameEn(e.target.value)} autoFocus placeholder="e.g. Electronics" />
+          <span className="form-label">Name (English) *</span>
+          <input className="form-input" value={nameEn} onChange={(e) => setNameEn(e.target.value)} autoFocus placeholder="e.g. Sheet Mask" />
         </div>
         <div className="form-group">
           <span className="form-label">Name (বাংলা)</span>
-          <input className="form-input" value={nameBn} onChange={(e) => setNameBn(e.target.value)} placeholder="e.g. ইলেকট্রনিক্স" />
+          <input className="form-input" value={nameBn} onChange={(e) => setNameBn(e.target.value)} placeholder="e.g. শিট মাস্ক" />
         </div>
         <div className="form-group">
-          <span className="form-label">Label — emoji icon</span>
-          <input className="form-input" value={icon} onChange={(e) => setIcon(e.target.value)} placeholder="e.g. 📱 (optional)" />
+          <span className="form-label">Category Icon (Emoji)</span>
+          <input className="form-input" value={icon} onChange={(e) => setIcon(e.target.value)} placeholder="e.g. ✨ (optional)" />
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+            {QUICK_CATEGORY_EMOJIS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => setIcon(em)}
+                style={{
+                  width: 34, height: 34, borderRadius: 8, fontSize: 16,
+                  border: icon === em ? "2px solid var(--crm-primary)" : "1px solid var(--crm-border)",
+                  background: icon === em ? "var(--crm-primary-dim)" : "var(--crm-bg)",
+                  cursor: "pointer",
+                }}
+              >{em}</button>
+            ))}
+          </div>
         </div>
         <div className="form-group">
-          <span className="form-label">Label — custom image</span>
-          <div className="flex items-center gap-2">
-            <label className="btn-ghost cursor-pointer text-xs">
-              <IconImage size={12} /> {imageUploading ? "Uploading…" : imageUrl ? "Change image" : "Upload image"}
+          <span className="form-label">Custom Icon Image (Shown on Storefront)</span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <label className="btn-ghost cursor-pointer text-xs" style={{ border: "1px solid var(--crm-border-strong)", padding: "8px 12px" }}>
+              <IconImage size={13} /> {imageUploading ? "Uploading…" : imageUrl ? "Change Image" : "Upload Icon Image"}
               <input
                 type="file"
                 accept="image/*"
@@ -82,7 +129,6 @@ export function CreateCategoryModal({ data, onClose, onSuccess }) {
                   try {
                     const r = await adminApi.uploadMedia(file, "categories/labels");
                     setImageUrl(r.secureUrl || r.url || "");
-                    setIcon("");
                   } catch {
                     setError("Image upload failed");
                   } finally {
@@ -92,13 +138,25 @@ export function CreateCategoryModal({ data, onClose, onSuccess }) {
                 }}
               />
             </label>
-            {imageUrl && <img src={imageUrl} alt="" className="h-10 w-10 rounded object-cover border border-gray-600" />}
+            {imageUrl && (
+              <>
+                <img src={imageUrl} alt="" className="h-12 w-12 rounded-xl object-contain border border-crm-border p-1 bg-white" />
+                <button type="button" onClick={() => setImageUrl("")} className="text-xs font-bold text-crm-danger hover:underline">Remove</button>
+              </>
+            )}
           </div>
         </div>
+        <label className="form-checkbox-group" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, border: "1px solid var(--crm-border)", background: "var(--crm-bg)", cursor: "pointer" }}>
+          <input type="checkbox" checked={showOnHomepage} onChange={(e) => setShowOnHomepage(e.target.checked)} style={{ width: 18, height: 18, accentColor: "#830283" }} />
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--crm-text-bright)" }}>Show in Homepage "Featured Category"</div>
+            <div style={{ fontSize: 11, color: "var(--crm-text-dim)" }}>Display this folder tile on the Storefront homepage</div>
+          </div>
+        </label>
         <div className="form-actions">
           <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
-          <button type="submit" className="btn-primary" disabled={loading}>
-            <IconCheck size={12} />{loading ? "Creating…" : "Create Folder"}
+          <button type="submit" className="btn-primary" disabled={loading || imageUploading}>
+            <IconCheck size={13} />{loading ? "Creating…" : "Create Folder"}
           </button>
         </div>
       </form>
@@ -106,38 +164,267 @@ export function CreateCategoryModal({ data, onClose, onSuccess }) {
   );
 }
 
-// ─── Rename Category ──────────────────────────────────────────
-export function RenameCategoryModal({ data, onClose, onSuccess }) {
-  const [nameEn, setNameEn] = useState(data?.node?.nameEn || "");
+// ─── Edit Category (English, Bangla, Emoji/Image Icon & Homepage Visibility) ──
+export function EditCategoryModal({ data, onClose, onSuccess }) {
+  const node = data?.node || {};
+  const { tree, homepageCategoryIds, homepageConfigured, setHomepageCategories } = useCatalogStore();
+  const initialHomepageOn = getEffectiveHomepageIds(tree, homepageCategoryIds, homepageConfigured).has(node.id);
+
+  const [nameEn, setNameEn] = useState(node.nameEn || "");
+  const [nameBn, setNameBn] = useState(node.nameBn || "");
+  const [icon, setIcon] = useState(node.icon || "");
+  const [imageUrl, setImageUrl] = useState(node.imageUrl || "");
+  const [showOnHomepage, setShowOnHomepage] = useState(initialHomepageOn);
+  const [imageUploading, setImageUploading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!nameEn.trim()) { setError("Name is required"); return; }
+    if (!nameEn.trim()) { setError("English name is required"); return; }
     setLoading(true); setError("");
     try {
-      await adminApi.updateCategory(data.node.id, { name: nameEn.trim() });
+      await adminApi.updateCategory(node.id, {
+        nameEn: nameEn.trim(),
+        nameBn: nameBn.trim() || nameEn.trim(),
+        icon: icon.trim() || null,
+        imageUrl: imageUrl.trim() || null,
+      });
+
+      if (showOnHomepage !== initialHomepageOn || homepageConfigured) {
+        const nextSet = getEffectiveHomepageIds(tree, homepageCategoryIds, homepageConfigured);
+        if (showOnHomepage) nextSet.add(node.id);
+        else nextSet.delete(node.id);
+        const nextIds = [...nextSet];
+        await adminApi.setHomepageCategories({ categoryIds: nextIds });
+        setHomepageCategories(nextIds, true);
+      }
+
       onSuccess(); onClose();
-    } catch (err) { setError(err?.response?.data?.message || "Failed to rename"); }
+    } catch (err) { setError(err?.response?.data?.error || err?.response?.data?.message || "Failed to update category"); }
     finally { setLoading(false); }
   };
 
   return (
-    <ModalWrapper title="Rename Folder" icon={<IconEdit size={14} />} onClose={onClose}>
+    <ModalWrapper title="Edit Category" icon={<IconEdit size={15} color="var(--crm-primary)" />} onClose={onClose}>
       <form onSubmit={handleSubmit} className="modal-form">
         {error && <div className="form-error">{error}</div>}
         <div className="form-group">
-          <span className="form-label">New Name</span>
-          <input className="form-input" value={nameEn} onChange={(e) => setNameEn(e.target.value)} autoFocus />
+          <span className="form-label">Name (English) *</span>
+          <input className="form-input" value={nameEn} onChange={(e) => setNameEn(e.target.value)} autoFocus placeholder="English category name" />
         </div>
+        <div className="form-group">
+          <span className="form-label">Name (বাংলা)</span>
+          <input className="form-input" value={nameBn} onChange={(e) => setNameBn(e.target.value)} placeholder="বাংলা নাম লিখুন" />
+        </div>
+        <div className="form-group">
+          <span className="form-label">Emoji Icon</span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input className="form-input" value={icon} onChange={(e) => setIcon(e.target.value)} placeholder="e.g. 💅 or 🧴" />
+            {icon && (
+              <button type="button" className="btn-ghost text-xs" onClick={() => setIcon("")}>Clear</button>
+            )}
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+            {QUICK_CATEGORY_EMOJIS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => setIcon(em)}
+                style={{
+                  width: 34, height: 34, borderRadius: 8, fontSize: 16,
+                  border: icon === em ? "2px solid var(--crm-primary)" : "1px solid var(--crm-border)",
+                  background: icon === em ? "var(--crm-primary-dim)" : "var(--crm-bg)",
+                  cursor: "pointer",
+                }}
+              >{em}</button>
+            ))}
+          </div>
+        </div>
+        <div className="form-group">
+          <span className="form-label">Custom Icon Image (Storefront Tile)</span>
+          <div className="flex items-center gap-3 flex-wrap">
+            {imageUrl ? (
+              <img src={imageUrl} alt={nameEn} className="h-14 w-14 rounded-xl object-contain border border-crm-border p-1 bg-white shadow-sm" />
+            ) : icon ? (
+              <div className="h-14 w-14 rounded-xl border border-crm-border bg-white flex items-center justify-center text-2xl">{icon}</div>
+            ) : (
+              <div className="h-14 w-14 rounded-xl border border-dashed border-crm-border bg-crm-bg flex items-center justify-center">
+                <IconFolder size={22} color="var(--crm-warning)" />
+              </div>
+            )}
+            <div className="flex flex-col gap-1.5">
+              <label className="btn-ghost cursor-pointer text-xs" style={{ border: "1px solid var(--crm-border-strong)", padding: "8px 12px" }}>
+                <IconImage size={13} /> {imageUploading ? "Uploading…" : imageUrl ? "Change Icon Image" : "Upload Icon Image"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={imageUploading}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setImageUploading(true);
+                    try {
+                      const r = await adminApi.uploadMedia(file, "categories/labels");
+                      setImageUrl(r.secureUrl || r.url || "");
+                    } catch {
+                      setError("Image upload failed");
+                    } finally {
+                      setImageUploading(false);
+                      e.target.value = "";
+                    }
+                  }}
+                />
+              </label>
+              {imageUrl && (
+                <button type="button" onClick={() => setImageUrl("")} className="text-left text-xs font-bold text-crm-danger hover:underline">
+                  Remove Custom Image
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        <label className="form-checkbox-group" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, border: "1px solid var(--crm-border)", background: "var(--crm-bg)", cursor: "pointer" }}>
+          <input type="checkbox" checked={showOnHomepage} onChange={(e) => setShowOnHomepage(e.target.checked)} style={{ width: 18, height: 18, accentColor: "#830283" }} />
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--crm-text-bright)" }}>Show in Homepage "Featured Category"</div>
+            <div style={{ fontSize: 11, color: "var(--crm-text-dim)" }}>Toggle visibility on the Storefront homepage grid</div>
+          </div>
+        </label>
         <div className="form-actions">
           <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
-          <button type="submit" className="btn-primary" disabled={loading}>
-            <IconCheck size={12} />{loading ? "Saving…" : "Rename"}
+          <button type="submit" className="btn-primary" disabled={loading || imageUploading}>
+            <IconCheck size={13} />{loading ? "Saving…" : "Save Changes"}
           </button>
         </div>
       </form>
+    </ModalWrapper>
+  );
+}
+
+// Backward-compatible export alias
+export const RenameCategoryModal = EditCategoryModal;
+
+// ─── Homepage "Featured Category" Visibility Manager Modal ───
+export function HomepageCategoriesModal({ onClose, onSuccess }) {
+  const { tree, homepageCategoryIds, homepageConfigured, setHomepageCategories } = useCatalogStore();
+  const flatList = flattenCategoryTree(tree);
+  const [selected, setSelected] = useState(() => getEffectiveHomepageIds(tree, homepageCategoryIds, homepageConfigured));
+  const [filter, setFilter] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const toggle = (id) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllSubcategories = () => {
+    setSelected(new Set(flatList.filter((c) => c._depth > 0 || Boolean(c.parentId)).map((c) => c.id)));
+  };
+
+  const handleSave = async () => {
+    setSaving(true); setError("");
+    try {
+      const ordered = flatList.filter((c) => selected.has(c.id)).map((c) => c.id);
+      await adminApi.setHomepageCategories({ categoryIds: ordered });
+      setHomepageCategories(ordered, true);
+      onSuccess?.();
+      onClose();
+    } catch (err) {
+      setError(err?.response?.data?.error || "Failed to save homepage categories");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filtered = filter.trim()
+    ? flatList.filter((c) => `${c.nameEn} ${c.nameBn || ""}`.toLowerCase().includes(filter.toLowerCase()))
+    : flatList;
+
+  return (
+    <ModalWrapper title="Homepage Featured Categories" icon={<IconFolder size={15} color="#830283" />} onClose={onClose}>
+      <div className="modal-form">
+        {error && <div className="form-error">{error}</div>}
+        <p style={{ fontSize: 12, color: "var(--crm-text-dim)", marginBottom: 4 }}>
+          Choose which categories or subcategories appear in the <strong>Featured Category</strong> grid on the Storefront homepage.
+        </p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input
+            className="form-input"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter categories or subcategories…"
+          />
+          <button type="button" onClick={selectAllSubcategories} className="btn-ghost text-xs whitespace-nowrap" style={{ border: "1px solid var(--crm-border)" }}>
+            All Subcats
+          </button>
+        </div>
+        <div style={{ maxHeight: 330, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6, paddingRight: 4 }} className="custom-scrollbar">
+          {filtered.map((c) => {
+            const isOn = selected.has(c.id);
+            const isSub = c._depth > 0 || Boolean(c.parentId);
+            return (
+              <label
+                key={c.id}
+                style={{
+                  display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 12,
+                  border: isOn ? "1.5px solid #830283" : "1px solid var(--crm-border)",
+                  background: isOn ? "rgba(131,2,131,0.06)" : "var(--crm-bg)",
+                  cursor: "pointer",
+                  marginLeft: isSub ? 14 : 0,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={isOn}
+                  onChange={() => toggle(c.id)}
+                  style={{ width: 17, height: 17, accentColor: "#830283", flexShrink: 0 }}
+                />
+                {c.imageUrl ? (
+                  <img src={c.imageUrl} alt="" style={{ width: 28, height: 28, borderRadius: 7, objectFit: "contain", background: "#fff", padding: 2, border: "1px solid var(--crm-border)" }} />
+                ) : c.icon ? (
+                  <span style={{ fontSize: 18, width: 28, textAlign: "center" }}>{c.icon}</span>
+                ) : (
+                  <IconFolder size={18} color="var(--crm-warning)" />
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "var(--crm-text-bright)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {c.nameEn}
+                  </div>
+                  <div style={{ fontSize: 11, color: "var(--crm-text-dim)" }}>
+                    {isSub ? `Subcategory · ${c._parentName || "Nested"}` : "Main Category"}
+                    {c.nameBn && c.nameBn !== c.nameEn ? ` · ${c.nameBn}` : ""}
+                  </div>
+                </div>
+                <span style={{
+                  fontSize: 10, fontWeight: 800, textTransform: "uppercase", padding: "3px 8px", borderRadius: 999,
+                  background: isOn ? "rgba(16,185,129,0.14)" : "var(--crm-bg-hover)",
+                  color: isOn ? "#047857" : "var(--crm-text-dim)",
+                }}>
+                  {isOn ? "Shown" : "Hidden"}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        <div className="form-actions" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--crm-primary)" }}>
+            {selected.size} selected for Homepage
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
+            <button type="button" onClick={handleSave} className="btn-primary" disabled={saving}>
+              <IconCheck size={13} />{saving ? "Saving…" : "Save to Storefront"}
+            </button>
+          </div>
+        </div>
+      </div>
     </ModalWrapper>
   );
 }

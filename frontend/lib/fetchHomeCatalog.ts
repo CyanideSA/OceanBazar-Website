@@ -2,7 +2,7 @@ import type { FlashActivePayload, FlashCampaign } from '@/lib/flashDeals';
 import type { BlogPostSummary } from '@/lib/blog';
 import type { Category, Product } from '@/types';
 import {
-  fetchCategoriesList,
+  fetchCategoriesPayload,
   fetchStorefrontJson,
   fetchStorefrontSettings,
   STOREFRONT_API_URL,
@@ -37,6 +37,7 @@ export type HomeCatalog = {
   sections: Partial<Record<HomeSectionKey, HomeSectionPayload>>;
   flashCampaigns: FlashCampaign[];
   categories: Category[];
+  homepageCategoryIds: string[] | null;
   brands: HomeTopBrand[];
   /** Prefetched for old Safari / no-JS so the first hero paint is in HTML */
   heroSlides: Array<Record<string, unknown>>;
@@ -60,6 +61,7 @@ export async function fetchHomeCatalog(locale: string): Promise<HomeCatalog> {
     sections: {},
     flashCampaigns: [],
     categories: [],
+    homepageCategoryIds: null,
     brands: [],
     heroSlides: [],
     defaultBannerRotationMs: 6000,
@@ -75,7 +77,7 @@ export async function fetchHomeCatalog(locale: string): Promise<HomeCatalog> {
   if (shouldSkipBuildFetch()) return empty;
 
   const keys = Object.keys(SECTION_COLLECTIONS) as HomeSectionKey[];
-  const [sectionResults, flash, categories, brandsPayload, settings, trustPayload, blogPayload] = await Promise.all([
+  const [sectionResults, flash, categoriesPayload, brandsPayload, settings, trustPayload, blogPayload] = await Promise.all([
     Promise.all(
       keys.map(async (key) => {
         const collection = SECTION_COLLECTIONS[key];
@@ -93,7 +95,7 @@ export async function fetchHomeCatalog(locale: string): Promise<HomeCatalog> {
       30,
       ['flash-sales'],
     ),
-    fetchCategoriesList(),
+    fetchCategoriesPayload(),
     fetchStorefrontJson<{ brands?: HomeTopBrand[] }>(
       `${STOREFRONT_API_URL}/api/products/top-brands`,
       60,
@@ -116,10 +118,14 @@ export async function fetchHomeCatalog(locale: string): Promise<HomeCatalog> {
   const carouselRaw = Number(settings?.testimonialCarouselMs);
   const testimonialCarouselMs = Number.isFinite(carouselRaw) && carouselRaw >= 2500 ? carouselRaw : 6000;
 
+  const categories = categoriesPayload.categories;
+  const homepageCategoryIds = categoriesPayload.homepageCategoryIds;
+
   return {
     sections: Object.fromEntries(sectionResults),
     flashCampaigns,
     categories,
+    homepageCategoryIds,
     brands: Array.isArray(brandsPayload?.brands) ? brandsPayload.brands : [],
     heroSlides: Array.isArray(settings?.heroSlides) ? (settings.heroSlides as Array<Record<string, unknown>>) : [],
     defaultBannerRotationMs: Number(settings?.defaultBannerRotationMs) || 6000,

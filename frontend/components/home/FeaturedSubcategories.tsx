@@ -28,19 +28,27 @@ interface SubcategoryItem {
   sortOrder?: number;
 }
 
-/** Recursively flatten all subcategories (every node with parentId !== null) from the category tree. */
-function collectAllSubcategories(tree: Category[]): SubcategoryItem[] {
-  const out: SubcategoryItem[] = [];
+/**
+ * Collect homepage Featured Category tiles from the category tree:
+ * - When admin has configured `homepageCategoryIds` in Admin CRM > Explorer,
+ *   render ONLY those selected categories & subcategories (preserving selection order).
+ * - Otherwise default to all subcategories (`parentId !== null`).
+ */
+function collectFeaturedCategories(
+  tree: Category[],
+  homepageCategoryIds: string[] | null | undefined,
+): SubcategoryItem[] {
+  const byId = new Map<string, SubcategoryItem>();
+  const defaultSubs: SubcategoryItem[] = [];
   const seen = new Set<string>();
 
   const walk = (nodes: Category[], depth: number) => {
     const sorted = [...nodes].sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
     for (const node of sorted) {
       if (!node || !node.id || !node.slug) continue;
-      const isSub = depth > 0 || Boolean(node.parentId);
-      if (isSub && !seen.has(node.id)) {
+      if (!seen.has(node.id)) {
         seen.add(node.id);
-        out.push({
+        const item: SubcategoryItem = {
           id: node.id,
           slug: node.slug,
           nameEn: node.nameEn,
@@ -48,7 +56,10 @@ function collectAllSubcategories(tree: Category[]): SubcategoryItem[] {
           icon: node.icon,
           imageUrl: node.imageUrl,
           sortOrder: node.sortOrder,
-        });
+        };
+        byId.set(node.id, item);
+        const isSub = depth > 0 || Boolean(node.parentId);
+        if (isSub) defaultSubs.push(item);
       }
       if (Array.isArray(node.children) && node.children.length > 0) {
         walk(node.children, depth + 1);
@@ -57,7 +68,17 @@ function collectAllSubcategories(tree: Category[]): SubcategoryItem[] {
   };
 
   walk(tree, 0);
-  return out;
+
+  if (Array.isArray(homepageCategoryIds)) {
+    const curated: SubcategoryItem[] = [];
+    for (const id of homepageCategoryIds) {
+      const hit = byId.get(String(id));
+      if (hit) curated.push(hit);
+    }
+    return curated;
+  }
+
+  return defaultSubs;
 }
 
 function FallbackSubcatIcon({ slug }: { slug: string }) {
@@ -83,8 +104,10 @@ function FallbackSubcatIcon({ slug }: { slug: string }) {
 
 export default function FeaturedSubcategories({
   initialCategories,
+  initialHomepageCategoryIds,
 }: {
   initialCategories?: Category[];
+  initialHomepageCategoryIds?: string[] | null;
 }) {
   const locale = useLocale();
   const isBn = locale === 'bn';
@@ -92,19 +115,30 @@ export default function FeaturedSubcategories({
   const hasInitial = Array.isArray(initialCategories) && initialCategories.length > 0;
 
   const { data } = useQuery({
-    queryKey: ['storefront-categories-tree'],
+    queryKey: ['storefront-categories-tree-v2'],
     queryFn: async () => {
       const res = await categoriesApi.list();
-      return (res.data?.categories ?? []) as Category[];
+      return {
+        categories: (res.data?.categories ?? []) as Category[],
+        homepageCategoryIds: (Array.isArray(res.data?.homepageCategoryIds)
+          ? res.data.homepageCategoryIds
+          : null) as string[] | null,
+      };
     },
-    initialData: hasInitial ? initialCategories : undefined,
+    initialData: hasInitial
+      ? { categories: initialCategories!, homepageCategoryIds: initialHomepageCategoryIds ?? null }
+      : undefined,
     staleTime: 60_000,
     refetchOnMount: hasInitial ? false : 'always',
   });
 
   const subcategories = useMemo(
-    () => collectAllSubcategories(Array.isArray(data) && data.length > 0 ? data : initialCategories || []),
-    [data, initialCategories],
+    () =>
+      collectFeaturedCategories(
+        Array.isArray(data?.categories) && data.categories.length > 0 ? data.categories : initialCategories || [],
+        data?.homepageCategoryIds !== undefined ? data.homepageCategoryIds : initialHomepageCategoryIds,
+      ),
+    [data, initialCategories, initialHomepageCategoryIds],
   );
 
   if (subcategories.length === 0) return null;

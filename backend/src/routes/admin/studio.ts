@@ -580,7 +580,8 @@ router.patch('/products/:id/move', requireRole('super_admin', 'admin'), async (r
 // ─── Categories update / delete ──────────────────────────────────────────────
 
 router.put('/categories/:id', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { nameEn, nameBn, parentId, icon, imageUrl, sortOrder } = req.body as {
+  const { name, nameEn, nameBn, parentId, icon, imageUrl, sortOrder } = req.body as {
+    name?: string;
     nameEn?: string;
     nameBn?: string;
     parentId?: string | null;
@@ -593,18 +594,20 @@ router.put('/categories/:id', requireRole('super_admin', 'admin'), async (req: R
     res.status(400).json({ error: 'Category cannot be its own parent' });
     return;
   }
+  const resolvedNameEn = nameEn !== undefined ? nameEn : name;
   const category = await prisma.category.update({
     where: { id },
     data: {
-      ...(nameEn !== undefined && { nameEn }),
-      ...(nameBn !== undefined && { nameBn }),
+      ...(resolvedNameEn !== undefined && { nameEn: String(resolvedNameEn).trim() }),
+      ...(nameBn !== undefined && { nameBn: String(nameBn).trim() }),
       ...(parentId !== undefined && { parentId }),
-      ...(icon !== undefined && { icon }),
-      ...(imageUrl !== undefined && { imageUrl }),
+      ...(icon !== undefined && { icon: icon ? String(icon).trim() : null }),
+      ...(imageUrl !== undefined && { imageUrl: imageUrl ? String(imageUrl).trim() : null }),
       ...(sortOrder !== undefined && { sortOrder }),
     },
   });
   void invalidateCache('bff:categories');
+  void invalidateStorefrontCatalogCache();
   res.json({ category });
 });
 
@@ -1351,17 +1354,31 @@ router.get('/search', async (req: Request, res: Response) => {
 
 router.get('/homepage/categories', async (_req: Request, res: Response) => {
   const setting = await prismaAny.site_settings.findFirst({ where: { key: 'homepage_categories' } });
-  res.json({ categoryIds: setting?.value ? JSON.parse(setting.value) : [] });
+  let categoryIds: string[] | null = null;
+  if (setting?.value != null) {
+    try {
+      const parsed = JSON.parse(String(setting.value));
+      if (Array.isArray(parsed)) {
+        categoryIds = parsed.map((id: unknown) => String(id).trim()).filter(Boolean);
+      }
+    } catch {
+      categoryIds = null;
+    }
+  }
+  res.json({ categoryIds, configured: setting != null });
 });
 
 router.post('/homepage/categories', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { categoryIds } = req.body as { categoryIds: string[] };
+  const raw = Array.isArray(req.body?.categoryIds) ? req.body.categoryIds : [];
+  const categoryIds = [...new Set(raw.map((id: unknown) => String(id).trim()).filter(Boolean))];
   await prismaAny.site_settings.upsert({
     where: { key: 'homepage_categories' },
     update: { value: JSON.stringify(categoryIds) },
     create: { key: 'homepage_categories', value: JSON.stringify(categoryIds) },
   });
-  res.json({ ok: true });
+  void invalidateCache('bff:categories');
+  void invalidateStorefrontCatalogCache();
+  res.json({ ok: true, categoryIds, configured: true });
 });
 
 // ─── Banners ─────────────────────────────────────────────────────────────────

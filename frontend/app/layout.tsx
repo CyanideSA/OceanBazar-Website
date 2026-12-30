@@ -43,28 +43,37 @@ export const metadata: Metadata = {
     template: '%s | Blooming Buy',
   },
   description:
-    'Blooming Buy is a Bangladesh shop for genuine personal and household goods — press-on nails, women’s tops, and Korean sheet masks. Prices in Taka. Quality & Integrity.',
-  robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
+    'Blooming Buy — Bangladesh’s trusted online shop for genuine skincare, Korean sheet masks, press-on nails, ornaments & hair care. Prices in Taka with nationwide Cash on Delivery.',
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large' } },
   ...(GSC_VERIFICATION ? { verification: { google: GSC_VERIFICATION } } : {}),
   icons: {
     icon: [
+      { url: '/brand/storefront-app-icon.png', type: 'image/png', sizes: '512x512' },
+      { url: '/brand/blooming-buy-logo-square.png', type: 'image/png', sizes: '1200x1200' },
       { url: '/brand/favicon.png', type: 'image/png', sizes: '32x32' },
       { url: '/favicon.ico', sizes: 'any' },
     ],
     apple: [{ url: '/brand/apple-touch-icon.png', sizes: '180x180' }],
+  },
+  other: {
+    thumbnail: `${SITE_URL}/brand/blooming-buy-logo-square.png`,
   },
   openGraph: {
     type: 'website',
     url: SITE_URL,
     siteName: 'Blooming Buy',
     title: 'Blooming Buy — Quality & Integrity',
-    description: 'Genuine personal and household goods, delivered across Bangladesh. Quality & Integrity.',
-    images: [{ url: '/brand/og-image.png', width: 1200, height: 630, alt: 'Blooming Buy' }],
+    description:
+      'Genuine skincare, sheet masks, press-on nails, ornaments & hair care delivered across Bangladesh. Quality & Integrity.',
+    images: [
+      { url: '/brand/og-image.png', width: 1200, height: 630, alt: 'Blooming Buy — Quality & Integrity' },
+      { url: '/brand/blooming-buy-logo-square.png', width: 1200, height: 1200, alt: 'Blooming Buy Logo' },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Blooming Buy',
-    description: 'Quality & Integrity. Personal and household goods in Bangladesh.',
+    title: 'Blooming Buy — Quality & Integrity',
+    description: 'Genuine skincare, sheet masks, press-on nails, ornaments & hair care delivered across Bangladesh.',
     images: ['/brand/og-image.png'],
   },
 };

@@ -88,9 +88,9 @@ const NAV_GROUPS = [
 
 const MOBILE_TABS = [
   { key: "dashboard", label: "Home", icon: FiHome },
+  { key: "products", label: "Products", icon: FiBox },
+  { key: "catalog", label: "Explorer", icon: FiFolder },
   { key: "orders", label: "Orders", icon: FiFileText },
-  { key: "chat", label: "Chat", icon: FiMessageSquare },
-  { key: "notifications", label: "Alerts", icon: FiBell },
 ];
 
 function BrandLockup({ compact = false }) {
@@ -451,14 +451,14 @@ export default function Layout({
       <div className="crm-main">
         {/* Topbar */}
         <header className="crm-topbar">
-          <div className="flex items-center gap-3">
-            <button className="lg:hidden p-2 rounded-md text-crm-primary hover:bg-crm-bg-hover" onClick={() => setMobileNavOpen(true)}>
-              <FiMenu size={22} />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button className="lg:hidden p-2 rounded-xl bg-crm-bg border border-crm-border text-crm-primary hover:bg-crm-bg-hover shrink-0" onClick={() => setMobileNavOpen(true)} aria-label="Open menu">
+              <FiMenu size={20} />
             </button>
-            <div className="hidden sm:flex items-center gap-1.5 text-sm">
-              <span className="text-crm-text-dim font-semibold">Blooming Buy</span>
-              <FiChevronRight size={12} className="text-crm-primary" />
-              <span className="text-crm-text-bright font-bold">{currentModuleLabel}</span>
+            <div className="flex items-center gap-1.5 text-sm min-w-0">
+              <span className="hidden sm:inline text-crm-text-dim font-semibold shrink-0">Blooming Buy</span>
+              <FiChevronRight size={12} className="hidden sm:inline text-crm-primary shrink-0" />
+              <span className="text-crm-text-bright font-extrabold truncate">{currentModuleLabel}</span>
             </div>
           </div>
 
@@ -469,7 +469,17 @@ export default function Layout({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            {/* Mobile Quick Search button */}
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="md:hidden p-2 rounded-xl text-crm-primary hover:bg-crm-bg-hover transition-colors"
+              title="Quick Search"
+              aria-label="Quick Search"
+            >
+              <FiSearch size={18} />
+            </button>
             {/* Live counters - desktop only */}
             <div className="hidden xl:flex items-center gap-3 px-3 border-r border-crm-border mr-1">
               <div className="flex flex-col items-end">
@@ -551,24 +561,27 @@ export default function Layout({
         </main>
 
         {/* Mobile Bottom Tabs */}
-        <nav className="lg:hidden flex items-center justify-around border-t border-crm-border bg-crm-bg-alt px-1 py-1 shrink-0" style={{ paddingBottom: "max(0.25rem, env(safe-area-inset-bottom))" }}>
+        <nav className="lg:hidden flex items-center justify-around border-t border-crm-border bg-crm-bg-alt/95 backdrop-blur-md px-1.5 py-1.5 shrink-0 shadow-[0_-8px_24px_-12px_rgba(75,0,75,0.18)]" style={{ paddingBottom: "max(0.35rem, env(safe-area-inset-bottom))" }}>
           {MOBILE_TABS.map(tab => {
             const isActive = active === tab.key;
-            const badgeVal = tab.key === "chat" ? liveCounters.messages : tab.key === "notifications" ? adminUnreadCount : 0;
+            const badgeVal = tab.key === "orders" ? liveCounters.orders : tab.key === "chat" ? liveCounters.messages : tab.key === "notifications" ? adminUnreadCount : 0;
             return (
               <button key={tab.key} onClick={() => onSelect(tab.key)}
-                className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg transition-colors relative font-semibold ${isActive ? "text-crm-primary" : "text-crm-text-bright"}`}
+                className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all relative font-bold ${isActive ? "bg-crm-primary text-white shadow-sm" : "text-crm-text-bright hover:bg-crm-bg-hover"}`}
               >
-                <tab.icon size={20} className="text-crm-primary" />
+                <tab.icon size={19} className={isActive ? "text-white" : "text-crm-primary"} />
                 <span className="text-[10px] font-bold">{tab.label}</span>
                 {badgeVal > 0 && (
-                  <span className="absolute -top-0.5 right-1 h-4 min-w-[1rem] px-1 bg-crm-danger text-[9px] font-bold text-white rounded-full flex items-center justify-center">{badgeVal > 9 ? "9+" : badgeVal}</span>
+                  <span className="absolute -top-0.5 right-0.5 h-4 min-w-[1rem] px-1 bg-crm-danger text-[9px] font-bold text-white rounded-full flex items-center justify-center">{badgeVal > 99 ? "99+" : badgeVal}</span>
                 )}
               </button>
             );
           })}
-          <button onClick={() => setMobileNavOpen(true)} className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-crm-text">
-            <FiMenu size={20} className="text-crm-primary" /><span className="text-[10px] font-bold">More</span>
+          <button onClick={() => setMobileNavOpen(true)} className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-crm-text-bright hover:bg-crm-bg-hover relative">
+            <FiMenu size={19} className="text-crm-primary" /><span className="text-[10px] font-bold">More</span>
+            {adminUnreadCount > 0 && (
+              <span className="absolute -top-0.5 right-1 h-2.5 w-2.5 bg-crm-danger rounded-full" />
+            )}
           </button>
         </nav>
       </div>

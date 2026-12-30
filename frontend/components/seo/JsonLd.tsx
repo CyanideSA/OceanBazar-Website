@@ -16,13 +16,28 @@ export function OrganizationJsonLd({ sameAs = [] }: { sameAs?: string[] }) {
     .map((u) => String(u || '').trim())
     .filter((u) => /^https?:\/\//i.test(u) && !u.toLowerCase().includes('oceanbazar'));
 
+  const logoObject = {
+    '@type': 'ImageObject',
+    '@id': `${SITE_URL}/#logo`,
+    url: `${SITE_URL}/brand/blooming-buy-logo-square.png`,
+    contentUrl: `${SITE_URL}/brand/blooming-buy-logo-square.png`,
+    width: 1200,
+    height: 1200,
+    caption: 'Blooming Buy — Quality & Integrity',
+  };
+
   const data: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
+    '@id': `${SITE_URL}/#organization`,
     name: 'Blooming Buy',
     alternateName: ['BloomingBuy', 'Blooming Buy Bangladesh', 'BloomingBuy Shop'],
     url: SITE_URL,
-    logo: `${SITE_URL}/brand/blooming-buy-logo-480.png`,
+    logo: logoObject,
+    image: [
+      `${SITE_URL}/brand/blooming-buy-logo-square.png`,
+      `${SITE_URL}/brand/og-image.png`,
+    ],
     contactPoint: {
       '@type': 'ContactPoint',
       email: 'contact@bloomingbuy.shop',
@@ -49,9 +64,11 @@ export function WebSiteJsonLd() {
   const data = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
+    '@id': `${SITE_URL}/#website`,
     name: 'Blooming Buy',
     alternateName: 'BloomingBuy',
     url: SITE_URL,
+    publisher: { '@id': `${SITE_URL}/#organization` },
     potentialAction: {
       '@type': 'SearchAction',
       target: {
@@ -60,6 +77,39 @@ export function WebSiteJsonLd() {
       },
       'query-input': 'required name=search_term_string',
     },
+  };
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
+    />
+  );
+}
+
+// ─── Homepage WebPage primaryImageOfPage (Ensures Google SERP shows Blooming Buy Logo) ──
+
+export function HomeWebPageJsonLd({ locale = 'en' }: { locale?: string }) {
+  const pageUrl = `${SITE_URL}/${locale === 'bn' ? 'bn' : 'en'}`;
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': `${pageUrl}#webpage`,
+    url: pageUrl,
+    name:
+      locale === 'bn'
+        ? 'Blooming Buy — কোয়ালিটি ও আস্থার অনলাইন শপ বাংলাদেশ'
+        : 'Blooming Buy — Quality & Integrity | Online Shop Bangladesh',
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+    about: { '@id': `${SITE_URL}/#organization` },
+    primaryImageOfPage: {
+      '@type': 'ImageObject',
+      url: `${SITE_URL}/brand/blooming-buy-logo-square.png`,
+      width: 1200,
+      height: 1200,
+      caption: 'Blooming Buy Logo',
+    },
+    thumbnailUrl: `${SITE_URL}/brand/blooming-buy-logo-square.png`,
+    image: `${SITE_URL}/brand/blooming-buy-logo-square.png`,
   };
   return (
     <script

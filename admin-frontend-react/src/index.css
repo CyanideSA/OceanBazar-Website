@@ -240,6 +240,8 @@
 /* Custom styles for components */
 .crm-shell {
   @apply flex h-screen w-screen overflow-hidden;
+  height: 100dvh;
+  max-width: 100vw;
   background-color: var(--crm-bg);
 }
 
@@ -256,19 +258,66 @@
 }
 
 .crm-main {
-  @apply flex flex-col flex-1 h-full overflow-hidden;
+  @apply flex flex-col flex-1 h-full min-w-0 overflow-hidden;
 }
 
 .crm-topbar {
-  @apply flex items-center justify-between px-6 shrink-0 transition-all;
+  @apply flex items-center justify-between px-3 sm:px-6 shrink-0 transition-all gap-2;
   height: var(--crm-topbar-height);
-  background-color: color-mix(in srgb, var(--crm-bg-alt) 92%, transparent);
+  background-color: color-mix(in srgb, var(--crm-bg-alt) 94%, transparent);
   border-bottom: 1px solid var(--crm-border);
   backdrop-filter: blur(10px);
 }
 
 .crm-content {
-  @apply flex-1 overflow-y-auto p-6 animate-fade-in;
+  @apply flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 animate-fade-in;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Global Mobile-Friendly Admin CRM Responsive Polish */
+@media (max-width: 1024px) {
+  .crm-shell {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .crm-content {
+    padding: 0.75rem 0.75rem 1.5rem;
+  }
+  .card,
+  .crm-card {
+    padding: 0.9rem 1rem;
+    border-radius: 0.9rem;
+  }
+  .content-area {
+    padding: 0.75rem 0.75rem 1.75rem;
+  }
+  .crm-table-container,
+  .table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .crm-table th,
+  .crm-table td {
+    padding: 0.6rem 0.65rem;
+    font-size: 0.8rem;
+  }
+  /* Prevent iOS Safari auto-zoom on input focus */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  .crm-btn,
+  .crm-btn-primary {
+    min-height: 42px;
+    padding-left: 0.95rem;
+    padding-right: 0.95rem;
+    font-size: 0.85rem;
+  }
+  .page-title {
+    font-size: 1.15rem;
+  }
 }
 
 /* Scrollbar styles for specific containers */

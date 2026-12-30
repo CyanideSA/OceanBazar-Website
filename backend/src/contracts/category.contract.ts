@@ -28,6 +28,7 @@ export const CategorySchema = CategoryTreeNodeSchema;
 
 export const CategoryListResponseSchema = z.object({
   categories: z.array(CategoryTreeNodeSchema).optional(),
+  homepageCategoryIds: z.array(z.string()).nullable().optional(),
   items: z.array(CategoryTreeNodeSchema).optional(),
   data: z.array(CategoryTreeNodeSchema).optional(),
 });

@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useRef, useCallback } from "react";
 import {
   IconFolder, IconPackage, IconEdit, IconTrash, IconMove,
-  IconPlus, IconCopy, IconBanner
+  IconPlus, IconCopy, IconBanner, IconStar
 } from "./ExplorerIcons";
 
 function CtxItem({ icon, label, shortcut, danger, onClick }) {
@@ -14,12 +14,12 @@ function CtxItem({ icon, label, shortcut, danger, onClick }) {
   );
 }
 
-export default function ExplorerContextMenu({ x, y, target, onClose, onAction }) {
+export default function ExplorerContextMenu({ x, y, target, isOnHomepage = false, onClose, onAction }) {
   const menuRef = useRef(null);
 
   // Clamp position so menu never overflows viewport
-  const clampedX = Math.min(x, window.innerWidth - 210);
-  const clampedY = Math.min(y, window.innerHeight - 250);
+  const clampedX = Math.min(x, window.innerWidth - 230);
+  const clampedY = Math.min(y, window.innerHeight - 290);
 
   useEffect(() => {
     const handleClick = (e) => {
@@ -59,14 +59,12 @@ export default function ExplorerContextMenu({ x, y, target, onClose, onAction })
             shortcut="Ctrl+Shift+N"
             onClick={() => act("createCategory")}
           />
-          {isCategory && (
-            <CtxItem
-              icon={<IconPackage size={13} color="var(--crm-primary)" />}
-              label="New Product"
-              shortcut="Ctrl+N"
-              onClick={() => act("createProduct")}
-            />
-          )}
+          <CtxItem
+            icon={<IconPackage size={13} color="var(--crm-primary)" />}
+            label="New Product"
+            shortcut="Ctrl+N"
+            onClick={() => act("createProduct")}
+          />
           <div className="context-sep" />
         </>
       )}
@@ -76,9 +74,14 @@ export default function ExplorerContextMenu({ x, y, target, onClose, onAction })
         <>
           <CtxItem
             icon={<IconEdit size={13} />}
-            label="Rename"
+            label="Edit"
             shortcut="F2"
             onClick={() => act("rename")}
+          />
+          <CtxItem
+            icon={<IconStar size={13} color={isOnHomepage ? "#C9A86A" : "var(--crm-text-dim)"} filled={isOnHomepage} />}
+            label={isOnHomepage ? "Hide from Homepage" : "Show on Homepage"}
+            onClick={() => act("toggleHomepage")}
           />
           <CtxItem
             icon={<IconMove size={13} />}

@@ -60,7 +60,10 @@ export default function HomePageContent({ catalog }: { catalog?: HomeCatalog }) 
       <HomeFlashDealsSection initialCampaigns={catalog?.flashCampaigns} />
 
       {/* Featured Categories: Phone 3-col | Desktop 6–8 col */}
-      <FeaturedSubcategories initialCategories={catalog?.categories} />
+      <FeaturedSubcategories
+        initialCategories={catalog?.categories}
+        initialHomepageCategoryIds={catalog?.homepageCategoryIds}
+      />
 
       {/* Top Brands: Larger cards sorted max→min clicks */}
       <TopBrandsRow initialBrands={catalog?.brands} />
