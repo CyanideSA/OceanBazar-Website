@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -465,7 +465,7 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
       <SearchBar palette={palette} value={search} onChangeText={setSearch} placeholder="Search categories & products in Explorer…" />
 
       {viewMode === 'folders' && (
-        <View style={adminUiStyles.rowWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2 }}>
           {currentCatId && (
             <MiniActionBtn
               label="Up"
@@ -479,176 +479,345 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
             />
           )}
           <MiniActionBtn
-            label="Root Catalog"
+            label="All Catalog"
             onPress={() => {
               setSelectedBrandId(null);
               setCurrentCatId(null);
             }}
-            bg={!currentCatId ? palette.plumButton : palette.surfaceMuted}
+            bg={!currentCatId ? palette.plumButton : palette.surface}
             fg={!currentCatId ? '#FFFFFF' : palette.textPrimary}
           />
-          {breadcrumbs.map((b: any) => (
-            <MiniActionBtn
-              key={String(b.id)}
-              label={`/ ${b.nameEn || b.name}`}
-              onPress={() => {
-                setSelectedBrandId(null);
-                setCurrentCatId(String(b.id));
-              }}
-              bg={String(b.id) === currentCatId ? palette.plumButton : palette.surfaceMuted}
-              fg={String(b.id) === currentCatId ? '#FFFFFF' : palette.textPrimary}
-            />
-          ))}
-        </View>
+          {breadcrumbs.map((b: any) => {
+            const isCur = String(b.id) === currentCatId;
+            return (
+              <Pressable
+                key={String(b.id)}
+                onPress={() => {
+                  setSelectedBrandId(null);
+                  setCurrentCatId(String(b.id));
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  borderRadius: 12,
+                  backgroundColor: isCur ? palette.plumButton : palette.surface,
+                  borderWidth: 1,
+                  borderColor: isCur ? palette.plum : palette.border,
+                }}
+              >
+                {b.imageUrl ? (
+                  <View style={{ width: 18, height: 18, borderRadius: 5, backgroundColor: '#FFFFFF', padding: 2, alignItems: 'center', justifyContent: 'center' }}>
+                    <Image source={{ uri: normalizeMediaUrl(b.imageUrl) }} style={{ width: 14, height: 14 }} contentFit="contain" />
+                  </View>
+                ) : b.icon ? (
+                  <Text style={{ fontSize: 12 }}>{b.icon}</Text>
+                ) : null}
+                <Text style={{ color: isCur ? '#FFFFFF' : palette.textPrimary, fontSize: 12, fontWeight: '800' }}>
+                  {b.nameEn || b.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       )}
 
       {contentsQ.isLoading || (viewMode === 'all' && allProductsQ.isLoading) ? (
         <EmptyOrLoading loading palette={palette} />
       ) : null}
 
-      {/* Folders / Categories (shown in Folder Explorer mode or search) */}
+      {/* Luxury 2-Column Category / Subcategory Visual Grid (Identical Brand-Grade White Icon Pedestals) */}
       {(viewMode === 'folders' || search.trim().length >= 2) && folders.length > 0 && (
-        <AdminCard palette={palette}>
-          <Text style={[adminUiStyles.cardTitle, { color: palette.textPrimary }]}>
-            {currentCatId ? `Subfolders (${folders.length})` : `Category Folders (${folders.length})`}
-          </Text>
-          {folders.map((f: any, idx: number) => {
-            const pCount = f.productCount ?? f._count?.products ?? 0;
-            const cCount = f.childCount ?? f._count?.children ?? (Array.isArray(f.children) ? f.children.length : 0);
-            const isOnHomepage = homepageSet.has(String(f.id));
-            return (
-              <View
-                key={String(f.id || idx)}
-                style={[
-                  { paddingVertical: 11, gap: 8 },
-                  idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
-                ]}
-              >
-                <Pressable
-                  onPress={() => {
-                    setSearch('');
-                    setSelectedBrandId(null);
-                    setViewMode('folders');
-                    setCurrentCatId(String(f.id));
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: palette.gold }} />
+              <Text style={{ color: palette.textPrimary, fontSize: 13, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase' }}>
+                {currentCatId ? 'Subcategories' : 'Primary Categories'}
+              </Text>
+            </View>
+            <BadgePill label={`${folders.length} Folders`} tone="gold" />
+          </View>
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {folders.map((f: any, idx: number) => {
+              const pCount = f.productCount ?? f._count?.products ?? 0;
+              const cCount = f.childCount ?? f._count?.children ?? (Array.isArray(f.children) ? f.children.length : 0);
+              const isOnHomepage = homepageSet.has(String(f.id));
+              return (
+                <View
+                  key={String(f.id || idx)}
+                  style={{
+                    width: '48.4%',
+                    borderRadius: 18,
+                    backgroundColor: palette.surface,
+                    borderWidth: 1.5,
+                    borderColor: isOnHomepage ? palette.gold : palette.border,
+                    padding: 11,
+                    gap: 8,
+                    shadowColor: '#4B004B',
+                    shadowOpacity: 0.08,
+                    shadowRadius: 10,
+                    shadowOffset: { width: 0, height: 4 },
+                    elevation: 2,
                   }}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
                 >
-                  {f.imageUrl ? (
-                    <Image
-                      source={{ uri: normalizeMediaUrl(f.imageUrl) }}
-                      style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: palette.surfaceMuted }}
-                      contentFit="contain"
-                    />
-                  ) : f.icon ? (
-                    <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: palette.goldTint, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ fontSize: 22 }}>{f.icon}</Text>
-                    </View>
-                  ) : (
-                    <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: palette.goldTint, alignItems: 'center', justifyContent: 'center' }}>
-                      <Folder size={20} color={palette.plum} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.textPrimary, fontSize: 14, fontWeight: '800' }}>{f.nameEn || f.name}</Text>
-                    <Text style={{ color: palette.textMuted, fontSize: 11.5 }}>
-                      {f.nameBn && f.nameBn !== f.nameEn ? `${f.nameBn} · ` : ''}
-                      {cCount > 0 ? `${cCount} subfolders · ` : ''}
-                      {pCount} products
-                    </Text>
+                  {/* Top Quick Controls: Homepage Star + Edit */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                    <Pressable
+                      onPress={() => toggleCategoryOnHomepage(String(f.id), f.nameEn || f.name)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        paddingHorizontal: 7,
+                        paddingVertical: 4,
+                        borderRadius: 99,
+                        backgroundColor: isOnHomepage ? palette.goldTint : palette.surfaceMuted,
+                        borderWidth: 1,
+                        borderColor: isOnHomepage ? palette.gold : palette.border,
+                      }}
+                    >
+                      <Star size={10} color={isOnHomepage ? palette.gold : palette.textMuted} fill={isOnHomepage ? palette.gold : 'transparent'} />
+                      <Text style={{ fontSize: 9.5, fontWeight: '800', color: isOnHomepage ? palette.plum : palette.textMuted }}>
+                        {isOnHomepage ? 'HOME' : 'HIDDEN'}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() =>
+                        setEditTarget({
+                          id: String(f.id),
+                          nameEn: f.nameEn || f.name || '',
+                          nameBn: f.nameBn || '',
+                          icon: f.icon || '',
+                          imageUrl: f.imageUrl || '',
+                          showOnHomepage: isOnHomepage,
+                        })
+                      }
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 3,
+                        paddingHorizontal: 7,
+                        paddingVertical: 4,
+                        borderRadius: 99,
+                        backgroundColor: palette.surfaceMuted,
+                      }}
+                    >
+                      <Edit3 size={10} color={palette.plum} />
+                      <Text style={{ fontSize: 9.5, fontWeight: '800', color: palette.plum }}>Edit</Text>
+                    </Pressable>
                   </View>
-                  <ChevronRight size={17} color={palette.textMuted} />
-                </Pressable>
 
-                <View style={adminUiStyles.rowWrap}>
-                  <MiniActionBtn
-                    label={isOnHomepage ? 'Home ✓' : 'Hidden'}
-                    onPress={() => toggleCategoryOnHomepage(String(f.id), f.nameEn || f.name)}
-                    bg={isOnHomepage ? palette.goldTint : palette.surfaceMuted}
-                    fg={isOnHomepage ? palette.plum : palette.textMuted}
-                    icon={<Star size={12} color={isOnHomepage ? palette.gold : palette.textMuted} fill={isOnHomepage ? palette.gold : 'transparent'} />}
-                  />
-                  <MiniActionBtn
-                    label="Edit"
-                    onPress={() =>
-                      setEditTarget({
-                        id: String(f.id),
-                        nameEn: f.nameEn || f.name || '',
-                        nameBn: f.nameBn || '',
-                        icon: f.icon || '',
-                        imageUrl: f.imageUrl || '',
-                        showOnHomepage: isOnHomepage,
-                      })
-                    }
-                    bg={palette.surfaceMuted}
-                    fg={palette.plum}
-                    icon={<Edit3 size={12} color={palette.plum} />}
-                  />
-                  <MiniActionBtn
-                    label="Banners"
-                    onPress={() => setBannerTarget(f)}
-                    bg={palette.surfaceMuted}
-                    fg={palette.textPrimary}
-                    icon={<Layers size={12} color={palette.textPrimary} />}
-                  />
-                  <MiniActionBtn
-                    label="Move"
-                    onPress={() => setMoveFolderTarget(f)}
-                    bg={palette.surfaceMuted}
-                    fg={palette.plum}
-                    icon={<FolderInput size={12} color={palette.plum} />}
-                  />
-                  <MiniActionBtn
-                    label=""
-                    onPress={() =>
-                      Alert.alert('Delete Category', `Delete "${f.nameEn || f.name}" and detach its products?`, [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Delete', style: 'destructive', onPress: () => deleteCatMut.mutate(String(f.id)) },
-                      ])
-                    }
-                    bg={palette.dangerSoft}
-                    fg={palette.danger}
-                    icon={<Trash2 size={12} color={palette.danger} />}
-                  />
+                  {/* Unified Brand-Grade Luxury White Icon Pedestal */}
+                  <Pressable
+                    onPress={() => {
+                      setSearch('');
+                      setSelectedBrandId(null);
+                      setViewMode('folders');
+                      setCurrentCatId(String(f.id));
+                    }}
+                    style={{ alignItems: 'center', gap: 7 }}
+                  >
+                    <View
+                      style={{
+                        width: '100%',
+                        paddingVertical: 12,
+                        borderRadius: 14,
+                        backgroundColor: palette.surfaceMuted,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 64,
+                          height: 64,
+                          borderRadius: 18,
+                          backgroundColor: '#FFFFFF',
+                          borderWidth: 1.5,
+                          borderColor: 'rgba(154, 116, 42, 0.28)',
+                          padding: 8,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          shadowColor: '#4B004B',
+                          shadowOpacity: 0.12,
+                          shadowRadius: 8,
+                          shadowOffset: { width: 0, height: 3 },
+                          elevation: 2,
+                        }}
+                      >
+                        {f.imageUrl ? (
+                          <Image
+                            source={{ uri: normalizeMediaUrl(f.imageUrl) }}
+                            style={{ width: '100%', height: '100%' }}
+                            contentFit="contain"
+                          />
+                        ) : f.icon ? (
+                          <Text style={{ fontSize: 28 }}>{f.icon}</Text>
+                        ) : (
+                          <Folder size={26} color={palette.gold} />
+                        )}
+                      </View>
+                    </View>
+
+                    <Text style={{ color: palette.textPrimary, fontSize: 13.5, fontWeight: '900', textAlign: 'center' }} numberOfLines={1}>
+                      {f.nameEn || f.name}
+                    </Text>
+                    {f.nameBn && f.nameBn !== f.nameEn ? (
+                      <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'center', marginTop: -4 }} numberOfLines={1}>
+                        {f.nameBn}
+                      </Text>
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4 }}>
+                      {cCount > 0 && (
+                        <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, backgroundColor: palette.goldTint }}>
+                          <Text style={{ fontSize: 10, fontWeight: '800', color: palette.plum }}>{cCount} sub</Text>
+                        </View>
+                      )}
+                      <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, backgroundColor: palette.surfaceMuted }}>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: pCount > 0 ? palette.plum : palette.textMuted }}>
+                          {pCount > 0 ? `${pCount} items` : 'Empty'}
+                        </Text>
+                      </View>
+                    </View>
+                  </Pressable>
+
+                  {/* Compact Utility Footer Row: Banners · Move · Delete */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, borderTopWidth: 1, borderTopColor: palette.border }}>
+                    <Pressable onPress={() => setBannerTarget(f)} style={{ paddingHorizontal: 6, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                      <Layers size={11} color={palette.textSecondary} />
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: palette.textSecondary }}>Banners</Text>
+                    </Pressable>
+                    <Pressable onPress={() => setMoveFolderTarget(f)} style={{ paddingHorizontal: 6, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                      <FolderInput size={11} color={palette.plum} />
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: palette.plum }}>Move</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() =>
+                        Alert.alert('Delete Category', `Delete "${f.nameEn || f.name}" and detach its products?`, [
+                          { text: 'Cancel', style: 'cancel' },
+                          { text: 'Delete', style: 'destructive', onPress: () => deleteCatMut.mutate(String(f.id)) },
+                        ])
+                      }
+                      style={{ padding: 5, borderRadius: 8, backgroundColor: palette.dangerSoft }}
+                    >
+                      <Trash2 size={11} color={palette.danger} />
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            );
-          })}
-        </AdminCard>
-      )}
-
-      {/* Brand Filter Chips inside a Category (matching Web Explorer!) */}
-      {viewMode === 'folders' && currentCatId && brandsInCurrentCat.length > 0 && (
-        <View style={adminUiStyles.rowWrap}>
-          <MiniActionBtn
-            label="All Brands"
-            onPress={() => setSelectedBrandId(null)}
-            bg={!selectedBrandId ? palette.plumButton : palette.surfaceMuted}
-            fg={!selectedBrandId ? '#FFFFFF' : palette.textPrimary}
-          />
-          {brandsInCurrentCat.map((b: any) => {
-            const active = selectedBrandId === String(b.id);
-            return (
-              <MiniActionBtn
-                key={String(b.id)}
-                label={`${b.nameEn} (${b.productCount ?? 0})`}
-                onPress={() => setSelectedBrandId(active ? null : String(b.id))}
-                bg={active ? palette.plumButton : palette.goldTint}
-                fg={active ? '#FFFFFF' : palette.plum}
-              />
-            );
-          })}
+              );
+            })}
+          </View>
         </View>
       )}
 
-      {/* Products Inside Folder (or All Store Products) */}
+      {/* Luxury Brand Showcase Cards inside a Category (Same White Logo Pedestal Frame as Categories!) */}
+      {viewMode === 'folders' && currentCatId && brandsInCurrentCat.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ width: 4, height: 15, borderRadius: 2, backgroundColor: palette.plum }} />
+              <Text style={{ color: palette.textPrimary, fontSize: 12.5, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase' }}>
+                Brands Here ({brandsInCurrentCat.length})
+              </Text>
+            </View>
+            {selectedBrandId ? (
+              <Pressable onPress={() => setSelectedBrandId(null)}>
+                <Text style={{ color: palette.plum, fontSize: 11.5, fontWeight: '800' }}>Clear Brand ✕</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+            <Pressable
+              onPress={() => setSelectedBrandId(null)}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: 16,
+                backgroundColor: !selectedBrandId ? palette.plumButton : palette.surface,
+                borderWidth: 1.5,
+                borderColor: !selectedBrandId ? palette.plum : palette.border,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: !selectedBrandId ? '#FFFFFF' : palette.textPrimary, fontSize: 12, fontWeight: '800' }}>
+                All Brands
+              </Text>
+            </Pressable>
+            {brandsInCurrentCat.map((b: any) => {
+              const active = selectedBrandId === String(b.id);
+              return (
+                <Pressable
+                  key={String(b.id)}
+                  onPress={() => setSelectedBrandId(active ? null : String(b.id))}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    borderRadius: 16,
+                    backgroundColor: active ? palette.plumButton : palette.surface,
+                    borderWidth: 1.5,
+                    borderColor: active ? palette.plum : palette.border,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 10,
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 1,
+                      borderColor: 'rgba(154, 116, 42, 0.25)',
+                      padding: 4,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {b.logoUrl ? (
+                      <Image source={{ uri: normalizeMediaUrl(b.logoUrl) }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
+                    ) : (
+                      <Text style={{ fontSize: 13, fontWeight: '900', color: palette.plum }}>
+                        {String(b.nameEn || 'B').charAt(0).toUpperCase()}
+                      </Text>
+                    )}
+                  </View>
+                  <View>
+                    <Text style={{ color: active ? '#FFFFFF' : palette.textPrimary, fontSize: 12, fontWeight: '800' }}>
+                      {b.nameEn}
+                    </Text>
+                    <Text style={{ color: active ? 'rgba(255,255,255,0.82)' : palette.textMuted, fontSize: 10, fontWeight: '700' }}>
+                      {b.productCount ?? 0} items
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* High-Commercial Products Inside Folder (or All Store Products) */}
       <AdminCard palette={palette}>
-        <Text style={[adminUiStyles.cardTitle, { color: palette.textPrimary }]}>
-          {search.trim().length >= 2
-            ? `Matching Products (${shownProducts.length})`
-            : viewMode === 'all' || !currentCatId
-              ? `Store Products (${shownProducts.length})`
-              : `Products in Folder (${shownProducts.length})`}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: palette.plum }} />
+            <Text style={[adminUiStyles.cardTitle, { color: palette.textPrimary, marginBottom: 0 }]}>
+              {search.trim().length >= 2
+                ? `Matching Products (${shownProducts.length})`
+                : viewMode === 'all' || !currentCatId
+                  ? `Store Products (${shownProducts.length})`
+                  : `Products in Folder (${shownProducts.length})`}
+            </Text>
+          </View>
+        </View>
         {shownProducts.length === 0 ? (
           <EmptyOrLoading
             palette={palette}
@@ -656,41 +825,79 @@ export function CatalogExplorerModule({ palette }: { palette: AdminPalette }) {
           />
         ) : (
           shownProducts.map((p: any, idx: number) => {
-            const img = p.productAssets?.[0]?.url || p.primaryImage || p.imageUrl || p.image;
-            const retail = Array.isArray(p.pricing)
-              ? p.pricing.find((x: any) => x.customerType === 'retail')?.price ?? p.pricing[0]?.price
-              : p.retailPrice ?? p.price;
+            const img = p.primaryImage || p.productAssets?.[0]?.url || p.imageUrl || p.image;
+            const retailRow = Array.isArray(p.pricing)
+              ? p.pricing.find((x: any) => x.customerType === 'retail') ?? p.pricing[0]
+              : null;
+            const retail = p.retailPrice != null ? Number(p.retailPrice) : (retailRow?.price != null ? Number(retailRow.price) : (p.price != null ? Number(p.price) : null));
+            const compareAt = p.compareAtPrice != null ? Number(p.compareAtPrice) : (retailRow?.compareAt != null ? Number(retailRow.compareAt) : null);
+            const discountPct = retail != null && compareAt != null && compareAt > retail
+              ? Math.round(((compareAt - retail) / compareAt) * 100)
+              : 0;
             return (
               <View
                 key={String(p.id || idx)}
                 style={[
-                  { paddingVertical: 10, gap: 8 },
+                  { paddingVertical: 11, gap: 9 },
                   idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
                 ]}
               >
                 <Pressable
                   onPress={() => router.push({ pathname: '/product-editor', params: { id: String(p.id) } })}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}
                 >
-                  {img ? (
-                    <Image
-                      source={{ uri: normalizeMediaUrl(img) }}
-                      style={{ width: 50, height: 50, borderRadius: 10, backgroundColor: palette.surfaceMuted }}
-                      contentFit="cover"
-                    />
-                  ) : (
-                    <View style={{ width: 50, height: 50, borderRadius: 10, backgroundColor: palette.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
-                      <Package size={20} color={palette.plum} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1 }}>
+                  <View
+                    style={{
+                      width: 60,
+                      height: 60,
+                      borderRadius: 14,
+                      backgroundColor: '#FAF8F4',
+                      borderWidth: 1,
+                      borderColor: palette.border,
+                      overflow: 'hidden',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {img ? (
+                      <Image
+                        source={{ uri: normalizeMediaUrl(img) }}
+                        style={{ width: '100%', height: '100%' }}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <Package size={22} color={palette.plum} />
+                    )}
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    {p.brand ? (
+                      <Text style={{ color: palette.gold, fontSize: 10, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        {p.brand}
+                      </Text>
+                    ) : null}
                     <Text style={{ color: palette.textPrimary, fontSize: 13.5, fontWeight: '800' }} numberOfLines={2}>
                       {p.titleEn || p.title || p.name}
                     </Text>
-                    <Text style={{ color: palette.textSecondary, fontSize: 11.5, marginTop: 2 }}>
-                      {retail != null ? `${formatBdt(Number(retail), 'en')} · ` : ''}
-                      SKU: {p.sku || p.id} · Stock: {Number(p.stock ?? 0)}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 1 }}>
+                      {retail != null ? (
+                        <Text style={{ color: palette.plum, fontSize: 13, fontWeight: '900' }}>
+                          {formatBdt(retail, 'en')}
+                        </Text>
+                      ) : null}
+                      {compareAt != null && retail != null && compareAt > retail ? (
+                        <Text style={{ color: palette.textMuted, fontSize: 11, textDecorationLine: 'line-through' }}>
+                          {formatBdt(compareAt, 'en')}
+                        </Text>
+                      ) : null}
+                      {discountPct > 0 ? (
+                        <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 99, backgroundColor: palette.plumButton }}>
+                          <Text style={{ color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' }}>-{discountPct}%</Text>
+                        </View>
+                      ) : null}
+                      <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '700' }}>
+                        · Stock {Number(p.stock ?? 0)}
+                      </Text>
+                    </View>
                   </View>
                   <BadgePill label={String(p.status || 'active').toUpperCase()} tone={p.status === 'active' ? 'success' : 'gold'} />
                 </Pressable>

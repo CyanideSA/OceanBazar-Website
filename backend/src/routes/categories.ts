@@ -26,20 +26,21 @@ router.get('/', categoryCache, async (_req: Request, res: Response) => {
       },
       orderBy: { sortOrder: 'asc' },
     }),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (prisma as any).site_settings.findFirst({ where: { key: 'homepage_categories' } }).catch(() => null),
+    prisma.site_settings.findFirst({
+      where: { id: 'default' },
+      select: { page_content: true },
+    }).catch(() => null),
   ]);
 
   let homepageCategoryIds: string[] | null = null;
-  if (hpSetting?.value != null) {
-    try {
-      const parsed = JSON.parse(String(hpSetting.value));
-      if (Array.isArray(parsed)) {
-        homepageCategoryIds = parsed.map((id) => String(id).trim()).filter(Boolean);
-      }
-    } catch {
-      homepageCategoryIds = null;
-    }
+  const pageContent =
+    hpSetting?.page_content && typeof hpSetting.page_content === 'object' && !Array.isArray(hpSetting.page_content)
+      ? (hpSetting.page_content as Record<string, unknown>)
+      : null;
+  if (pageContent && Array.isArray(pageContent.homepageFeaturedCategoryIds)) {
+    homepageCategoryIds = pageContent.homepageFeaturedCategoryIds
+      .map((id) => String(id).trim())
+      .filter(Boolean);
   }
 
   res.json(parseContract(CategoryListResponseSchema, { categories, homepageCategoryIds }, 'categories.list'));

@@ -252,19 +252,26 @@ router.put('/', requireRole('super_admin', 'admin'), async (req: Request, res: R
     // Merge separated hero slide sections & category product banners cleanly into page_content JSON
     const extraKeys = ['heroSlidesMid1', 'heroSlidesMid2', 'heroSlidesMid3', 'categoryProductBanners'] as const;
     const hasExtraPageContent = extraKeys.some((k) => body[k] !== undefined);
-    if (hasExtraPageContent) {
+    if (hasExtraPageContent || built.data.page_content !== undefined) {
       const existingRow = await prisma.site_settings.findFirst({
         where: { id: 'default' },
         select: { page_content: true },
       });
+      const existingPageContent =
+        existingRow?.page_content &&
+        typeof existingRow.page_content === 'object' &&
+        !Array.isArray(existingRow.page_content)
+          ? (existingRow.page_content as Record<string, unknown>)
+          : {};
       const basePageContent =
         built.data.page_content && typeof built.data.page_content === 'object' && !Array.isArray(built.data.page_content)
-          ? { ...(built.data.page_content as Record<string, unknown>) }
-          : existingRow?.page_content &&
-              typeof existingRow.page_content === 'object' &&
-              !Array.isArray(existingRow.page_content)
-            ? { ...(existingRow.page_content as Record<string, unknown>) }
-            : {};
+          ? {
+              ...(Array.isArray(existingPageContent.homepageFeaturedCategoryIds)
+                ? { homepageFeaturedCategoryIds: existingPageContent.homepageFeaturedCategoryIds }
+                : {}),
+              ...(built.data.page_content as Record<string, unknown>),
+            }
+          : { ...existingPageContent };
 
       for (const k of extraKeys) {
         if (body[k] === undefined) continue;

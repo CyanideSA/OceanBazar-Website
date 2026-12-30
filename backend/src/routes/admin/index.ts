@@ -1869,13 +1869,27 @@ async function enrichSubfolders<T extends { id: string; is_leaf?: boolean }>(sub
   return subfolders.map((folder) => decorateCategoryNode(folder, childCountMap, productCountMap));
 }
 
+function formatExplorerProduct<T extends { productAssets?: any[]; pricing?: any[] }>(p: T) {
+  const assets = Array.isArray(p.productAssets) ? p.productAssets : [];
+  const imageAssets = assets.filter((a) => !a.assetType || a.assetType === 'image');
+  const primary = imageAssets.find((a) => a.isPrimary) || imageAssets[0] || assets[0];
+  const pricingArr = Array.isArray(p.pricing) ? p.pricing : [];
+  const retail = pricingArr.find((r) => r.customerType === 'retail') || pricingArr[0];
+  return {
+    ...p,
+    primaryImage: primary?.url ?? null,
+    retailPrice: retail?.price != null ? Number(retail.price) : null,
+    compareAtPrice: retail?.compareAt != null ? Number(retail.compareAt) : null,
+  };
+}
+
 router.get('/categories/tree', requireAdmin, async (_req: Request, res: Response) => {
   const tree = await buildCategoryTree();
   res.json({ tree });
 });
 
 router.get('/categories/root/contents', requireAdmin, async (_req: Request, res: Response) => {
-  const [rawSubfolders, products] = await Promise.all([
+  const [rawSubfolders, rawProducts] = await Promise.all([
     prisma.category.findMany({
       where: { parentId: null },
       orderBy: { sortOrder: 'asc' },
@@ -1891,15 +1905,22 @@ router.get('/categories/root/contents', requireAdmin, async (_req: Request, res:
     }),
   ]);
   const subfolders = await enrichSubfolders(rawSubfolders);
+  const products = rawProducts.map(formatExplorerProduct);
   res.json({ subfolders, products, brands: [] });
 });
 
 router.get('/categories/:id/breadcrumb', requireAdmin, async (req: Request, res: Response) => {
   const id = routeParam(req.params.id);
-  const crumbs: { id: string; nameEn: string; nameBn: string }[] = [];
+  const crumbs: { id: string; nameEn: string; nameBn: string; imageUrl: string | null; icon: string | null }[] = [];
   let current = await prisma.category.findUnique({ where: { id } });
   while (current) {
-    crumbs.unshift({ id: current.id, nameEn: current.nameEn, nameBn: current.nameBn });
+    crumbs.unshift({
+      id: current.id,
+      nameEn: current.nameEn,
+      nameBn: current.nameBn,
+      imageUrl: current.imageUrl ?? null,
+      icon: current.icon ?? null,
+    });
     if (!current.parentId) break;
     current = await prisma.category.findUnique({ where: { id: current.parentId } });
   }
@@ -1937,7 +1958,7 @@ router.patch('/categories/:id/move', requireAdmin, async (req: Request, res: Res
 router.get('/categories/:id/brands', requireAdmin, async (req: Request, res: Response) => {
   const categoryId = routeParam(req.params.id);
   const products = await prisma.product.findMany({
-    where: { status: 'active', productCategories: { some: { categoryId } }, brand: { not: null } },
+    where: { status: { in: [...EXPLORER_PRODUCT_STATUSES] }, productCategories: { some: { categoryId } }, brand: { not: null } },
     select: {
       brandId: true,
       brand: true,
@@ -1971,9 +1992,9 @@ router.get('/categories/:id/brands/:brandId/products', requireAdmin, async (req:
   const brandParam = decodeURIComponent(String(req.params.brandId));
   const page = parseInt(String(req.query.page || '1'));
   const size = parseInt(String(req.query.size || '50'));
-  const products = await prisma.product.findMany({
+  const rawProducts = await prisma.product.findMany({
     where: {
-      status: 'active',
+      status: { in: [...EXPLORER_PRODUCT_STATUSES] },
       productCategories: { some: { categoryId } },
       OR: [{ brandId: brandParam }, { brand: brandParam }],
     },
@@ -1982,7 +2003,7 @@ router.get('/categories/:id/brands/:brandId/products', requireAdmin, async (req:
     orderBy: { createdAt: 'desc' },
     include: { productAssets: { orderBy: { sortOrder: 'asc' } }, pricing: true },
   });
-  res.json({ products });
+  res.json({ products: rawProducts.map(formatExplorerProduct) });
 });
 
 router.get('/categories/:id/contents', requireAdmin, async (req: Request, res: Response) => {
@@ -2013,7 +2034,7 @@ router.get('/categories/:id/contents', requireAdmin, async (req: Request, res: R
     categoryIdsToMatch = Array.from(visited);
   }
 
-  const [subfolders, products] = await Promise.all([
+  const [subfolders, rawProducts] = await Promise.all([
     enrichSubfolders(rawSubfolders),
     prisma.product.findMany({
       where: {
@@ -2026,6 +2047,7 @@ router.get('/categories/:id/contents', requireAdmin, async (req: Request, res: R
       include: { productAssets: { orderBy: { sortOrder: 'asc' } }, pricing: true },
     }),
   ]);
+  const products = rawProducts.map(formatExplorerProduct);
   res.json({ subfolders, products, brands: [] });
 });
 

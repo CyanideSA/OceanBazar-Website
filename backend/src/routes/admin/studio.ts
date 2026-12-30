@@ -1326,8 +1326,8 @@ router.get('/search', async (req: Request, res: Response) => {
       runBanglishSmartSearch({ query: q, limit: 20, includeAllStatuses: true }),
       prisma.category.findMany({
         where: { OR: [{ nameEn: { contains: q, mode: 'insensitive' } }, { nameBn: { contains: q, mode: 'insensitive' } }] },
-        select: { id: true, nameEn: true, nameBn: true },
-        take: 10,
+        select: { id: true, nameEn: true, nameBn: true, imageUrl: true, icon: true, parentId: true },
+        take: 12,
       }),
     ]);
     res.json({
@@ -1338,7 +1338,9 @@ router.get('/search', async (req: Request, res: Response) => {
         sku: p.sku,
         status: p.status,
         price: p.price,
+        retailPrice: p.price,
         image: p.image,
+        primaryImage: p.image,
         stock: p.stock,
       })),
       categories,
@@ -1353,32 +1355,57 @@ router.get('/search', async (req: Request, res: Response) => {
 // ─── Homepage Categories ─────────────────────────────────────────────────────
 
 router.get('/homepage/categories', async (_req: Request, res: Response) => {
-  const setting = await prismaAny.site_settings.findFirst({ where: { key: 'homepage_categories' } });
-  let categoryIds: string[] | null = null;
-  if (setting?.value != null) {
-    try {
-      const parsed = JSON.parse(String(setting.value));
-      if (Array.isArray(parsed)) {
-        categoryIds = parsed.map((id: unknown) => String(id).trim()).filter(Boolean);
-      }
-    } catch {
-      categoryIds = null;
-    }
+  try {
+    const setting = await prisma.site_settings.findFirst({
+      where: { id: 'default' },
+      select: { page_content: true },
+    });
+    const pageContent =
+      setting?.page_content && typeof setting.page_content === 'object' && !Array.isArray(setting.page_content)
+        ? (setting.page_content as Record<string, unknown>)
+        : {};
+    const raw = pageContent.homepageFeaturedCategoryIds;
+    const configured = Array.isArray(raw);
+    const categoryIds = configured
+      ? raw.map((id: unknown) => String(id).trim()).filter(Boolean)
+      : null;
+    res.json({ categoryIds, configured });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to load homepage categories';
+    console.error('[studio] GET /homepage/categories failed:', message);
+    res.status(500).json({ error: message });
   }
-  res.json({ categoryIds, configured: setting != null });
 });
 
 router.post('/homepage/categories', requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const raw = Array.isArray(req.body?.categoryIds) ? req.body.categoryIds : [];
-  const categoryIds = [...new Set(raw.map((id: unknown) => String(id).trim()).filter(Boolean))];
-  await prismaAny.site_settings.upsert({
-    where: { key: 'homepage_categories' },
-    update: { value: JSON.stringify(categoryIds) },
-    create: { key: 'homepage_categories', value: JSON.stringify(categoryIds) },
-  });
-  void invalidateCache('bff:categories');
-  void invalidateStorefrontCatalogCache();
-  res.json({ ok: true, categoryIds, configured: true });
+  try {
+    const raw = Array.isArray(req.body?.categoryIds) ? req.body.categoryIds : [];
+    const categoryIds = [...new Set(raw.map((id: unknown) => String(id).trim()).filter(Boolean))];
+    const existing = await prisma.site_settings.findFirst({
+      where: { id: 'default' },
+      select: { page_content: true },
+    });
+    const basePageContent =
+      existing?.page_content && typeof existing.page_content === 'object' && !Array.isArray(existing.page_content)
+        ? { ...(existing.page_content as Record<string, unknown>) }
+        : {};
+    const nextPageContent = {
+      ...basePageContent,
+      homepageFeaturedCategoryIds: categoryIds,
+    };
+    await prisma.site_settings.upsert({
+      where: { id: 'default' },
+      update: { page_content: nextPageContent as any },
+      create: { id: 'default', page_content: nextPageContent as any },
+    });
+    void invalidateCache('bff:categories');
+    void invalidateStorefrontCatalogCache();
+    res.json({ ok: true, categoryIds, configured: true });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to save homepage categories';
+    console.error('[studio] POST /homepage/categories failed:', message);
+    res.status(500).json({ error: message });
+  }
 });
 
 // ─── Banners ─────────────────────────────────────────────────────────────────
