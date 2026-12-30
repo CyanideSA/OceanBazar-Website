@@ -263,7 +263,7 @@ router.put('/', requireRole('super_admin', 'admin'), async (req: Request, res: R
         !Array.isArray(existingRow.page_content)
           ? (existingRow.page_content as Record<string, unknown>)
           : {};
-      const basePageContent =
+      const basePageContent: Record<string, unknown> =
         built.data.page_content && typeof built.data.page_content === 'object' && !Array.isArray(built.data.page_content)
           ? {
               ...(Array.isArray(existingPageContent.homepageFeaturedCategoryIds)
