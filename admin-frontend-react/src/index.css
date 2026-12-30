@@ -330,6 +330,37 @@
   @apply rounded-full;
 }
 
+/* Prominent dual (horizontal + vertical) scrollbars on Products Page */
+.products-hscroll,
+.products-table-scroll {
+  scrollbar-width: auto;
+  scrollbar-color: #830283 #EFE4D6;
+}
+
+.products-hscroll::-webkit-scrollbar,
+.products-table-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.products-hscroll::-webkit-scrollbar-track,
+.products-table-scroll::-webkit-scrollbar-track {
+  background: #F4ECE4;
+  border-radius: 999px;
+}
+
+.products-hscroll::-webkit-scrollbar-thumb,
+.products-table-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #4B004B 0%, #830283 60%, #9A742A 100%);
+  border-radius: 999px;
+  border: 2px solid #F4ECE4;
+}
+
+.products-hscroll::-webkit-scrollbar-thumb:hover,
+.products-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(90deg, #620062 0%, #A305A3 60%, #B88B34 100%);
+}
+
 .login-wrap {
   min-height: 100vh;
   display: flex;

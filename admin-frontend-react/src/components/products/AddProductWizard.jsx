@@ -821,7 +821,7 @@ function generateSKU(title) {
   const prefix = (title || "PRD").replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase() || "PRD";
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
   const num = Date.now().toString(36).slice(-4).toUpperCase();
-  return `OB-${prefix}-${rand}${num}`;
+  return `BB-${prefix}-${rand}${num}`;
 }
 
 /* ─── Preview Card ─────────────────────────────────────────────────────── */
@@ -1589,7 +1589,7 @@ export default function AddProductWizard({ open, onClose, onSuccess, defaultCate
               <input
                 value={form.sku}
                 onChange={(e) => set("sku", e.target.value)}
-                placeholder="e.g. OB-MOUSE-X7A"
+                placeholder="e.g. BB-NAI-X7A9"
                 className="crm-input font-mono flex-1"
               />
               <button

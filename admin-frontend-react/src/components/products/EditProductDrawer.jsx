@@ -926,7 +926,7 @@ export default function EditProductDrawer({ productId, onClose, onSaved }) {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">SKU</label>
-                      <input className="crm-input font-mono text-sm" value={form.sku || ""} onChange={e => set("sku", e.target.value)} placeholder="OB-XXXX-XXXX" />
+                      <input className="crm-input font-mono text-sm" value={form.sku || ""} onChange={e => set("sku", e.target.value)} placeholder="BB-XXXX-XXXX" />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-crm-text-dim uppercase">Min. Order Qty (MOQ)</label>

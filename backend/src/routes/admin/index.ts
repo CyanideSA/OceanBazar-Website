@@ -1409,7 +1409,10 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin', 'mode
         brand: data.brand as string | undefined,
         brandId: (data.brandId as string) || undefined,
         brandLogoUrl: data.brandLogoUrl as string | undefined,
-        sku: data.sku as string | undefined,
+        sku:
+          typeof data.sku === 'string' && data.sku.trim()
+            ? data.sku.trim()
+            : `BB-${(String(data.titleEn || 'PRD').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'PRD')}-${newId}`,
         pricingMode: (data.pricingMode as string) || 'non_tiered',
         moq: (data.moq as number) || 1,
         stock: (data.stock as number) || 0,
