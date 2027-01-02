@@ -86,7 +86,7 @@ export default function PwaInstallPrompt() {
 
   return (
     <div
-      className="fixed bottom-[76px] left-3 right-3 z-[48] overflow-hidden rounded-2xl border border-[#E5D3B3] bg-white/98 shadow-[0_14px_34px_-12px_rgba(75,0,75,0.28)] backdrop-blur-md animate-in slide-in-from-bottom-4 duration-300 md:bottom-5 md:left-5 md:right-auto md:w-[360px] print:hidden"
+      className="fixed bottom-[76px] left-3 right-3 z-[48] overflow-hidden rounded-2xl border border-[#E5D3B3] bg-white shadow-[0_14px_34px_-12px_rgba(75,0,75,0.28)] animate-in slide-in-from-bottom-4 duration-300 md:hidden print:hidden"
       role="dialog"
       aria-label={isBn ? 'ব্লুমিং বাই অ্যাপ ডাউনলোড করুন' : 'Download Blooming Buy App'}
       data-bb-app-install-prompt="1"

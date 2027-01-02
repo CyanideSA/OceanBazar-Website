@@ -287,23 +287,25 @@ export default function CategoryProductBannerSlider({ product }: { product: Prod
 
         {slides.length > 1 && (
           <>
-            <button
-              type="button"
-              onClick={() => goTo(current - 1)}
-              aria-label="Previous banner"
-              className="absolute left-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60 sm:left-4 sm:h-10 sm:w-10"
-            >
-              <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => goTo(current + 1)}
-              aria-label="Next banner"
-              className="absolute right-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60 sm:right-4 sm:h-10 sm:w-10"
-            >
-              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
-            </button>
-            <div className="absolute bottom-2.5 left-1/2 z-20 flex -translate-x-1/2 gap-1.5">
+            <div className="absolute bottom-2.5 right-3 z-20 flex items-center gap-1.5 sm:bottom-3.5 sm:right-4">
+              <button
+                type="button"
+                onClick={() => goTo(current - 1)}
+                aria-label="Previous banner"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:bg-black/65 sm:h-9 sm:w-9"
+              >
+                <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => goTo(current + 1)}
+                aria-label="Next banner"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:bg-black/65 sm:h-9 sm:w-9"
+              >
+                <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+              </button>
+            </div>
+            <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-1.5">
               {slides.map((_, i) => (
                 <button
                   key={i}
