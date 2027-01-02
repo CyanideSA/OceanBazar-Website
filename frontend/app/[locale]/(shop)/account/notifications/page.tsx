@@ -24,6 +24,7 @@ import {
   sendTestPushNotification,
   unsubscribePushNotifications,
 } from '@/lib/pushNotifications';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 
 export default function AccountNotificationsPage() {
   const t = useTranslations('notifications');
@@ -246,6 +247,15 @@ export default function AccountNotificationsPage() {
           </div>
         )}
       </div>
+
+      {/* Mobile App Instant Push Alerts Promo */}
+      <AppStoreBadges
+        variant="compact"
+        titleEn="Get Instant Mobile Push Alerts on the Blooming Buy App"
+        titleBn="ব্লুমিং বাই অ্যাপে তাৎক্ষণিক মোবাইল পুশ অ্যালার্ট পান"
+        subtitleEn="Never miss a Steadfast delivery update, flash sale drop, or Bloom Points bonus."
+        subtitleBn="অর্ডার ডেলিভারি, ফ্ল্যাশ সেল ও ব্লুম পয়েন্ট আপডেট সরাসরি ফোনেই পান।"
+      />
 
       {/* Notification Feed */}
       {items.length === 0 ? (

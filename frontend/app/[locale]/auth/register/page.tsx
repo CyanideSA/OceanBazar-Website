@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { validatePassword, getPasswordStrength } from '@/lib/passwordRules';
 import { signInWithGoogle, formatFirebaseAuthError } from '@/lib/firebase';
 import Logo from '@/components/shared/Logo';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 import { loadRecaptchaScript, executeRecaptcha } from '@/lib/recaptcha';
 import { markNewAccountForOnboarding } from '@/components/shared/NewAccountOnboardingModal';
 import { useRecaptchaBadge } from '@/lib/useRecaptchaBadge';
@@ -761,6 +762,14 @@ function RegisterPageInner() {
             </p>
           </div>
           </div>
+        </div>
+
+        {/* Blooming Buy Mobile App Download Buttons */}
+        <div className="mt-5 text-center">
+          <p className="mb-2.5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#7A6685]">
+            {isBn ? 'মোবাইল অ্যাপ ডাউনলোড করুন' : 'Get the Blooming Buy Mobile App'}
+          </p>
+          <AppStoreBadges variant="buttons" />
         </div>
       </div>
     </div>

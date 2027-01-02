@@ -38,6 +38,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { connectSocket } from '@/lib/socket';
 import { trackAbOutcome } from '@/lib/abTest';
 import OrderReviewSurveyModal from '@/components/orders/OrderReviewSurveyModal';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 
 const CARRIER_LABELS: Record<string, string> = {
   pathao: 'Pathao Courier',
@@ -966,6 +967,15 @@ function OrderDetailClientInner({ orderId }: { orderId: string }) {
                 </Link>
               </div>
             </div>
+
+            {/* Track Live on Mobile App CTA */}
+            <AppStoreBadges
+              variant="compact"
+              titleEn="Track This Order Live on App"
+              titleBn="অ্যাপে এই অর্ডার লাইভ ট্র্যাক করুন"
+              subtitleEn="Get instant Steadfast delivery alerts & faster 1-tap reorders."
+              subtitleBn="ডেলিভারির প্রতিটি ধাপের তাৎক্ষণিক পুশ অ্যালার্ট পান।"
+            />
           </aside>
         </div>
       </div>

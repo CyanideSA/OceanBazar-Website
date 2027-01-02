@@ -9,6 +9,7 @@ import { ordersApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { useShopRouter } from '@/lib/shopNavigation';
 import { guestOrderHref, rememberGuestOrderAccess } from '@/lib/guestOrder';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 
 type TrackResult = {
   orderId?: string;
@@ -212,6 +213,15 @@ function OrderTrackingInner() {
           </p>
         </div>
       )}
+
+      <div className="mt-8">
+        <AppStoreBadges
+          titleEn="Get Live Delivery Alerts on the Blooming Buy App"
+          titleBn="ব্লুমিং বাই অ্যাপে লাইভ ডেলিভারি অ্যালার্ট পান"
+          subtitleEn="Automatic Steadfast tracking notifications from checkout to doorstep."
+          subtitleBn="অর্ডার কনফার্ম থেকে ডেলিভারি পর্যন্ত প্রতিটি আপডেট ফোনেই পান।"
+        />
+      </div>
     </div>
   );
 }

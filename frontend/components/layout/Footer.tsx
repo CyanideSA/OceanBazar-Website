@@ -238,6 +238,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
               </h4>
               <ul className="space-y-1.5 text-sm text-[#3d2a48]">
                 <li><Link href={`/${locale}/support`} className="block py-1 transition-colors hover:text-[#830283]">{t('supportCenter')}</Link></li>
+                <li><Link href={`/${locale}/download`} className="block py-1 font-bold text-[#830283] transition-colors hover:text-[#4B004B]">{isBn ? 'মোবাইল অ্যাপ ডাউনলোড' : 'Download Mobile App'}</Link></li>
                 <li><Link href={`/${locale}/tickets`} className="block py-1 transition-colors hover:text-[#830283]">{t('supportTickets')}</Link></li>
                 <li><Link href={`/${locale}/marketing`} className="block py-1 transition-colors hover:text-[#830283]">{t('whyOceanBazar')}</Link></li>
                 <li><Link href={`/${locale}/business-inquiries`} className="block py-1 transition-colors hover:text-[#830283]">{t('businessInquiries')}</Link></li>

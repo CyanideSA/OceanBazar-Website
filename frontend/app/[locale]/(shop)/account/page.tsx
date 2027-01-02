@@ -26,6 +26,7 @@ import { useShopRouter } from '@/lib/shopNavigation';
 import TierBadge from '@/components/account/TierBadge';
 import OBPointsWidget from '@/components/account/OBPointsWidget';
 import LiveChatLink from '@/components/chat/LiveChatLink';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 import type { User as UserType } from '@/types';
 
 function mapProfileUser(raw: Record<string, unknown>): Partial<UserType> {
@@ -275,6 +276,14 @@ export default function AccountDashboardPage() {
           })}
         </div>
       </div>
+
+      {/* Blooming Buy Mobile App Download Banner */}
+      <AppStoreBadges
+        titleEn="Shop Faster with the Blooming Buy Mobile App"
+        titleBn="ব্লুমিং বাই মোবাইল অ্যাপে আরও দ্রুত শপিং করুন"
+        subtitleEn="Instant push alerts for your orders, Bloom Points rewards & flash sales."
+        subtitleBn="অর্ডার আপডেট, ব্লুম পয়েন্ট ও ফ্ল্যাশ সেলের তাৎক্ষণিক অ্যালার্ট ফোনেই পান।"
+      />
 
       {/* Wide Prominent Log Out Button (Connected End-to-End) */}
       <div className="pt-2">

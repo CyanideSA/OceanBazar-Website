@@ -33,6 +33,7 @@ import LanguageSelect from '@/components/shared/LanguageSelect';
 import SearchAutocomplete from '@/components/search/SearchAutocomplete';
 import CategoryMegaMenu from '@/components/layout/CategoryMegaMenu';
 import Logo from '@/components/shared/Logo';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 import UserAvatar from '@/components/shared/UserAvatar';
 import { performSharedLogout } from '@/lib/sharedSession';
 import { useEffect, useRef, useState } from 'react';
@@ -807,6 +808,17 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 </span>
               </button>
             )}
+          </div>
+
+          {/* Blooming Buy Mobile App Download Card (Live-Synced with Admin CRM Settings) */}
+          <div className="border-t border-[#EFE1C6] p-3">
+            <AppStoreBadges
+              variant="compact"
+              titleEn="Get the Blooming Buy App"
+              titleBn="ব্লুমিং বাই অ্যাপ ডাউনলোড করুন"
+              subtitleEn="Instant flash deals & live order tracking on your phone."
+              subtitleBn="ফোনেই দ্রুত শপিং ও লাইভ অর্ডার ট্র্যাকিং পান।"
+            />
           </div>
 
           {/* Language Switcher */}

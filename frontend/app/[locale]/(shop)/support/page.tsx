@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 import {
   MessageSquare, RefreshCcw, ShieldCheck, FileText,
   Clock, CheckCircle2, ChevronRight,
@@ -227,6 +228,16 @@ export default async function SupportPage(props: { params: Promise<{ locale: str
             </div>
           </div>
         </div>
+      </section>
+
+      {/* ── Mobile App Download Banner ───────────────────────────────── */}
+      <section className="mt-10">
+        <AppStoreBadges
+          titleEn="Faster Support & Live Alerts on the Blooming Buy App"
+          titleBn="ব্লুমিং বাই অ্যাপে আরও দ্রুত সাপোর্ট ও লাইভ অ্যালার্ট"
+          subtitleEn="Open tickets, chat live, track parcels & manage returns right from your phone."
+          subtitleBn="ফোন থেকেই লাইভ চ্যাট, অর্ডার ট্র্যাকিং ও সহজ রিটার্ন আবেদন করুন।"
+        />
       </section>
 
     </div>
