@@ -43,7 +43,7 @@ function safeLocalStorage(): Storage {
 interface CartState {
   cart: CartSummary | null;
   isOpen: boolean;
-  appliedCoupon: { id: number; code: string; type: string; value: number } | null;
+  appliedCoupon: { id: number; code: string; type: string; value: number; minOrder?: number } | null;
   appliedObPoints: { points: number; bdtDiscount: number } | null;
   setCart: (cart: CartSummary) => void;
   setOpen: (open: boolean) => void;

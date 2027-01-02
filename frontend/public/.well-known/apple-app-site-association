@@ -1,0 +1,22 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "TEAMID.com.bloomingbuy.store",
+        "paths": [
+          "/en/product/*",
+          "/bn/product/*",
+          "/en/blog*",
+          "/bn/blog*",
+          "/en/flash-deals*",
+          "/bn/flash-deals*",
+          "/en/order-tracking*",
+          "/bn/order-tracking*",
+          "/en/products*",
+          "/bn/products*"
+        ]
+      }
+    ]
+  }
+}

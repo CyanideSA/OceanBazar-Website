@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../lib/prisma';
+import { RECOGNIZED_REVENUE_WHERE, SETTLED_REVENUE_WHERE } from '../../services/orderLifecycleService';
 
 const router = Router();
 
@@ -10,10 +11,10 @@ router.get('/sales', async (req: Request, res: Response) => {
 
   const orders = await prisma.order.findMany({
     where: {
+      ...RECOGNIZED_REVENUE_WHERE,
       createdAt: { gte: since },
-      paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] },
     },
-    select: { createdAt: true, total: true, paymentStatus: true },
+    select: { createdAt: true, total: true, status: true, paymentStatus: true },
     orderBy: { createdAt: 'asc' },
   });
 
@@ -26,7 +27,7 @@ router.get('/sales', async (req: Request, res: Response) => {
     if (!salesByDay[day]) salesByDay[day] = { date: day, orders: 0, revenue: 0 };
     salesByDay[day].orders++;
     salesByDay[day].revenue += Number(o.total);
-    if (o.paymentStatus === 'paid') {
+    if (o.status === 'delivered' || o.paymentStatus === 'paid') {
       confirmedRevenue += Number(o.total);
       confirmedOrders++;
     }
@@ -68,6 +69,7 @@ router.get('/top-products', async (req: Request, res: Response) => {
   const limit = parseInt(String(req.query.limit || '10'));
   const topItems = await prisma.orderItem.groupBy({
     by: ['productId'],
+    where: { order: SETTLED_REVENUE_WHERE },
     _sum: { quantity: true, lineTotal: true },
     orderBy: { _sum: { quantity: 'desc' } },
     take: limit,
@@ -97,11 +99,12 @@ router.get('/revenue-breakdown', async (_req: Request, res: Response) => {
     by: ['paymentMethod'],
     _sum: { total: true },
     _count: true,
-    where: { paymentStatus: 'paid' },
+    where: SETTLED_REVENUE_WHERE,
   });
 
   const byStatus = await prisma.order.groupBy({
     by: ['status'],
+    where: { deletedAt: null },
     _count: true,
   });
 
@@ -113,7 +116,7 @@ router.get('/order-funnel', async (_req: Request, res: Response) => {
   const statuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'];
   const counts: Record<string, number> = {};
   for (const s of statuses) {
-    counts[s] = await prisma.order.count({ where: { status: s } });
+    counts[s] = await prisma.order.count({ where: { status: s, deletedAt: null } });
   }
   res.json({ funnel: counts, total: Object.values(counts).reduce((a, b) => a + b, 0) });
 });
@@ -121,10 +124,10 @@ router.get('/order-funnel', async (_req: Request, res: Response) => {
 // GET /api/admin/analytics/live-snapshot — real-time counters
 router.get('/live-snapshot', async (_req: Request, res: Response) => {
   const [totalOrders, totalRevenue, totalUsers, pendingOrders, activeChats, openTickets, pendingReturns] = await Promise.all([
-    prisma.order.count(),
+    prisma.order.count({ where: { deletedAt: null } }),
     prisma.order.aggregate({
       _sum: { total: true },
-      where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } },
+      where: SETTLED_REVENUE_WHERE,
     }),
     prisma.user.count(),
     prisma.order.count({ where: { status: 'pending' } }),
@@ -148,7 +151,7 @@ router.get('/live-snapshot', async (_req: Request, res: Response) => {
 // GET /api/admin/analytics/category-revenue — revenue breakdown by category
 router.get('/category-revenue', async (_req: Request, res: Response) => {
   const items = await prisma.orderItem.findMany({
-    where: { order: { paymentStatus: 'paid' } },
+    where: { order: SETTLED_REVENUE_WHERE },
     include: {
       product: {
         include: {
@@ -189,6 +192,7 @@ router.get('/customers', async (_req: Request, res: Response) => {
 
   const topCustomers = await prisma.order.groupBy({
     by: ['userId'],
+    where: SETTLED_REVENUE_WHERE,
     _sum: { total: true },
     _count: true,
     orderBy: { _sum: { total: 'desc' } },

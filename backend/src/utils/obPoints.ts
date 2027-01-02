@@ -1,7 +1,7 @@
 /**
  * Bloom Points System — pure logic, no DB.
  *
- * Default earning:  1 OB Point per 1 BDT of order value (floor)
+ * Default earning:  1 Bloom Point per 1 BDT of order value (floor)
  *
  * Tiers (by users.lifetime_spend):
  *   Bronze  <  10,000 BDT
@@ -105,8 +105,8 @@ export function mergeObPointsRules(partial?: Partial<ObPointsRules> | null): ObP
 
 function earnPerk(rules: ObPointsRules): string {
   const rate = rules.pointsPerBdt === 1
-    ? '1 OB per 1 BDT'
-    : `${rules.pointsPerBdt} OB per 1 BDT`;
+    ? '1 Bloom Point per 1 BDT'
+    : `${rules.pointsPerBdt} Bloom Points per 1 BDT`;
   return `Earn ${rate}`;
 }
 
@@ -115,7 +115,7 @@ function tierPerks(rules: ObPointsRules): Record<OBTier, string[]> {
   return {
     Bronze: [earn, 'Cumulative slab redemption'],
     Silver: [earn, 'Cumulative slab redemption', 'Priority support'],
-    Gold: [earn, 'Cumulative slab redemption', 'Priority support', 'Early access to deals', 'Free shipping + no service charge on 5000+ BDT'],
+    Gold: [earn, 'Cumulative slab redemption', 'Priority support', 'Early access to deals', 'Free shipping + no service charge on 1500+ BDT'],
   };
 }
 

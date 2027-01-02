@@ -1,4 +1,4 @@
-# Ocean Bazar — Multi-service Architecture
+# Blooming Buy — Multi-service Architecture
 #
 # Architecture:
 #   Nginx (:80/:443) → reverse-proxies everything
@@ -19,7 +19,7 @@ services:
   # ─── PostgreSQL ─────────────────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
-    container_name: oceanbazar_postgres
+    container_name: bloomingbuy_postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-oceanbazar}
       POSTGRES_USER: ${POSTGRES_USER:-oceanbazar}
@@ -38,7 +38,7 @@ services:
   # ─── Redis (cache + realtime pub/sub) ───────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: oceanbazar_redis
+    container_name: bloomingbuy_redis
     command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
     ports:
       - '${REDIS_HOST_PORT:-6399}:6379'
@@ -57,7 +57,7 @@ services:
     build:
       context: ./backend-java
       dockerfile: Dockerfile
-    container_name: oceanbazar_java_api
+    container_name: bloomingbuy_java_api
     # No host port — BFF reaches java_api:8000 on the compose network (avoids Windows port 8000/8001 reservation).
     environment:
       PORT: 8000
@@ -118,7 +118,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: oceanbazar_bff
+    container_name: bloomingbuy_bff
     # BFF host port (default 4401). Avoid 3908–4107 on Windows — Hyper-V often reserves those.
     ports:
       - '${BFF_HOST_PORT:-4401}:4000'
@@ -143,6 +143,10 @@ services:
       CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
       LITE_SITE_URL: ${LITE_SITE_URL:-https://oceanbazar.com.bd/lite}
       ADMIN_URL: ${ADMIN_URL:-http://localhost:4000}
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+      STOREFRONT_REVALIDATE_URL: ${STOREFRONT_REVALIDATE_URL:-http://web:3000/api/revalidate}
+      MOBILE_OTA_SECRET: ${MOBILE_OTA_SECRET:-}
+      MOBILE_OTA_PUBLIC_URL: ${MOBILE_OTA_PUBLIC_URL:-https://api.bloomingbuy.shop}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       TRUST_PROXY: ${TRUST_PROXY:-}
       COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
@@ -177,7 +181,12 @@ services:
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      EMAIL_FROM: ${EMAIL_FROM:-"OceanBazar System <no-reply@oceanbazar.com.bd>"}
+      EMAIL_FROM: ${EMAIL_FROM:-"Blooming Buy <no-reply@bloomingbuy.shop>"}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@bloomingbuy.shop}
+      # Web Push Notifications (VAPID)
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:contact@bloomingbuy.shop}
       # Microsoft 365 (Graph API)
       MS_TENANT_ID: ${MS_TENANT_ID:-}
       MS_CLIENT_ID: ${MS_CLIENT_ID:-}
@@ -196,6 +205,8 @@ services:
       ADMIN_GOOGLE_REDIRECT_URI: ${ADMIN_GOOGLE_REDIRECT_URI:-}
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}
+      META_PIXEL_ID: ${META_PIXEL_ID:-${NEXT_PUBLIC_META_PIXEL_ID:-}}
+      META_CAPI_ACCESS_TOKEN: ${META_CAPI_ACCESS_TOKEN:-}
       META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:-oceanbazar_meta_verify}
       META_PAGE_ACCESS_TOKEN: ${META_PAGE_ACCESS_TOKEN:-}
       META_PAGE_ID: ${META_PAGE_ID:-}
@@ -228,6 +239,8 @@ services:
       # Firebase
       FIREBASE_API_KEY: ${FIREBASE_API_KEY:-}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-}
+      FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
       # Cloudinary
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-dmtafp1fi}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-487252925521551}
@@ -244,6 +257,9 @@ services:
       STEADFAST_API_KEY: ${STEADFAST_API_KEY:-}
       STEADFAST_SECRET_KEY: ${STEADFAST_SECRET_KEY:-}
       STEADFAST_WEBHOOK_TOKEN: ${STEADFAST_WEBHOOK_TOKEN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ADMIN_CHAT_IDS: ${TELEGRAM_ADMIN_CHAT_IDS:-}
+      BACKUP_DIR: /var/backups/bloomingbuy
       PAPERFLY_USERNAME: ${PAPERFLY_USERNAME:-}
       PAPERFLY_PASSWORD: ${PAPERFLY_PASSWORD:-}
       PAPERFLY_KEY: ${PAPERFLY_KEY:-}
@@ -268,6 +284,7 @@ services:
     volumes:
       - uploads_data:/app/uploads
       - ./.debug-logs:/debug-logs
+      - /var/backups/bloomingbuy:/var/backups/bloomingbuy:ro
     restart: unless-stopped
     healthcheck:
       test: ['CMD-SHELL', 'curl -sf http://127.0.0.1:4000/api/health || exit 1']
@@ -281,7 +298,7 @@ services:
     build:
       context: ./ml-service
       dockerfile: Dockerfile
-    container_name: oceanbazar_ml
+    container_name: bloomingbuy_ml
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-oceanbazar}:${POSTGRES_PASSWORD:-secret}@postgres:5432/oceanbazar
       ML_SERVICE_API_KEY: ${ML_SERVICE_API_KEY:-}
@@ -317,14 +334,21 @@ services:
         NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
         NEXT_PUBLIC_ADMIN_CRM_URL: ${NEXT_PUBLIC_ADMIN_CRM_URL:-http://localhost:4000}
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ${NEXT_PUBLIC_RECAPTCHA_SITE_KEY:-}
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+        NEXT_PUBLIC_META_PIXEL_ID: ${NEXT_PUBLIC_META_PIXEL_ID:-}
+        NEXT_PUBLIC_GTM_ID: ${NEXT_PUBLIC_GTM_ID:-}
+        NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION:-}
         NEXT_PUBLIC_LIVE_CHAT_ENABLED: ${NEXT_PUBLIC_LIVE_CHAT_ENABLED:-true}
         NEXT_PUBLIC_LITE_SITE_URL: ${NEXT_PUBLIC_LITE_SITE_URL:-https://oceanbazar.com.bd/lite}
-    container_name: oceanbazar_web
+    container_name: bloomingbuy_web
     ports:
       - '3000:3000'
     environment:
       HOSTNAME: 0.0.0.0
       PORT: 3000
+      # SSR must hit the BFF on the Docker network — public api.* hairpins fail inside the container.
+      BFF_INTERNAL_URL: ${BFF_INTERNAL_URL:-http://api:4000}
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       OB_STATIC_HISTORY: /var/ob-static-history
       MAINTENANCE_MODE: ${MAINTENANCE_MODE:-false}
       MAINTENANCE_BYPASS_TOKEN: ${MAINTENANCE_BYPASS_TOKEN:-}
@@ -345,7 +369,7 @@ services:
     build:
       context: ./frontend-lite
       dockerfile: Dockerfile
-    container_name: oceanbazar_web_lite
+    container_name: bloomingbuy_web_lite
     ports:
       - '3001:3001'
     environment:
@@ -387,7 +411,7 @@ services:
         VITE_MAINTENANCE_BYPASS_TOKEN: ${VITE_MAINTENANCE_BYPASS_TOKEN:-}
         VITE_MAINTENANCE_COOKIE_DOMAIN: ${VITE_MAINTENANCE_COOKIE_DOMAIN:-}
         VITE_MAINTENANCE_PAGE_URL: ${VITE_MAINTENANCE_PAGE_URL:-https://oceanbazar.com.bd/en/maintenance}
-    container_name: oceanbazar_admin
+    container_name: bloomingbuy_admin
     ports:
       - '5173:5173'
     depends_on:
@@ -401,7 +425,7 @@ services:
   # ─── Nginx Reverse Proxy (production) ──────────────────────────────────────
   nginx:
     image: nginx:alpine
-    container_name: oceanbazar_nginx
+    container_name: bloomingbuy_nginx
     ports:
       - '80:80'
       - '443:443'
@@ -410,6 +434,7 @@ services:
       - ./nginx/nginx-ip-default.conf:/etc/nginx/nginx-ip-default.conf:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
       - ./nginx/certbot-www:/var/www/certbot:ro
+      - ./nginx/downloads:/var/www/downloads:ro
       - ./content-id-frontend/dist:/var/www/contentid:ro
     depends_on:
       - web
@@ -423,7 +448,7 @@ services:
   # ─── pgAdmin (optional dev tool) ───────────────────────────────────────────
   pgadmin:
     image: dpage/pgadmin4:latest
-    container_name: oceanbazar_pgadmin
+    container_name: bloomingbuy_pgadmin
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@oceanbazar.com
       PGADMIN_DEFAULT_PASSWORD: admin

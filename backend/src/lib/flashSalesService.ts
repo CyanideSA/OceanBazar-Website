@@ -2,6 +2,148 @@ import { prisma } from './prisma';
 
 import { v4 as uuidv4 } from 'uuid';
 import { formatProduct } from '../routes/products';
+import {
+  applyDisplayOrderBoost,
+  applyDisplayReviewBoost,
+  isDisplayOrderBoostEnabled,
+} from './displayOrderBoost';
+
+export interface ActiveFlashProductInfo {
+  flashSaleId: string;
+  flashSaleName: string;
+  flashEndsAt: string;
+  flashPrice: number;
+  flashCompareAt: number | null;
+  flashAvailable: number;
+  flashFreeDelivery: boolean;
+  flashPerCustomerLimit: number;
+  flashTierBands?: unknown;
+}
+
+let activeFlashMapCache: { expiresAt: number; map: Map<string, ActiveFlashProductInfo> } | null = null;
+
+/**
+ * Fast cached lookup of every product currently in a running flash sale.
+ * Used across GET /api/products and GET /api/products/:id so flash sale pricing
+ * and countdowns stay consistent across the entire website until the sale ends.
+ */
+export async function getActiveFlashSaleMap(): Promise<Map<string, ActiveFlashProductInfo>> {
+  const nowMs = Date.now();
+  if (activeFlashMapCache && activeFlashMapCache.expiresAt > nowMs) {
+    return activeFlashMapCache.map;
+  }
+  const map = new Map<string, ActiveFlashProductInfo>();
+  try {
+    await ensureFlashSaleSchema();
+    const now = new Date();
+    const rows = await prisma.$queryRaw<Array<{
+      product_id: string;
+      flash_sale_id: string;
+      sale_name: string;
+      ends_at: Date;
+      flash_price: number | string;
+      flash_compare_at: number | string | null;
+      original_price: number | string | null;
+      max_units: number;
+      reserved: number;
+      sold: number;
+      include_delivery: boolean | null;
+      per_customer_limit: number | null;
+      flash_pricing_snapshot: unknown;
+    }>>`
+      SELECT
+        fsi.product_id,
+        fsi.flash_sale_id,
+        fs.name AS sale_name,
+        fs.ends_at,
+        fsi.flash_price,
+        fsi.flash_compare_at,
+        fsi.original_price,
+        fsi.max_units,
+        fsi.reserved,
+        fsi.sold,
+        fsi.include_delivery,
+        fsi.per_customer_limit,
+        fsi.flash_pricing_snapshot
+      FROM flash_sale_items fsi
+      JOIN flash_sales fs ON fs.id = fsi.flash_sale_id
+      WHERE fs.campaign_status = 'running'
+        AND fs.is_active = TRUE
+        AND fs.starts_at <= ${now}
+        AND fs.ends_at >= ${now}
+      ORDER BY fs.priority DESC, fs.ends_at ASC
+    `;
+    for (const r of rows || []) {
+      const pid = String(r.product_id || '').trim();
+      if (!pid || map.has(pid)) continue;
+      const snap = (r.flash_pricing_snapshot && typeof r.flash_pricing_snapshot === 'object'
+        ? (r.flash_pricing_snapshot as FlashPricingSnapshot)
+        : null);
+      const flashPrice = snap?.price != null ? Number(snap.price) : Number(r.flash_price);
+      const rawCompare =
+        snap?.compareAt != null
+          ? Number(snap.compareAt)
+          : r.flash_compare_at != null
+            ? Number(r.flash_compare_at)
+            : r.original_price != null
+              ? Number(r.original_price)
+              : null;
+      map.set(pid, {
+        flashSaleId: String(r.flash_sale_id),
+        flashSaleName: String(r.sale_name || 'Flash Sale'),
+        flashEndsAt: new Date(r.ends_at).toISOString(),
+        flashPrice,
+        flashCompareAt: rawCompare != null && rawCompare > flashPrice ? rawCompare : null,
+        flashAvailable: Math.max(0, Number(r.max_units || 0) - Number(r.reserved || 0) - Number(r.sold || 0)),
+        flashFreeDelivery: r.include_delivery === false,
+        flashPerCustomerLimit: Number(r.per_customer_limit) || MAX_PER_CUSTOMER_QTY,
+        flashTierBands: snap?.tierBands,
+      });
+    }
+  } catch {
+    /* non-fatal — fall back to empty map */
+  }
+  activeFlashMapCache = { expiresAt: nowMs + 20_000, map };
+  return map;
+}
+
+export function applyActiveFlashToFormattedProduct<T extends Record<string, any>>(
+  formatted: T,
+  flash: ActiveFlashProductInfo | undefined,
+): T {
+  if (!flash) return formatted;
+  const target = formatted as Record<string, any>;
+  const currentRetailPrice = Number(target.pricing?.retail?.price ?? target.retailPrice ?? flash.flashPrice);
+  const compareAt =
+    flash.flashCompareAt && flash.flashCompareAt > flash.flashPrice
+      ? flash.flashCompareAt
+      : currentRetailPrice > flash.flashPrice
+        ? currentRetailPrice
+        : Number(target.pricing?.retail?.compareAt ?? 0) > flash.flashPrice
+          ? Number(target.pricing.retail.compareAt)
+          : null;
+
+  if (target.pricing?.retail) {
+    target.pricing = {
+      ...target.pricing,
+      retail: {
+        ...target.pricing.retail,
+        price: flash.flashPrice,
+        compareAt: compareAt ?? target.pricing.retail.compareAt,
+        ...(flash.flashTierBands ? { tierBands: flash.flashTierBands } : {}),
+      },
+    };
+  }
+  target.retailPrice = flash.flashPrice;
+  target.flashDeal = true;
+  target.flashSaleId = flash.flashSaleId;
+  target.flashSaleName = flash.flashSaleName;
+  target.flashEndsAt = flash.flashEndsAt;
+  target.flashFreeDelivery = flash.flashFreeDelivery;
+  target.flashAvailable = flash.flashAvailable;
+  target.flashPerCustomerLimit = flash.flashPerCustomerLimit;
+  return formatted;
+}
 
 let schemaReady = false;
 
@@ -185,6 +327,7 @@ export async function ensureFlashSaleSchema(): Promise<void> {
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS discount_value DECIMAL(12,2)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS banner_text VARCHAR(500)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS banner_color VARCHAR(20)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS banner_config JSONB DEFAULT '{}'::jsonb`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT FALSE`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sales ADD COLUMN IF NOT EXISTS campaign_status VARCHAR(40) DEFAULT 'draft'`);
     await prisma.$executeRawUnsafe(`ALTER TABLE flash_sale_items ADD COLUMN IF NOT EXISTS flash_price NUMERIC(12,2)`);
@@ -279,7 +422,7 @@ async function applyPricingRow(productId: string, customerType: string, snap: Pr
       tier3_min_qty = ${snap.tier3MinQty ?? null},
       tier3_discount = ${snap.tier3Discount ?? null},
       tier_bands = ${snap.tierBands != null ? JSON.stringify(snap.tierBands) : null}::jsonb
-    WHERE product_id = ${productId} AND customer_type = ${customerType}
+    WHERE product_id = ${productId} AND customer_type::text = ${customerType}
   `;
 }
 
@@ -439,13 +582,14 @@ const ITEMS_AGG = `
 `;
 
 export async function fetchActiveSales(now: Date, limit = 3): Promise<any[]> {
+  await ensureFlashSaleSchema();
   // Read-only. Pricing apply/revert stays on the 60s cron — running it on every
   // GET /api/flash-sales/active (home + product poll) exhausted Neon and killed the BFF,
   // which surfaced as nginx 502 on POST /api/cart/add.
   const sales = await prisma.$queryRawUnsafe<any[]>(`
     SELECT
       fs.id, fs.name, fs.discount_type, fs.discount_value,
-      fs.starts_at, fs.ends_at, fs.banner_text, fs.banner_color,
+      fs.starts_at, fs.ends_at, fs.banner_text, fs.banner_color, fs.banner_config,
       fs.campaign_status, fs.is_active,
       ${ITEMS_AGG}
     FROM flash_sales fs
@@ -462,9 +606,10 @@ export async function fetchActiveSales(now: Date, limit = 3): Promise<any[]> {
 }
 
 export async function fetchUpcomingSales(now: Date, limit = 3): Promise<any[]> {
+  await ensureFlashSaleSchema();
   await syncCampaignStatuses();
   const sales = await prisma.$queryRaw<any[]>`
-    SELECT id, name, starts_at, ends_at, banner_text, banner_color, campaign_status
+    SELECT id, name, starts_at, ends_at, banner_text, banner_color, banner_config, campaign_status
     FROM flash_sales
     WHERE campaign_status = 'scheduled' AND is_active = TRUE AND starts_at > ${now}
     ORDER BY starts_at ASC
@@ -474,10 +619,11 @@ export async function fetchUpcomingSales(now: Date, limit = 3): Promise<any[]> {
 }
 
 export async function fetchSaleById(saleId: string): Promise<any | null> {
+  await ensureFlashSaleSchema();
   const sales = await prisma.$queryRawUnsafe<any[]>(`
     SELECT
       fs.id, fs.name, fs.discount_type, fs.discount_value,
-      fs.starts_at, fs.ends_at, fs.banner_text, fs.banner_color,
+      fs.starts_at, fs.ends_at, fs.banner_text, fs.banner_color, fs.banner_config,
       fs.is_active, fs.campaign_status,
       ${ITEMS_AGG}
     FROM flash_sales fs
@@ -490,7 +636,7 @@ export async function fetchSaleById(saleId: string): Promise<any | null> {
 }
 
 export async function loadProductsForSale(
-  sale: { id: string; items?: FlashSaleItemRow[] },
+  sale: { id: string; name?: string; ends_at?: Date | string; items?: FlashSaleItemRow[] },
   lang: string,
   limit?: number,
 ): Promise<any[]> {
@@ -501,10 +647,13 @@ export async function loadProductsForSale(
 
   const metaByProduct = new Map(items.map((i) => [i.product_id, i]));
   const prismaAny = prisma as any;
-  const rows = await prismaAny.product.findMany({
-    where: { id: { in: ids }, status: 'active' },
-    include: PRODUCT_INCLUDE,
-  });
+  const [rows, boostEnabled] = await Promise.all([
+    prismaAny.product.findMany({
+      where: { id: { in: ids }, status: { in: ['active', 'published'] } },
+      include: PRODUCT_INCLUDE,
+    }),
+    isDisplayOrderBoostEnabled(),
+  ]);
 
   const orderIndex = new Map(ids.map((id, idx) => [id, idx]));
   rows.sort(
@@ -512,8 +661,16 @@ export async function loadProductsForSale(
       (orderIndex.get(a.id) ?? 99) - (orderIndex.get(b.id) ?? 99),
   );
 
+  const endsAtIso = sale.ends_at ? new Date(sale.ends_at).toISOString() : undefined;
+
   return rows.map((p: any) => {
-    const formatted = formatProduct(p, lang);
+    const orderCount = applyDisplayOrderBoost(p.id, 0, boostEnabled);
+    const rev = applyDisplayReviewBoost(p.id, p.ratingAvg, p.reviewCount, boostEnabled, orderCount);
+    const formatted = formatProduct(p, lang, {
+      orderCount,
+      ratingAvg: rev.ratingAvg,
+      reviewCount: rev.reviewCount,
+    });
     const meta = metaByProduct.get(p.id);
     if (!meta) return formatted;
 
@@ -547,6 +704,8 @@ export async function loadProductsForSale(
     (formatted as { flashDeal?: boolean }).flashDeal = true;
     (formatted as { flashFreeDelivery?: boolean }).flashFreeDelivery = meta.include_delivery === false;
     (formatted as { flashSaleId?: string }).flashSaleId = sale.id;
+    (formatted as { flashSaleName?: string }).flashSaleName = sale.name || 'Flash Sale';
+    if (endsAtIso) (formatted as { flashEndsAt?: string }).flashEndsAt = endsAtIso;
     (formatted as { flashAvailable?: number }).flashAvailable =
       Math.max(0, Number(meta.max_units || 0) - Number(meta.reserved || 0) - Number(meta.sold || 0));
     (formatted as { flashPerCustomerLimit?: number }).flashPerCustomerLimit =

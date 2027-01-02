@@ -5,9 +5,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import { ArrowUpRight } from 'lucide-react';
 
 const FALLBACK = [
-  { key: 'nails', titleEn: 'Nails', titleBn: 'নেলস', query: 'nails', imageUrl: '', wash: 'from-fuchsia-100/80 via-white to-violet-50' },
-  { key: 'tops', titleEn: 'Tops', titleBn: 'টপস', query: 'tops', imageUrl: '', wash: 'from-violet-100/80 via-white to-indigo-50' },
-  { key: 'masks', titleEn: 'Sheet Masks', titleBn: 'শিট মাস্ক', query: 'sheet mask', imageUrl: '', wash: 'from-rose-100/70 via-white to-purple-50' },
+  { key: 'nails', titleEn: 'Nails', titleBn: 'নেলস', query: 'nails', imageUrl: '', wash: 'bg-[#FAF8F4]' },
+  { key: 'tops', titleEn: 'Tops', titleBn: 'টপস', query: 'tops', imageUrl: '', wash: 'bg-[#F8F3EC]' },
+  { key: 'masks', titleEn: 'Sheet Masks', titleBn: 'শিট মাস্ক', query: 'sheet mask', imageUrl: '', wash: 'bg-[#FAF6F8]' },
 ];
 
 type EditBox = {
@@ -50,7 +50,7 @@ export default function ShopTheEdit({ initialEdits }: { initialEdits?: unknown }
             <Link
               key={item.key || title || idx}
               href={href}
-              className={`group relative overflow-hidden rounded-3xl border border-white/80 bg-gradient-to-br ${item.wash || FALLBACK[idx % FALLBACK.length].wash} p-6 shadow-soft transition duration-300 hover:-translate-y-0.5 hover:shadow-soft-lg`}
+              className={`group relative overflow-hidden rounded-2xl border border-[#EADBC0] ${item.wash || FALLBACK[idx % FALLBACK.length].wash} p-6 shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-[#C9A86A] hover:shadow-md`}
             >
               {item.imageUrl ? (
                 <img src={item.imageUrl} alt="" className="mb-4 h-28 w-full rounded-2xl object-cover" />

@@ -2,84 +2,205 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, memo, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, memo, type MouseEvent } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import { ShoppingCart, Star } from 'lucide-react';
+import { ShoppingCart, Star, Heart, Clock, Zap, Loader2, Check } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import type { Product } from '@/types';
-import { cartApi } from '@/lib/api';
+import { cartApi, wishlistApi, resolvePublicApiBase } from '@/lib/api';
 import { useCartStore } from '@/stores/cartStore';
 import { useAuthStore } from '@/stores/authStore';
+import { useWishlistStore } from '@/stores/wishlistStore';
+import { useNormalizedCart } from '@/hooks/useNormalizedCart';
 import { calculatePrice } from '@/lib/pricing';
-import { getMediaUrl } from '@/lib/mediaUrl';
+import { getMediaUrl, cloudinaryUrl } from '@/lib/mediaUrl';
 import { cn } from '@/lib/utils';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { useToast } from '@/hooks/useToast';
-import DiscountPercentBadge from '@/components/product/DiscountPercentBadge';
-import { AB_TESTS, trackAbOutcome, useAbVariant } from '@/lib/abTest';
+import { trackAbOutcome } from '@/lib/abTest';
 import { isIosWebKit } from '@/lib/iosSafari';
 import { isLegacyStorefrontDevice } from '@/lib/legacyDevice';
-import { debugSessionLog } from '@/lib/debugSessionLog';
 
 interface Props {
   product: Product;
+  /**
+   * Two Blooming Buy high-conversion card templates:
+   * - 'vertical' (default): White product stage, clean deal pill + wishlist heart, title, price/compare, star rating, flash countdown, full-width Add to Cart button.
+   * - 'horizontal': Landscape split card (product stage left, info + countdown + rating + full-width Add to Cart right).
+   */
+  variant?: 'vertical' | 'horizontal';
+  /** Compact mode for dense grids (3-col mobile or 5–6-col desktop) so text & CTA stay crisp and unclipped. */
+  compact?: boolean;
 }
 
-function FlashScarcityBadge({ available }: { available?: number }) {
-  const variant = useAbVariant(AB_TESTS.FLASH_SCARCITY);
-  if (variant !== 'B' || available == null) return null;
+/**
+ * Product cards show static raster photos ONLY (jpg, jpeg, png, webp) — never videos or animated gifs.
+ */
+function isStaticCardImage(url: string | null | undefined, mediaType?: string | null): boolean {
+  if (!url) return false;
+  if (mediaType === 'video') return false;
+  const clean = String(url).split('?')[0].split('#')[0].toLowerCase().trim();
+  if (!clean) return false;
+  if (clean.includes('/video/upload/')) return false;
+  if (/\.(mp4|webm|mov|m4v|avi|mkv|gif)$/.test(clean)) return false;
+  return true;
+}
+
+function formatFlashCountdown(endsAt: string, isBn: boolean): string | null {
+  const diff = new Date(endsAt).getTime() - Date.now();
+  if (!Number.isFinite(diff) || diff <= 0) return null;
+  const totalSec = Math.floor(diff / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+
+  if (days >= 1) {
+    return isBn ? `শেষ হবে ${days}দিন ${hours}ঘণ্টা` : `Ends in ${days}d ${hours}h`;
+  }
+  if (hours >= 1) {
+    return isBn ? `শেষ হবে ${hours}ঘণ্টা ${mins}মি.` : `Ends in ${hours}h ${mins}m`;
+  }
+  return isBn ? `শেষ হবে ${mins}মি. ${secs}সে.` : `Ends in ${mins}m ${secs}s`;
+}
+
+function CardFlashCountdown({ endsAt, isBn, compact }: { endsAt?: string | null; isBn: boolean; compact?: boolean }) {
+  const [label, setLabel] = useState<string | null>(() => (endsAt ? formatFlashCountdown(endsAt, isBn) : null));
+
+  useEffect(() => {
+    if (!endsAt) {
+      setLabel(null);
+      return;
+    }
+    const update = () => setLabel(formatFlashCountdown(endsAt, isBn));
+    update();
+    const diff = new Date(endsAt).getTime() - Date.now();
+    const intervalMs = diff < 3600_000 ? 1000 : 30_000;
+    const id = window.setInterval(update, intervalMs);
+    return () => window.clearInterval(id);
+  }, [endsAt, isBn]);
+
+  if (!label) return null;
+
   return (
-    <span className="rounded-md bg-red-700 px-1.5 py-0.5 text-2xs font-bold text-white shadow-sm">
-      Only {available} left
-    </span>
+    <div className={cn('inline-flex items-center gap-1 font-bold text-[#E11D74]', compact ? 'text-[10px]' : 'text-[11px] sm:text-xs')}>
+      <Clock className={cn('shrink-0', compact ? 'h-3 w-3' : 'h-3.5 w-3.5')} />
+      <span className="tabular-nums truncate">{label}</span>
+    </div>
   );
 }
 
-function ProductCard({ product }: Props) {
+function ProductCard({ product, variant = 'vertical', compact = false }: Props) {
   const router = useRouter();
   const locale = useLocale();
+  const isBn = locale === 'bn';
   const tc = useTranslations('common');
   const tp = useTranslations('product');
   const setCart = useCartStore((s) => s.setCart);
   const setOpen = useCartStore((s) => s.setOpen);
   const addLocalItem = useCartStore((s) => s.addLocalItem);
+  const safeCart = useNormalizedCart();
   const user = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const toggleWish = useWishlistStore((s) => s.toggle);
+  const wishHas = useWishlistStore((s) => s.has(product.id));
   const { success, error: toastError } = useToast();
-  const [imgError, setImgError] = useState(false);
+  const { settings } = useStorefrontSettings();
+  const showProductReviews = Boolean(settings?.showProductReviews) || settings?.useDisplayOrderBoost !== false;
+  const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
+  const [activeImgIdx, setActiveImgIdx] = useState(0);
+  const [hasCycled, setHasCycled] = useState(false);
   const userType = user?.userType ?? 'retail';
 
-  const priceResult = calculatePrice(userType, product.pricing, 1, product.moq);
-  const compareAt = product.pricing.retail?.compareAt;
-  const hasDiscount = compareAt && compareAt > product.pricing.retail!.price;
-  const discountPct = hasDiscount
-    ? Math.round((1 - product.pricing.retail!.price / Number(compareAt)) * 100)
-    : 0;
-  const isNew = (product as any).createdAt
-    ? Date.now() - new Date((product as any).createdAt).getTime() < 14 * 86400_000
-    : false;
+  // Live cart reflection — reverses colors & disables button once product is in cart
+  const isInCart = useMemo(
+    () => Boolean(safeCart?.items?.some((item) => item.productId === product.id)),
+    [safeCart?.items, product.id],
+  );
 
-  const isTopTrending = Array.isArray(product.tags) && product.tags.includes('ob_top_trending');
+  // Build list of static raster images (jpg/jpeg/png/webp only — zero videos/gifs)
+  // Served via Cloudinary f_auto,q_auto,w_... to avoid multi-megabyte raw image downloads
+  const cardImages = useMemo(() => {
+    const urls: string[] = [];
+    const seen = new Set<string>();
+    const imgWidth = compact ? 380 : 540;
+    const pushIfValid = (u?: string | null, mediaType?: string | null) => {
+      if (!isStaticCardImage(u, mediaType)) return;
+      const resolved = cloudinaryUrl(u!, { width: imgWidth }) || getMediaUrl(u!);
+      if (!resolved || seen.has(resolved) || failedSrcs[resolved]) return;
+      seen.add(resolved);
+      urls.push(resolved);
+    };
+    pushIfValid(product.primaryImage, 'image');
+    if (Array.isArray(product.images)) {
+      const sorted = [...product.images].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      for (const img of sorted) {
+        pushIfValid(img?.url, img?.mediaType);
+      }
+    }
+    return urls;
+  }, [product.primaryImage, product.images, failedSrcs, compact]);
+
+  // 7-second repeating crossfade between product images
+  useEffect(() => {
+    setActiveImgIdx(0);
+    setHasCycled(false);
+  }, [product.id]);
+
+  useEffect(() => {
+    if (cardImages.length <= 1) return;
+    const id = window.setInterval(() => {
+      setHasCycled(true);
+      setActiveImgIdx((prev) => (prev + 1) % cardImages.length);
+    }, 7000);
+    return () => window.clearInterval(id);
+  }, [cardImages.length]);
+
+  const priceResult = calculatePrice(userType, product.pricing, 1, product.moq);
+  const retailPrice = product.pricing?.retail?.price ?? product.retailPrice ?? priceResult.unitPrice;
+  const compareAt = product.pricing?.retail?.compareAt ?? product.comparePrice ?? null;
+  const hasDiscount = compareAt != null && Number(compareAt) > Number(retailPrice);
+  const discountPct = hasDiscount
+    ? Math.round((1 - Number(retailPrice) / Number(compareAt)) * 100)
+    : 0;
+
+  const isFlashLive = Boolean(
+    product.flashDeal &&
+      (!product.flashEndsAt || new Date(product.flashEndsAt).getTime() > Date.now()),
+  );
+
+  const ratingVal = product.ratingAvg != null ? Number(product.ratingAvg) : 0;
+  const reviewCount = Number(product.reviewCount ?? 0);
+  const showRating = showProductReviews && ratingVal > 0 && reviewCount > 0;
+
   const productHref = `/${locale}/product/${product.id}`;
 
+  const trackClick = () => {
+    try {
+      fetch(`${resolvePublicApiBase()}/api/products/${encodeURIComponent(product.id)}/track`, {
+        method: 'POST',
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      /* ignore */
+    }
+  };
+
   const goToProduct = (e: MouseEvent) => {
+    trackClick();
     const hardNav = isIosWebKit() || isLegacyStorefrontDevice();
-    // #region agent log
-    debugSessionLog({
-      hypothesisId: 'H7',
-      location: 'ProductCard.tsx:goToProduct',
-      message: 'product navigation',
-      data: {
-        productId: product.id,
-        ios: isIosWebKit(),
-        hardNav,
-      },
-      runId: 'post-test-hydration',
-    });
-    // #endregion
-    // Legacy phones: soft App Router transitions often stall under a loading overlay.
     if (!hardNav) return;
     e.preventDefault();
     window.location.assign(productHref);
+  };
+
+  const handleWishlistClick = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleWish(product.id);
+    if (isAuthenticated) {
+      wishlistApi.toggle(product.id).catch(() => {});
+    }
   };
 
   const addMutation = useMutation({
@@ -88,7 +209,7 @@ function ProductCard({ product }: Props) {
         return addLocalItem({
           productId: product.id,
           title: product.title,
-          image: product.primaryImage ?? null,
+          image: cardImages[0] ?? product.primaryImage ?? null,
           unitPrice: priceResult.unitPrice,
           quantity: 1,
           stock: typeof product.stock === 'number' ? product.stock : null,
@@ -99,38 +220,17 @@ function ProductCard({ product }: Props) {
       return cartApi.add(product.id, 1);
     },
     onSuccess: (data) => {
-      // #region agent log
-      debugSessionLog({
-        hypothesisId: 'H5',
-        location: 'ProductCard.tsx:add-success',
-        message: 'add to cart success',
-        data: { productId: product.id, ios: isIosWebKit(), itemCount: data?.itemCount ?? null },
-      });
-      // #endregion
       try {
         setCart(data);
-        // iOS WebKit (Safari + Chrome): skip drawer mount — only update badge.
-        if (isIosWebKit()) {
-          success(tp('addedToCart'));
-        } else {
-          setOpen(true);
-          success(tp('addedToCart'));
-        }
-      } catch (e) {
-        // #region agent log
-        debugSessionLog({
-          hypothesisId: 'H5',
-          location: 'ProductCard.tsx:add-success-catch',
-          message: 'add to cart UI update threw',
-          data: { err: e instanceof Error ? e.message : String(e) },
-        });
-        // #endregion
+        // Always open the Cart Drawer so customer can immediately view/edit quantity (no overlapping green toast!)
+        setOpen(true);
+      } catch {
         toastError(tc('error'));
         return;
       }
       void trackAbOutcome('add_to_cart', {
         value: priceResult.unitPrice,
-        metadata: { productId: product.id, source: product.flashDeal ? 'flash_sale' : 'product_card', guest: !isAuthenticated },
+        metadata: { productId: product.id, source: isFlashLive ? 'flash_sale' : 'product_card', guest: !isAuthenticated },
       });
     },
     onError: (err: any) => {
@@ -141,123 +241,255 @@ function ProductCard({ product }: Props) {
     },
   });
 
+  const handleAddToCart = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (isInCart || addMutation.isPending || product.stock === 0) return;
+    addMutation.mutate();
+  };
+
+  const dealPill =
+    isFlashLive && discountPct > 0 ? (
+      <span
+        className={cn(
+          'inline-flex items-center gap-0.5 rounded-md bg-[#BE123C] font-bold text-white',
+          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]',
+        )}
+      >
+        <Zap className={cn('fill-[#FDE047] text-[#FDE047]', compact ? 'h-2.5 w-2.5' : 'h-3 w-3')} />
+        {isBn ? `-${discountPct}%` : `-${discountPct}%`}
+      </span>
+    ) : isFlashLive ? (
+      <span
+        className={cn(
+          'inline-flex items-center gap-0.5 rounded-md bg-[#BE123C] font-bold text-white',
+          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]',
+        )}
+      >
+        <Zap className={cn('fill-[#FDE047] text-[#FDE047]', compact ? 'h-2.5 w-2.5' : 'h-3 w-3')} />
+        {isBn ? 'ফ্ল্যাশ' : 'Flash'}
+      </span>
+    ) : hasDiscount && discountPct > 0 ? (
+      <span
+        className={cn(
+          'inline-flex items-center rounded-md bg-[#4B004B] font-bold text-white',
+          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]',
+        )}
+      >
+        -{discountPct}%
+      </span>
+    ) : null;
+
+  const wishlistButton = (
+    <button
+      type="button"
+      onClick={handleWishlistClick}
+      aria-label={isBn ? 'উইশলিস্ট' : 'Add to wishlist'}
+      className={cn(
+        'flex items-center justify-center rounded-full border transition-all active:scale-90',
+        compact ? 'h-8 w-8 min-h-[32px] min-w-[32px]' : 'h-9 w-9 min-h-[36px] min-w-[36px]',
+        wishHas
+          ? 'border-[#BE123C]/40 bg-[#FFF1F2] text-[#BE123C]'
+          : 'border-[#EADBC0] bg-white/95 text-[#6E5A7A] hover:border-[#830283]/40 hover:text-[#830283]',
+      )}
+    >
+      <Heart className={cn(compact ? 'h-3.5 w-3.5' : 'h-4 w-4', wishHas && 'fill-current')} />
+    </button>
+  );
+
+  const addedLabel = isBn ? 'কার্টে যোগ হয়েছে' : 'Added to cart';
+
+  const addToCartBtn = (
+    <button
+      type="button"
+      data-no-nav-loading="true"
+      onClick={handleAddToCart}
+      disabled={product.stock === 0 || addMutation.isPending || isInCart}
+      aria-pressed={isInCart}
+      data-ob-in-cart={isInCart ? '1' : '0'}
+      className={cn(
+        'flex w-full items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors duration-200',
+        compact ? 'min-h-[34px] px-2 py-1.5 text-[11px]' : 'min-h-[40px] px-3 py-2 text-xs sm:text-sm',
+        isInCart
+          ? 'cursor-not-allowed border border-[#4B004B] bg-[#FAF5FF] text-[#4B004B]'
+          : 'bg-[#4B004B] text-white hover:bg-[#830283] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45',
+      )}
+    >
+      {addMutation.isPending ? (
+        <Loader2 className={cn('animate-spin', compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} />
+      ) : isInCart ? (
+        <>
+          <Check className={cn('shrink-0 text-emerald-600', compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} strokeWidth={3} />
+          <span className="truncate">{addedLabel}</span>
+        </>
+      ) : (
+        <>
+          <span className="truncate">{product.stock === 0 ? tc('outOfStock') : tp('addToCart')}</span>
+          {product.stock !== 0 && <ShoppingCart className={cn('shrink-0', compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} />}
+        </>
+      )}
+    </button>
+  );
+
+  const renderCrossfadeImages = () => {
+    if (cardImages.length === 0) {
+      return (
+        <div className="flex h-full w-full items-center justify-center text-[#C9A86A]/40">
+          <ShoppingCart className="h-9 w-9" />
+        </div>
+      );
+    }
+    // Mount only the primary image on initial load; hydrate secondary crossfade frames after first 7s cycle
+    const visibleImages = hasCycled ? cardImages : cardImages.slice(0, 1);
+    return visibleImages.map((srcUrl, idx) => {
+      const isActive = idx === activeImgIdx % visibleImages.length;
+      return (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={srcUrl}
+          src={srcUrl}
+          alt={idx === 0 ? product.title : ''}
+          className={cn(
+            'absolute inset-0 h-full w-full object-contain p-2 transition-opacity duration-700 ease-in-out sm:p-2.5',
+            isActive ? 'z-[2] opacity-100 group-hover:scale-105 transition-all' : 'z-[1] opacity-0 pointer-events-none',
+          )}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedSrcs((prev) => ({ ...prev, [srcUrl]: true }))}
+        />
+      );
+    });
+  };
+
+  /* ═══════════════════════════════════════════════════════════════
+     TEMPLATE 2 — HORIZONTAL / LANDSCAPE CARD
+     ═══════════════════════════════════════════════════════════════ */
+  if (variant === 'horizontal') {
+    return (
+      <div
+        className={cn(
+          'group relative flex flex-row items-stretch gap-3 overflow-hidden rounded-2xl border bg-white p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:gap-4 sm:p-3.5',
+          isInCart ? 'border-[#830283] ring-1 ring-[#830283]/20' : 'border-[#EADBC0] hover:border-[#C9A86A]',
+        )}
+        data-ob-card-variant="horizontal"
+      >
+        <Link
+          href={productHref}
+          prefetch={false}
+          data-no-nav-loading="true"
+          onMouseEnter={() => { if (!isIosWebKit()) router.prefetch(productHref); }}
+          onClick={goToProduct}
+          className="relative flex aspect-square w-[124px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white sm:w-[154px]"
+        >
+          {renderCrossfadeImages()}
+
+          {dealPill && <div className="absolute left-2 top-2 z-10">{dealPill}</div>}
+          <div className="absolute right-2 top-2 z-10">{wishlistButton}</div>
+
+          {product.stock === 0 && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/80">
+              <span className="rounded-full bg-[#2B0F3A] px-2.5 py-1 text-[11px] font-bold text-white">
+                {tc('outOfStock')}
+              </span>
+            </div>
+          )}
+        </Link>
+
+        <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
+          <div>
+            <Link
+              href={productHref}
+              prefetch={false}
+              data-no-nav-loading="true"
+              onMouseEnter={() => { if (!isIosWebKit()) router.prefetch(productHref); }}
+              onClick={goToProduct}
+            >
+              <h3 className="line-clamp-2 text-sm font-bold leading-snug text-[#1E1326] transition-colors group-hover:text-[#830283] sm:text-base">
+                {product.title}
+              </h3>
+            </Link>
+
+            <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
+              <span className="text-base font-extrabold tabular-nums text-[#4B004B] sm:text-lg">
+                {tc('taka')}{priceResult.unitPrice.toLocaleString()}
+              </span>
+              {hasDiscount && (
+                <span className="text-xs font-semibold tabular-nums text-[#8B7799] line-through sm:text-sm">
+                  {tc('taka')}{Number(compareAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+
+            {isFlashLive && product.flashEndsAt && (
+              <div className="mt-1">
+                <CardFlashCountdown endsAt={product.flashEndsAt} isBn={isBn} />
+              </div>
+            )}
+
+            {showRating && (
+              <div className="mt-1.5 flex items-center gap-1">
+                <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+                <span className="text-xs font-extrabold text-[#1E1326] sm:text-sm">{ratingVal.toFixed(1)}</span>
+                <span className="text-xs font-medium text-[#7C688A]">({reviewCount})</span>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-2.5">{addToCartBtn}</div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     TEMPLATE 1 — VERTICAL CARD (supports standard & compact dense grids)
+     ═══════════════════════════════════════════════════════════════ */
   return (
     <div
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground',
-        'shadow-soft transition-all duration-300',
-        'hover:border-primary/20 hover:shadow-soft-lg hover:-translate-y-0.5',
+        'group relative flex h-full flex-col overflow-hidden border bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md',
+        compact ? 'rounded-2xl p-1.5 sm:p-2' : 'rounded-2xl p-2 sm:p-2.5',
+        isInCart ? 'border-[#830283] ring-1 ring-[#830283]/20' : 'border-[#EADBC0] hover:border-[#C9A86A]',
       )}
+      data-ob-card-variant="vertical"
     >
-      {/* Image */}
+      {/* Pure White Seamless Product Stage — zero double-border nesting */}
       <Link
         href={productHref}
         prefetch={false}
-        className="relative aspect-square overflow-hidden bg-[#f6f0f8]"
+        className={cn(
+          'relative flex aspect-square items-center justify-center overflow-hidden bg-white',
+          compact ? 'rounded-xl' : 'rounded-xl',
+        )}
         data-no-nav-loading="true"
         onMouseEnter={() => {
           if (!isIosWebKit()) router.prefetch(productHref);
         }}
         onClick={goToProduct}
       >
-        {product.primaryImage && !imgError ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={getMediaUrl(product.primaryImage)}
-            alt={product.title}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-108"
-            loading="lazy"
-            decoding="async"
-            onError={() => setImgError(true)}
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground/20">
-            <ShoppingCart className="h-10 w-10" />
+        {renderCrossfadeImages()}
+
+        {dealPill && (
+          <div className={cn('absolute z-10', compact ? 'left-1.5 top-1.5' : 'left-2 top-2')}>
+            {dealPill}
           </div>
         )}
 
-        {/* Badges */}
-        <div className="absolute left-2 top-2 flex flex-col gap-1">
-          {product.flashDeal && (
-            <span className="rounded-md bg-orange-600 px-1.5 py-0.5 text-2xs font-bold text-white shadow-sm">
-              ⚡ Flash
-            </span>
-          )}
-          {product.flashDeal && <FlashScarcityBadge available={product.flashAvailable} />}
-          {hasDiscount && (
-            <DiscountPercentBadge percent={discountPct} size="sm" />
-          )}
-          {product.isFeatured && (
-            <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-2xs font-bold text-white shadow-sm">
-              ⭐ Featured
-            </span>
-          )}
-          {product.isBestRated && (
-            <span className="rounded-md bg-violet-600 px-1.5 py-0.5 text-2xs font-bold text-white shadow-sm">
-              ⭐ {tp('bestRated')}
-            </span>
-          )}
-          {isTopTrending && (
-            <span className="rounded-md bg-orange-600 px-1.5 py-0.5 text-2xs font-bold text-white shadow-sm">
-              🔥 {tp('topTrending')}
-            </span>
-          )}
-          {isNew && !product.isFeatured && !product.isBestRated && !isTopTrending && (
-            <span className="rounded-md bg-emerald-500 px-1.5 py-0.5 text-2xs font-bold text-white shadow-sm">
-              New
-            </span>
-          )}
+        <div className={cn('absolute z-10', compact ? 'right-1.5 top-1.5' : 'right-2 top-2')}>
+          {wishlistButton}
         </div>
 
-        {/* Out of stock */}
         {product.stock === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80">
-            <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/80">
+            <span className="rounded-full bg-[#2B0F3A] px-2.5 py-1 text-[10px] font-bold text-white sm:text-xs">
               {tc('outOfStock')}
             </span>
           </div>
         )}
-
-        {/* Quick-add overlay */}
-        <div className="absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-t from-black/60 to-transparent p-3 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-          <button
-            type="button"
-            data-no-nav-loading="true"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              // #region agent log
-              debugSessionLog({
-                hypothesisId: 'H5',
-                location: 'ProductCard.tsx:quick-add-click',
-                message: 'quick-add clicked on card image',
-                data: { productId: product.id, ios: isIosWebKit() },
-              });
-              // #endregion
-              addMutation.mutate();
-            }}
-            disabled={product.stock === 0 || addMutation.isPending}
-            className={cn(
-              'flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2 text-sm font-semibold text-primary-foreground',
-              'transition-all hover:brightness-110 active:scale-[0.97] disabled:opacity-40',
-            )}
-          >
-            <ShoppingCart className="h-4 w-4" />
-            {tp('addToCart')}
-          </button>
-        </div>
       </Link>
 
       {/* Content */}
-      <div className="flex flex-1 flex-col p-2.5 sm:p-3.5">
-        {/* Brand */}
-        {product.brand && (
-          <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {product.brand}
-          </p>
-        )}
-
-        {/* Title */}
+      <div className={cn('flex flex-1 flex-col', compact ? 'px-0.5 pt-1.5 pb-0.5 sm:px-1 sm:pt-2' : 'px-1 pt-2.5 pb-1 sm:px-1.5 sm:pt-3')}>
         <Link
           href={productHref}
           prefetch={false}
@@ -267,49 +499,48 @@ function ProductCard({ product }: Props) {
           }}
           onClick={goToProduct}
         >
-          <h3 className="mb-2 line-clamp-2 text-sm font-medium leading-snug text-foreground transition-colors hover:text-primary">
+          <h3
+            className={cn(
+              'line-clamp-2 font-bold leading-snug text-[#1E1326] transition-colors group-hover:text-[#830283]',
+              compact ? 'min-h-[2rem] text-[11px] sm:min-h-[2.3rem] sm:text-xs' : 'min-h-[2.4rem] text-[13px] sm:min-h-[2.6rem] sm:text-sm',
+            )}
+          >
             {product.title}
           </h3>
         </Link>
 
-        {/* Rating */}
-        {product.ratingAvg != null && (product.reviewCount ?? 0) > 0 && (
-          <div className="mb-2 flex items-center gap-1">
-            <Star className="h-3 w-3 fill-warning text-warning" />
-            <span className="text-xs font-medium text-foreground">{Number(product.ratingAvg).toFixed(1)}</span>
-            <span className="text-2xs text-muted-foreground">({product.reviewCount})</span>
-          </div>
-        )}
-
-        {/* Price — pushed to bottom */}
-        <div className="mt-auto flex items-end justify-between gap-2">
-          <div>
-            <span className="text-sm font-bold text-foreground sm:text-base">
+        <div className={cn('flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5', compact ? 'mt-1' : 'mt-2')}>
+          <div className="flex flex-wrap items-baseline gap-1">
+            <span className={cn('font-extrabold tabular-nums text-[#4B004B]', compact ? 'text-xs sm:text-sm' : 'text-[15px] sm:text-base')}>
               {tc('taka')}{priceResult.unitPrice.toLocaleString()}
             </span>
             {hasDiscount && (
-              <span className="ml-1 text-2xs text-muted-foreground line-through sm:text-xs">
+              <span className={cn('font-semibold tabular-nums text-[#8B7799] line-through', compact ? 'text-[10px]' : 'text-[11px] sm:text-xs')}>
                 {tc('taka')}{Number(compareAt).toLocaleString()}
               </span>
             )}
           </div>
 
-          {/* Mobile add button */}
-          <button
-            onClick={(e) => { e.preventDefault(); addMutation.mutate(); }}
-            disabled={product.stock === 0 || addMutation.isPending}
-            className={cn(
-              'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground md:hidden',
-              'shadow-soft transition-all hover:shadow-glow-primary active:scale-95 disabled:opacity-40',
-            )}
-          >
-            <ShoppingCart className="h-4 w-4" />
-          </button>
+          {showRating && (
+            <div className="inline-flex items-center gap-0.5">
+              <Star className={cn('fill-[#F59E0B] text-[#F59E0B]', compact ? 'h-3 w-3' : 'h-3.5 w-3.5')} />
+              <span className={cn('font-extrabold text-[#1E1326]', compact ? 'text-[10px] sm:text-xs' : 'text-xs')}>
+                {ratingVal.toFixed(1)}
+              </span>
+              <span className={cn('font-medium text-[#7C688A]', compact ? 'text-[9px] sm:text-[10px]' : 'text-[11px]')}>
+                ({reviewCount})
+              </span>
+            </div>
+          )}
         </div>
 
-        {product.moq > 1 && (
-          <p className="mt-1.5 text-2xs font-semibold text-primary">{tp('moq')}: {product.moq}</p>
+        {isFlashLive && product.flashEndsAt && (
+          <div className="mt-1">
+            <CardFlashCountdown endsAt={product.flashEndsAt} isBn={isBn} compact={compact} />
+          </div>
         )}
+
+        <div className={cn('mt-auto', compact ? 'pt-2' : 'pt-3')}>{addToCartBtn}</div>
       </div>
     </div>
   );

@@ -535,7 +535,7 @@ export default function PaymentsPage({ liveTick = 0, initialPaymentId = null, on
                           </div>
                         </div>
                         <p className="text-[10px] text-crm-text-muted">
-                          Contact for customer invoices: contact@bloomingbuy.shop · System From: no-reply@bloomingbuy.shop
+                          Customer Invoices: contact@bloomingbuy.shop · Executive Admin: admin@bloomingbuy.shop · System: no-reply@bloomingbuy.shop
                         </p>
                       </div>
                     ) : (

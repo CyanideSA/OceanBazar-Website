@@ -2,42 +2,58 @@
 
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
-import { Waves } from 'lucide-react';
+import { Home, ShoppingBag } from 'lucide-react';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 
 export default function NotFound() {
   const locale = useLocale();
+  const isBn = locale === 'bn';
 
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
-      <div className="relative mb-6">
-        <span className="text-[8rem] leading-none select-none">🌊</span>
-        <span className="absolute -bottom-2 -right-4 text-5xl">🔍</span>
+    <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 py-12 text-center">
+      <div className="mb-5 h-24 w-24 overflow-hidden rounded-[26px] border border-[#E5D3B3] bg-[#FAF8F4] shadow-sm">
+        <img
+          src="/brand/storefront-app-icon.png"
+          alt="Blooming Buy"
+          className="h-full w-full object-cover"
+        />
       </div>
 
-      <h1 className="mb-2 text-8xl font-black tracking-tight text-primary">404</h1>
-      <h2 className="mb-3 text-2xl font-bold text-foreground">Page Not Found</h2>
-      <p className="mb-8 max-w-sm text-muted-foreground">
-        The page you&apos;re looking for doesn&apos;t exist, was removed, or the link is broken.
+      <h1 className="mb-2 font-serif text-7xl font-bold tracking-tight text-[#4B004B] sm:text-8xl">
+        404
+      </h1>
+      <h2 className="mb-2.5 text-2xl font-bold text-[#4B004B]">
+        {isBn ? 'পেজটি খুঁজে পাওয়া যায়নি' : 'Page Not Found'}
+      </h2>
+      <p className="mb-7 max-w-sm text-sm font-medium text-[#5E4863]">
+        {isBn
+          ? 'আপনি যে পেজটি খুঁজছেন তা সরানো হয়েছে বা লিংকটি সঠিক নয়।'
+          : "The page you're looking for doesn't exist, was moved, or the link is outdated."}
       </p>
 
       <div className="flex flex-wrap justify-center gap-3">
         <Link
           href={`/${locale}`}
-          className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-md transition-all hover:brightness-110 hover:shadow-lg"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#4B004B] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#830283]"
         >
-          🏠 Back to Home
+          <Home className="h-4 w-4 text-[#E6C27A]" />
+          {isBn ? 'হোমপেজে ফিরুন' : 'Back to Home'}
         </Link>
         <Link
           href={`/${locale}/products`}
-          className="rounded-xl border border-border bg-card px-6 py-3 font-semibold text-foreground transition-colors hover:bg-muted"
+          className="inline-flex items-center gap-2 rounded-xl border border-[#DFCDAE] bg-white px-6 py-3 text-sm font-bold text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#FAF8F4]"
         >
-          🛍️ Browse Products
+          <ShoppingBag className="h-4 w-4 text-[#830283]" />
+          {isBn ? 'পণ্য দেখুন' : 'Browse Products'}
         </Link>
       </div>
 
-      <div className="mt-12 flex items-center gap-2 text-sm text-muted-foreground">
-        <Waves className="h-4 w-4 text-primary" />
-        <span>Blooming Buy — Bangladesh&apos;s Smart Shopping Platform</span>
+      <div className="mt-10 w-full max-w-xl">
+        <AppStoreBadges variant="compact" />
+      </div>
+
+      <div className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-[#9A742A]">
+        Blooming Buy — Style That Blooms
       </div>
     </div>
   );

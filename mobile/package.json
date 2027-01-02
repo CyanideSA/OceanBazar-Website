@@ -1,0 +1,24 @@
+{
+  "name": "bloomingbuy-mobile-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "npm --workspace=packages/shared-core run typecheck && npm --workspace=packages/design-system run typecheck && npm --workspace=apps/storefront-mobile run typecheck && npm --workspace=apps/admin-crm-mobile run typecheck",
+    "start:store": "npm --workspace=apps/storefront-mobile run start",
+    "start:admin": "npm --workspace=apps/admin-crm-mobile run start",
+    "android:store": "npm --workspace=apps/storefront-mobile run android",
+    "android:admin": "npm --workspace=apps/admin-crm-mobile run android",
+    "ios:store": "npm --workspace=apps/storefront-mobile run ios",
+    "ios:admin": "npm --workspace=apps/admin-crm-mobile run ios",
+    "eas:android:store": "npm --workspace=apps/storefront-mobile run eas:android",
+    "eas:android:admin": "npm --workspace=apps/admin-crm-mobile run eas:android",
+    "eas:ios:store": "npm --workspace=apps/storefront-mobile run eas:ios",
+    "eas:ios:admin": "npm --workspace=apps/admin-crm-mobile run eas:ios"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

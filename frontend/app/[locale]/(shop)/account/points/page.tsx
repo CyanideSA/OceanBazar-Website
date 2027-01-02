@@ -71,15 +71,24 @@ export default function AccountPointsPage() {
 
   return (
     <div className="container-tight py-8 sm:py-12">
-      {/* Back + title */}
-      <div className="mb-8 flex items-center gap-3">
-        <Link href={`/${locale}/account`} className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-accent hover:text-foreground">
-          <ChevronLeft className="h-4 w-4" />
-        </Link>
-        <div>
-          <h1 className="text-xl font-bold text-foreground sm:text-2xl">{t('title')}</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{t('subtitle')}</p>
+      {/* Back + title + See How It Works tutorial button */}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link href={`/${locale}/account`} className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-accent hover:text-foreground">
+            <ChevronLeft className="h-4 w-4" />
+          </Link>
+          <div>
+            <h1 className="text-xl font-bold text-foreground sm:text-2xl">{t('title')}</h1>
+            <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{t('subtitle')}</p>
+          </div>
         </div>
+        <Link
+          href={`/${locale}/bloom-points-guide`}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#DFC79E] bg-gradient-to-r from-[#4B004B] via-[#830283] to-[#D9266E] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:brightness-110 sm:text-sm"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-[#FDE047]" />
+          <span>{locale === 'bn' ? 'কিভাবে কাজ করে দেখুন' : 'See How It Works'}</span>
+        </Link>
       </div>
 
       {isLoading ? (

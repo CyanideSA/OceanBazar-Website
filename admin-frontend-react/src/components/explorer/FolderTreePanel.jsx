@@ -1,29 +1,54 @@
-﻿import React, { useCallback, useEffect, memo } from "react";
+﻿import React, { useCallback, useEffect, memo, useMemo } from "react";
 import { useCatalogStore } from "../../stores/catalogStore";
 import { adminApi } from "../../lib/api";
+import { getEffectiveHomepageIds } from "./ExplorerModals";
 import {
-  IconFolder, IconHome, IconChevronRight, IconChevronDown, IconSpinner, IconPackage,
+  IconFolder, IconHome, IconChevronRight, IconChevronDown, IconSpinner, IconStar,
 } from "./ExplorerIcons";
+
+function TreeEntityIcon({ imageUrl, icon, fallbackLabel, isActive, isBrand = false }) {
+  if (imageUrl) {
+    return (
+      <span className={`tree-entity-tile${isActive ? " is-active" : ""}`}>
+        <img src={imageUrl} alt={fallbackLabel || ""} />
+      </span>
+    );
+  }
+  if (icon) {
+    return (
+      <span className={`tree-entity-tile tree-entity-emoji${isActive ? " is-active" : ""}`} role="img" aria-label={fallbackLabel || ""}>
+        {icon}
+      </span>
+    );
+  }
+  if (isBrand) {
+    const initial = String(fallbackLabel || "B").trim().charAt(0).toUpperCase() || "B";
+    return (
+      <span className={`tree-entity-tile tree-entity-initial${isActive ? " is-active" : ""}`}>
+        {initial}
+      </span>
+    );
+  }
+  return (
+    <span className={`tree-entity-tile${isActive ? " is-active" : ""}`}>
+      <IconFolder size={13} color={isActive ? "#830283" : "#9A742A"} open={isActive} />
+    </span>
+  );
+}
 
 const BrandRow = memo(function BrandRow({ brand, categoryId, level }) {
   const { selectedBrandId, selectedBrandCategoryId, selectBrand } = useCatalogStore();
   const isActive = selectedBrandId === brand.id && selectedBrandCategoryId === categoryId;
   return (
     <div
-      className={`tree-node${isActive ? " active" : ""}`}
-      style={{ paddingLeft: `${6 + (level + 1) * 14}px`, cursor: "pointer" }}
-      title={brand.nameEn}
+      className={`tree-node tree-brand-node${isActive ? " active" : ""}`}
+      style={{ paddingLeft: `${8 + (level + 1) * 14}px` }}
+      title={`${brand.nameEn} (${brand.productCount ?? 0} products)`}
       onClick={(e) => { e.stopPropagation(); selectBrand(brand.id, categoryId); }}
     >
       <span className="tree-node-arrow-placeholder" />
-      <span className="tree-node-icon">
-        {brand.logoUrl
-          ? <img src={brand.logoUrl} alt="" style={{ width: 14, height: 14, borderRadius: 2, objectFit: "contain" }} />
-          : <span style={{ fontSize: 10, color: "var(--crm-text-dim)" }}>🏷</span>}
-      </span>
-      <span className="tree-node-label" style={{ color: isActive ? "var(--crm-primary)" : "var(--crm-text-dim)", fontSize: 12 }}>
-        {brand.nameEn}
-      </span>
+      <TreeEntityIcon imageUrl={brand.logoUrl} fallbackLabel={brand.nameEn} isActive={isActive} isBrand />
+      <span className="tree-node-label">{brand.nameEn}</span>
       {brand.productCount > 0 && (
         <span className="tree-node-badge">{brand.productCount}</span>
       )}
@@ -31,17 +56,16 @@ const BrandRow = memo(function BrandRow({ brand, categoryId, level }) {
   );
 });
 
-// Memoized tree node to avoid re-rendering the whole tree on selection change
-const TreeNode = memo(function TreeNode({ node, onNavigate, onContextMenu, level = 0 }) {
+const TreeNode = memo(function TreeNode({ node, onNavigate, onContextMenu, homepageSet, level = 0 }) {
   const {
-    expandedIds, currentCategoryId, toggleExpanded,
+    expandedIds, currentCategoryId, selectedBrandId, toggleExpanded,
     categoryBrands, loadingBrands, setCategoryBrands, setLoadingBrands,
   } = useCatalogStore();
   const isExpanded = expandedIds.has(node.id);
-  const isActive = currentCategoryId === node.id;
+  const isActive = currentCategoryId === node.id && !selectedBrandId;
   const hasChildren = node.children && node.children.length > 0;
+  const isOnHomepage = homepageSet.has(node.id);
 
-  // Load brands when a leaf category is expanded
   useEffect(() => {
     if (isExpanded && node.isLeaf && !(node.id in categoryBrands) && !loadingBrands.has(node.id)) {
       setLoadingBrands(node.id, true);
@@ -85,14 +109,13 @@ const TreeNode = memo(function TreeNode({ node, onNavigate, onContextMenu, level
     }
   }, [node.id]);
 
-  const folderColor = isActive ? "var(--crm-primary)" : isExpanded ? "#f0a500" : "var(--crm-warning)";
   const canExpand = hasChildren || node.isLeaf;
 
   return (
     <div className="tree-node-wrap">
       <div
-        className={`tree-node${isActive ? " active" : ""}`}
-        style={{ paddingLeft: `${6 + level * 14}px` }}
+        className={`tree-node${isActive ? " active" : ""}${level === 0 ? " is-root-cat" : " is-sub-cat"}`}
+        style={{ paddingLeft: `${8 + level * 14}px` }}
         onClick={handleClick}
         onContextMenu={(e) => { e.preventDefault(); onContextMenu(e, { type: "category", node }); }}
         draggable
@@ -103,30 +126,38 @@ const TreeNode = memo(function TreeNode({ node, onNavigate, onContextMenu, level
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        title={node.nameEn}
+        title={`${node.nameEn}${node.nameBn && node.nameBn !== node.nameEn ? ` · ${node.nameBn}` : ""}`}
       >
         {canExpand ? (
           <button
+            type="button"
             className="tree-node-arrow-btn"
             onClick={handleArrow}
             tabIndex={-1}
             aria-label={isExpanded ? "Collapse" : "Expand"}
           >
             {isExpanded
-              ? <IconChevronDown size={11} color="var(--crm-text-dim)" />
-              : <IconChevronRight size={11} color="var(--crm-text-dim)" />}
+              ? <IconChevronDown size={11} color="currentColor" />
+              : <IconChevronRight size={11} color="currentColor" />}
           </button>
         ) : (
           <span className="tree-node-arrow-placeholder" />
         )}
 
-        <span className="tree-node-icon">
-          {node.isLeaf
-            ? <IconPackage size={14} color={isActive ? "var(--crm-primary)" : "var(--crm-text-dim)"} />
-            : <IconFolder size={14} color={folderColor} open={isExpanded} />}
-        </span>
+        <TreeEntityIcon
+          imageUrl={node.imageUrl}
+          icon={node.icon}
+          fallbackLabel={node.nameEn}
+          isActive={isActive}
+        />
 
         <span className="tree-node-label">{node.nameEn}</span>
+
+        {isOnHomepage && (
+          <span className="tree-hp-star" title="Featured on Storefront Homepage">
+            <IconStar size={10} color={isActive ? "#FDE68A" : "#C9A86A"} filled />
+          </span>
+        )}
 
         {node.productCount > 0 && (
           <span className="tree-node-badge">{node.productCount}</span>
@@ -135,20 +166,19 @@ const TreeNode = memo(function TreeNode({ node, onNavigate, onContextMenu, level
 
       {isExpanded && (
         <div className="tree-children">
-          {/* Sub-category children */}
           {hasChildren && node.children.map((child) => (
             <TreeNode
               key={child.id}
               node={child}
               onNavigate={onNavigate}
               onContextMenu={onContextMenu}
+              homepageSet={homepageSet}
               level={level + 1}
             />
           ))}
-          {/* Brand nodes under leaf categories */}
           {node.isLeaf && (
             loadingNodeBrands
-              ? <div className="tree-node" style={{ paddingLeft: `${6 + (level + 1) * 14}px`, color: "var(--crm-text-muted)", fontSize: 11 }}>
+              ? <div className="tree-node tree-loading-row" style={{ paddingLeft: `${8 + (level + 1) * 14}px` }}>
                   <IconSpinner size={11} color="var(--crm-text-muted)" /> Loading brands…
                 </div>
               : brands && brands.length > 0
@@ -164,7 +194,27 @@ const TreeNode = memo(function TreeNode({ node, onNavigate, onContextMenu, level
 });
 
 export default function FolderTreePanel({ onContextMenu, style }) {
-  const { tree, loadingTree, currentCategoryId, setCurrentCategoryId, setExpanded } = useCatalogStore();
+  const {
+    tree, loadingTree, currentCategoryId, selectedBrandId,
+    setCurrentCategoryId, setExpanded, homepageCategoryIds, homepageConfigured,
+  } = useCatalogStore();
+
+  const homepageSet = useMemo(
+    () => getEffectiveHomepageIds(tree, homepageCategoryIds, homepageConfigured),
+    [tree, homepageCategoryIds, homepageConfigured],
+  );
+
+  const totalFolders = useMemo(() => {
+    let count = 0;
+    const walk = (nodes) => {
+      for (const n of nodes || []) {
+        count += 1;
+        if (n.children?.length) walk(n.children);
+      }
+    };
+    walk(tree);
+    return count;
+  }, [tree]);
 
   const handleNavigate = useCallback((id) => {
     setCurrentCategoryId(id);
@@ -174,24 +224,30 @@ export default function FolderTreePanel({ onContextMenu, style }) {
   return (
     <div className="folder-tree-panel custom-scrollbar" style={style}>
       <div className="tree-panel-header">
-        <span className="tree-panel-title">Explorer</span>
+        <div className="flex items-center gap-2">
+          <span className="tree-panel-dot" />
+          <span className="tree-panel-title">Catalog Tree</span>
+        </div>
+        <span className="tree-panel-count">{totalFolders}</span>
       </div>
 
       <div className="tree-scroll">
-        {/* Root "All Categories" */}
         <div
-          className={`tree-root-item${currentCategoryId === null ? " active" : ""}`}
+          className={`tree-root-item${currentCategoryId === null && !selectedBrandId ? " active" : ""}`}
           onClick={() => setCurrentCategoryId(null)}
           onContextMenu={(e) => { e.preventDefault(); onContextMenu(e, null); }}
         >
-          <IconHome size={14} color={currentCategoryId === null ? "var(--crm-primary)" : "var(--crm-text-dim)"} />
+          <span className={`tree-entity-tile${currentCategoryId === null && !selectedBrandId ? " is-active" : ""}`}>
+            <IconHome size={13} color={currentCategoryId === null && !selectedBrandId ? "#830283" : "#4B004B"} />
+          </span>
           <span className="tree-root-item-label">All Categories</span>
+          <span className="tree-node-badge">{tree.length}</span>
         </div>
 
         {loadingTree ? (
           <div className="tree-loading">
-            <IconSpinner size={14} color="var(--crm-text-muted)" />
-            Loading tree…
+            <IconSpinner size={14} color="var(--crm-primary)" />
+            Loading catalog…
           </div>
         ) : (
           tree.map((node) => (
@@ -200,6 +256,7 @@ export default function FolderTreePanel({ onContextMenu, style }) {
               node={node}
               onNavigate={handleNavigate}
               onContextMenu={onContextMenu}
+              homepageSet={homepageSet}
             />
           ))
         )}

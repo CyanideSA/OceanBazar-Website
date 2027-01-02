@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { routeParam } from '../../utils/params';
 import { emitToUser, emitBroadcast } from '../../lib/adminEvents';
 import { requireAdminReauth } from '../../middleware/adminReauth';
+import { broadcastMobilePush, sendMobilePushToUser } from '../../services/fcmPushService';
 
 const router = Router();
 
@@ -65,8 +66,23 @@ router.post('/', requireAdminReauth(), async (req: Request, res: Response) => {
 
   if (user_id) {
     emitToUser(user_id, 'notification:new', notification);
+    void sendMobilePushToUser(String(user_id), {
+      title: String(title),
+      body: String(message),
+      channelId: kind === 'deal' ? 'deals' : 'general',
+      screen: 'notifications',
+      entityId: entity_id ? String(entity_id) : undefined,
+    }).catch(() => {});
   } else {
     emitBroadcast('notification:new', notification);
+    if (!audience || ['all', 'customers', 'customer'].includes(String(audience).toLowerCase())) {
+      void broadcastMobilePush('store', {
+        title: String(title),
+        body: String(message),
+        channelId: kind === 'deal' ? 'deals' : 'general',
+        screen: 'notifications',
+      }).catch(() => {});
+    }
   }
 
   res.status(201).json({ notification: normalizeNotification(notification) });

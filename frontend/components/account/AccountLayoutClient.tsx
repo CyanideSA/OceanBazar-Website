@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi } from '@/lib/api';
@@ -33,6 +33,8 @@ export default function AccountLayoutClient({ children }: { children: React.Reac
   const hydrated = useAuthHydrated();
   const { isAuthenticated, updateUser } = useAuthStore();
   const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const isInvoiceRoute = Boolean(pathname?.endsWith('/invoice'));
   const guestBypass = searchParams.get('guest') === '1' && Boolean(searchParams.get('token'));
 
   useEffect(() => {
@@ -59,7 +61,11 @@ export default function AccountLayoutClient({ children }: { children: React.Reac
   }
 
   if (!isAuthenticated && guestBypass) {
-    return <div className="container-tight pb-8 pt-4 sm:pt-6 lg:pb-8 lg:pt-8">{children}</div>;
+    return (
+      <div className={isInvoiceRoute ? 'print:p-0 print:m-0' : 'container-tight pb-8 pt-4 sm:pt-6 lg:pb-8 lg:pt-8 print:max-w-none print:p-0'}>
+        {children}
+      </div>
+    );
   }
 
   if (!isAuthenticated && !guestBypass) {
@@ -81,10 +87,16 @@ export default function AccountLayoutClient({ children }: { children: React.Reac
     );
   }
 
+  if (isInvoiceRoute) {
+    return <div className="min-w-0 print:m-0 print:p-0">{children}</div>;
+  }
+
   return (
-    <div className="container-tight pb-8 pt-4 sm:pt-6 lg:pb-8 lg:pt-8">
+    <div className="container-tight pb-8 pt-4 sm:pt-6 lg:pb-8 lg:pt-8 print:max-w-none print:p-0">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-8">
-        <AccountSidebar />
+        <div className="print:hidden">
+          <AccountSidebar />
+        </div>
         <div className="min-w-0 flex-1">{children}</div>
       </div>
     </div>

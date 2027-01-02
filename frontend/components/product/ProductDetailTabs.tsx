@@ -18,6 +18,7 @@ interface Props {
   tab: Tab;
   onTab: (t: Tab) => void;
   reviews: ProductReviewItem[];
+  showReviews?: boolean;
 }
 
 /* ── Star picker for review form ── */
@@ -48,7 +49,7 @@ function StarPicker({ value, onChange }: { value: number; onChange: (n: number) 
   );
 }
 
-export default function ProductDetailTabs({ product, tab, onTab, reviews }: Props) {
+export default function ProductDetailTabs({ product, tab, onTab, reviews, showReviews = false }: Props) {
   const t = useTranslations('productDetail');
   const [openPanels, setOpenPanels] = useState<Set<Tab>>(new Set(['description']));
   /* Review form state */
@@ -125,7 +126,9 @@ export default function ProductDetailTabs({ product, tab, onTab, reviews }: Prop
     { id: 'specs',       label: t('tabSpecs'),      count: specEntries.length || undefined },
     { id: 'attributes',  label: t('tabAttributes'), count: attrEntries.length || undefined },
     { id: 'tags',        label: t('tabTags'),       count: (product.tags?.length) || undefined },
-    { id: 'reviews',     label: t('tabReviews'),    count: (product.ratingCount ?? product.reviewCount ?? 0) || undefined },
+    ...(showReviews
+      ? [{ id: 'reviews' as Tab, label: t('tabReviews'), count: (product.ratingCount ?? product.reviewCount ?? 0) || undefined }]
+      : []),
     { id: 'qa',          label: 'Q&A' },
   ];
 
@@ -166,7 +169,7 @@ export default function ProductDetailTabs({ product, tab, onTab, reviews }: Prop
               )}
             </div>
           )}
-          <div className="prose prose-sm dark:prose-invert max-w-none text-muted-foreground [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_img]:my-3 [&_a]:text-primary [&_a]:underline">
+          <div className="prose prose-sm dark:prose-invert max-w-3xl leading-relaxed text-[#4C3A57] [&_p]:mb-3 [&_li]:my-1 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_a]:text-[#830283] [&_a]:underline">
             {product.description ? (
               <div dangerouslySetInnerHTML={{ __html: product.description }} />
             ) : (

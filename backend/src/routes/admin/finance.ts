@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { requireAdmin, requireRole } from '../../middleware/auth';
+import { getRedisClient } from '../../cache/redisClient';
 import {
   ensureTaxVatSchema,
   getActiveTaxPolicy,
@@ -33,9 +34,10 @@ router.get('/tax-policy', requireRole('super_admin', 'admin'), async (_req: Requ
       gateway,
       customerCheckout: {
         showsGatewayFee: gateway.passThroughToCustomer,
+        onlinePaymentsEnabled: false,
         note: gateway.passThroughToCustomer
-          ? 'SSLCommerz fee is added to customer total for online pay.'
-          : 'SSLCommerz fee is merchant-only (not added to customer total).',
+          ? 'Online gateway fee will be shown and added to customer total once online payments are enabled.'
+          : 'Online gateway fee is absorbed by the merchant (not added to customer total).',
       },
     });
   } catch (err: unknown) {
@@ -60,7 +62,14 @@ router.put('/tax-policy', requireRole('super_admin', 'admin'), async (req: Reque
     const updated = await updateTaxAndGatewayConfig({
       vatRatePercent,
       priceInclusive: Boolean(body.priceInclusive ?? body.price_inclusive),
+      showVatOnCheckout: Boolean(body.showVatOnCheckout ?? body.show_vat_on_checkout ?? false),
       gatewayFeeRatePercent,
+      gatewayProvider:
+        body.gatewayProvider != null
+          ? String(body.gatewayProvider)
+          : body.gateway_provider != null
+            ? String(body.gateway_provider)
+            : undefined,
       passThroughToCustomer:
         body.passThroughToCustomer != null
           ? Boolean(body.passThroughToCustomer)
@@ -76,6 +85,11 @@ router.put('/tax-policy', requireRole('super_admin', 'admin'), async (req: Reque
       reason: String(body.reason || '').trim() || 'Admin VAT settings update',
       adminId: req.admin?.adminId != null ? String(req.admin.adminId) : undefined,
     });
+    // Flush storefront settings cache immediately so storefront checkout sees new VAT policy
+    try {
+      const redis = await getRedisClient();
+      await redis.del('storefront:settings');
+    } catch { /* non-fatal */ }
     res.json(updated);
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Tax policy update failed' });

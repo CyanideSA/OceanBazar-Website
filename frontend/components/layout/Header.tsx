@@ -2,7 +2,30 @@
 
 import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
-import { Bell, Menu, X, User, ChevronRight, LayoutGrid, TrendingUp, Package, Star, Ticket, LogOut, ShoppingBag } from 'lucide-react';
+import {
+  Bell,
+  Menu,
+  X,
+  User,
+  ChevronRight,
+  LayoutGrid,
+  Package,
+  Star,
+  Ticket,
+  LogOut,
+  ShoppingBag,
+  Home,
+  Flame,
+  Sparkles,
+  MessageCircle,
+  Truck,
+  BookOpen,
+  Headphones,
+  Globe,
+  Gift,
+  LogIn,
+  Heart,
+} from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useNotificationsStore } from '@/stores/notificationsStore';
 import { useUIStore } from '@/stores/uiStore';
@@ -10,9 +33,10 @@ import LanguageSelect from '@/components/shared/LanguageSelect';
 import SearchAutocomplete from '@/components/search/SearchAutocomplete';
 import CategoryMegaMenu from '@/components/layout/CategoryMegaMenu';
 import Logo from '@/components/shared/Logo';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 import UserAvatar from '@/components/shared/UserAvatar';
 import { performSharedLogout } from '@/lib/sharedSession';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useShopRouter } from '@/lib/shopNavigation';
 import { cn } from '@/lib/utils';
@@ -23,15 +47,40 @@ import type { FlashSaleMeta } from '@/lib/flashDeals';
 export default function Header({ initialFlashSale }: { initialFlashSale?: FlashSaleMeta | null }) {
   const t = useTranslations('nav');
   const tp = useTranslations('product');
+  const ta = useTranslations('account');
   const locale = useLocale();
+  const isBn = locale === 'bn';
   const pathname = usePathname();
-  const { user, isAuthenticated, logout } = useAuthStore();
+  const { user, isAuthenticated } = useAuthStore();
   const unreadCount = useNotificationsStore((s) => s.items.filter((n) => !n.read).length);
   const { mobileMenuOpen, setMobileMenuOpen, setLoginDialogOpen } = useUIStore();
   const router = useShopRouter();
+
   const [megaOpen, setMegaOpen] = useState(false);
   const [megaMobile, setMegaMobile] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [guestNotifOpen, setGuestNotifOpen] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState<number>(0);
+
+  const headerWrapRef = useRef<HTMLDivElement>(null);
+  const guestNotifRef = useRef<HTMLDivElement>(null);
+  const drawerScrollRef = useRef<HTMLDivElement>(null);
+  const savedScrollYRef = useRef<number>(0);
+
+  // Dynamically measure fixed header height so content never overlaps underneath
+  useEffect(() => {
+    const el = headerWrapRef.current;
+    if (!el) return;
+    const update = () => setHeaderHeight(el.getBoundingClientRect().height);
+    update();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 10);
@@ -39,317 +88,664 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Rock-solid mobile scroll lock: freezes html + body at exact scrollY and blocks
+  // iOS Safari / Android Chrome touch scroll-chaining so the homepage behind NEVER scrolls
+  // or hijacks menu scrolling.
   useEffect(() => {
-    if (mobileMenuOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+    const locked = mobileMenuOpen || megaMobile;
+    if (!locked) return;
+
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    savedScrollYRef.current = scrollY;
+
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyLeft = body.style.left;
+    const prevBodyRight = body.style.right;
+    const prevBodyWidth = body.style.width;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overscrollBehavior = 'none';
+
+    let touchStartY = 0;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        touchStartY = e.touches[0].clientY;
+      }
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      // If CategoryMegaMenu mobile sheet is open on top, let its own scroll container handle touches
+      if (megaMobile) return;
+      const scroller = drawerScrollRef.current;
+      const target = e.target as Node | null;
+      if (!scroller || !target || !scroller.contains(target)) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      const canScroll = scroller.scrollHeight > scroller.clientHeight + 1;
+      if (!canScroll) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      const currentY = e.touches[0]?.clientY ?? touchStartY;
+      const deltaY = currentY - touchStartY;
+      const atTop = scroller.scrollTop <= 0;
+      const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+      if ((atTop && deltaY > 0) || (atBottom && deltaY < 0)) {
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+
+    document.addEventListener('touchstart', onTouchStart, { passive: true });
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+
+    return () => {
+      document.removeEventListener('touchstart', onTouchStart);
+      document.removeEventListener('touchmove', onTouchMove);
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.left = prevBodyLeft;
+      body.style.right = prevBodyRight;
+      body.style.width = prevBodyWidth;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+      window.scrollTo(0, savedScrollYRef.current);
+    };
+  }, [mobileMenuOpen, megaMobile]);
+
+  // Close transient popovers on navigation
+  useEffect(() => {
+    setGuestNotifOpen(false);
+  }, [pathname]);
+
+  // Click outside / Escape closes guest notification popover & menu drawer
+  useEffect(() => {
+    function onDocMouseDown(e: MouseEvent) {
+      const target = e.target as Node;
+      if (guestNotifOpen && guestNotifRef.current && !guestNotifRef.current.contains(target)) {
+        setGuestNotifOpen(false);
+      }
     }
-    return () => { document.body.style.overflow = ''; };
-  }, [mobileMenuOpen]);
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setGuestNotifOpen(false);
+        setMobileMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [guestNotifOpen, setMobileMenuOpen]);
 
   function closeAll() {
     setMobileMenuOpen(false);
     setMegaMobile(false);
   }
 
+  function handleToggleLanguage() {
+    const nextLocale = locale === 'en' ? 'bn' : 'en';
+    const currentPath = pathname || `/${locale}`;
+    const segments = currentPath.split('/');
+    segments[1] = nextLocale;
+    const qs = typeof window !== 'undefined' ? window.location.search : '';
+    const nextUrl = `${segments.join('/')}${qs}`;
+    try {
+      localStorage.setItem('ob_locale', nextLocale);
+      document.cookie = `NEXT_LOCALE=${nextLocale}; path=/; max-age=31536000; SameSite=Lax`;
+    } catch {
+      /* ignore */
+    }
+    router.push(nextUrl);
+  }
+
+  const subNavLinks = [
+    { href: `/${locale}`, label: t('home'), Icon: Home, accent: 'text-[#830283]' },
+    { href: `/${locale}/products`, label: t('products'), Icon: ShoppingBag, accent: 'text-[#C2185B]' },
+    { href: `/${locale}/products/best-rated`, label: tp('bestRated'), Icon: Star, accent: 'text-[#D97706]' },
+    { href: `/${locale}/products/top-trending`, label: tp('topTrending'), Icon: Flame, accent: 'text-[#E11D48]' },
+    ...(isAuthenticated
+      ? [{ href: `/${locale}/account/orders`, label: t('orders'), Icon: Package, accent: 'text-[#4B004B]' }]
+      : []),
+  ];
+
+  const signInLabel = isBn ? 'সাইন ইন' : 'Sign In';
+
   return (
     <>
-      <div className="sticky top-0 z-50 w-full">
+      {/* Fixed Header Wrapper — guaranteed fixed on both Mobile & Desktop, hidden in print/PDF */}
+      <div ref={headerWrapRef} className="fixed inset-x-0 top-0 z-50 w-full print:hidden">
         <FlashSaleBanner initialSale={initialFlashSale} />
-        <header className={cn(
-          'w-full border-b border-border/60 glass transition-shadow duration-300',
-          scrolled ? 'shadow-md' : 'shadow-soft',
-        )}>
-        {/* ── Mobile Header — compact Amazon/Alibaba style ── */}
-        <div className="md:hidden">
-          {/* Row 1: Logo + Icons */}
-          <div className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5">
-            <Link href={`/${locale}`} className="header-logo-link shrink-0 overflow-visible">
-              <Logo width={176} priority interaction="brand" />
-            </Link>
 
-            <div className="flex-1" />
+        {/* Clean Blooming Buy Brand Hairline */}
+        <div className="h-[2px] w-full bg-[#4B004B]" />
 
-            {isAuthenticated && (
-              <Link
-                href={`/${locale}/account/notifications`}
-                className="relative flex h-9 w-9 items-center justify-center rounded-lg text-foreground"
-                aria-label="Notifications"
-              >
-                <Bell className="h-5 w-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-destructive px-0.5 text-[10px] font-bold text-destructive-foreground">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </Link>
-            )}
-
-            {isAuthenticated ? (
-              <Link
-                href={`/${locale}/account`}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-foreground"
-                aria-label="Account"
-              >
-                <User className="h-5 w-5" />
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setLoginDialogOpen(true)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-foreground"
-                aria-label="Login"
-              >
-                <User className="h-5 w-5" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-foreground"
-              aria-label="Open menu"
-              aria-expanded={mobileMenuOpen}
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-          </div>
-
-          {/* Row 2: Search bar — full width, minimal padding */}
-          <div className="px-2.5 pb-2">
-            <SearchAutocomplete />
-          </div>
-        </div>
-
-        {/* ── Desktop Header ── */}
-        <div className="hidden w-full px-4 sm:px-6 lg:px-[0.5in] md:block">
-          {/* Row 1: Logo | Categories | Search | Right cluster */}
-          <div className="flex w-full items-center gap-3 pt-3 pb-1">
-            <Link href={`/${locale}`} className="header-logo-link flex shrink-0 items-center overflow-visible">
-              <Logo width={248} priority interaction="brand" />
-            </Link>
-
-            <div className="shrink-0">
-              <CategoryMegaMenu
-                desktopOpen={megaOpen}
-                onDesktopOpenChange={setMegaOpen}
-                mobileOpen={megaMobile}
-                onMobileOpenChange={setMegaMobile}
-              />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <SearchAutocomplete />
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              <div className="hidden lg:block">
-                <LanguageSelect />
-              </div>
-              {isAuthenticated && (
-                <Link
-                  href={`/${locale}/account/notifications`}
-                  className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 text-foreground transition-colors hover:border-primary/30 hover:bg-accent"
-                  aria-label="Notifications"
-                >
-                  <Bell className="h-4 w-4" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-destructive px-0.5 text-[10px] font-bold text-destructive-foreground">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  )}
-                </Link>
-              )}
-
-              {isAuthenticated ? (
-                <Link
-                  href={`/${locale}/account`}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-lg border border-border/60 px-3 py-2 text-foreground',
-                    'transition-all hover:border-primary/30 hover:bg-accent',
-                  )}
-                >
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <UserAvatar src={user?.profileImage} className="h-6 w-6" iconClassName="h-3.5 w-3.5" />
-                  </div>
-                  <span className="hidden max-w-[10rem] truncate text-sm font-medium lg:inline">
-                    {user?.name}
-                  </span>
-                </Link>
-              ) : (
+        <header
+          className={cn(
+            'w-full border-b border-[#E5D3B3] bg-[#FAF8F4] transition-shadow duration-200',
+            scrolled
+              ? 'shadow-[0_6px_20px_-8px_rgba(75,0,75,0.16)]'
+              : 'shadow-none',
+          )}
+          data-ob-header="fixed"
+        >
+          {/* ════════════════════════════════════════════════════════════════
+              MOBILE HEADER (md:hidden)
+              Row 1 Left: Menu button -> Enlarged Logo (no Categories on phone)
+              Row 1 Right: Bangla/English toggle -> [Notification if auth] -> Colorful Icon Sign-In / Account
+              Row 2: Round 3D Search Pop fixed directly beneath Menu button (left-aligned),
+                     expands full-width across header with full SearchAutocomplete
+              ════════════════════════════════════════════════════════════════ */}
+          <div className="md:hidden">
+            {/* Row 1 */}
+            <div className="flex min-w-0 items-center gap-1.5 px-2 pt-2 pb-1 min-[390px]:gap-2 min-[390px]:px-2.5">
+              {/* Left cluster: Menu -> Enlarged Logo */}
+              <div className="flex min-w-0 items-center gap-1.5 min-[390px]:gap-2">
                 <button
                   type="button"
-                  onClick={() => setLoginDialogOpen(true)}
-                  className={cn(
-                    'rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground lg:px-4',
-                    'shadow-soft transition-all hover:shadow-glow-primary hover:brightness-110 active:scale-[0.98]',
-                  )}
+                  onClick={() => setMobileMenuOpen(true)}
+                  className="flex h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition active:scale-95"
+                  aria-label={isBn ? 'মেনু খুলুন' : 'Open menu'}
+                  aria-expanded={mobileMenuOpen}
+                  data-ob-menu-trigger="mobile"
                 >
-                  {t('login')}
+                  <Menu className="h-5 w-5" strokeWidth={2.2} />
                 </button>
-              )}
+
+                <Link
+                  href={`/${locale}`}
+                  className={cn(
+                    'header-logo-link block shrink-0 overflow-visible',
+                    isAuthenticated
+                      ? 'w-[134px] min-[390px]:w-[162px] min-[430px]:w-[186px]'
+                      : 'w-[156px] min-[390px]:w-[176px] min-[430px]:w-[196px]',
+                  )}
+                  aria-label="Blooming Buy Home"
+                >
+                  <Logo responsive priority interaction="brand" className="rounded-xl px-1.5 py-0.5" />
+                </Link>
+              </div>
+
+              <div className="min-w-[2px] flex-1" />
+
+              {/* Right cluster: Bangla/English -> [Notification if logged in] -> Colorful Icon Sign In / Account */}
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleLanguage}
+                  className="inline-flex h-10 min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#DFC79E] bg-white px-2 text-[11px] font-bold leading-none text-[#4B004B] transition hover:border-[#830283] active:scale-95 min-[390px]:px-2.5"
+                  aria-label={isBn ? 'Switch to English' : 'বাংলায় দেখুন'}
+                  title={isBn ? 'Switch to English' : 'বাংলায় দেখুন'}
+                  data-ob-lang-toggle="mobile"
+                >
+                  <Globe className="h-3.5 w-3.5 shrink-0 text-[#830283]" />
+                  <span>{isBn ? 'English' : 'বাংলা'}</span>
+                </button>
+
+                {isAuthenticated && (
+                  <Link
+                    href={`/${locale}/account/notifications`}
+                    className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition active:scale-95 min-[390px]:h-10 min-[390px]:w-10"
+                    aria-label={isBn ? 'নোটিফিকেশন' : 'Notifications'}
+                    data-ob-notif-btn="mobile"
+                  >
+                    <Bell className="h-[18px] w-[18px] text-[#4B004B]" strokeWidth={2} />
+                    {unreadCount > 0 && (
+                      <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#BE123C] px-1 text-[10px] font-bold text-white ring-2 ring-[#FAF8F4]">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </Link>
+                )}
+
+                {isAuthenticated ? (
+                  <Link
+                    href={`/${locale}/account`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#C9A86A] bg-white p-0.5 transition active:scale-95 min-[390px]:h-10 min-[390px]:w-10"
+                    aria-label={t('account')}
+                    data-ob-account-btn="mobile"
+                  >
+                    <UserAvatar src={user?.profileImage} className="h-full w-full" iconClassName="h-4 w-4 text-[#4B004B]" />
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setLoginDialogOpen(true)}
+                    className="relative flex h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl bg-[#4B004B] text-white transition hover:bg-[#830283] active:scale-95"
+                    aria-label={signInLabel}
+                    title={signInLabel}
+                    data-ob-signin-btn="mobile"
+                  >
+                    <User className="h-5 w-5 text-[#E6C27A]" strokeWidth={2.2} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Row 2: Always-visible fixed Search Bar inside Mobile Header */}
+            <div className="px-2 pt-0.5 pb-2 min-[390px]:px-2.5" data-ob-mobile-search="fixed">
+              <SearchAutocomplete dropdownPosition="bottom" />
             </div>
           </div>
 
-          {/* Row 2: Nav links — one centered row */}
-          <nav className="flex flex-wrap items-center justify-center gap-1 pb-2">
-            {[
-              { href: `/${locale}`, label: t('home') },
-              { href: `/${locale}/products`, label: t('products') },
-              { href: `/${locale}/products/best-rated`, label: tp('bestRated') },
-              { href: `/${locale}/wholesale`, label: t('wholesaleHub') },
-              ...(isAuthenticated ? [{ href: `/${locale}/account/orders`, label: t('orders') }] : []),
-            ].map((link) => (
-                <Link
-                  key={link.href + link.label}
-                  href={link.href}
-                  className="rounded px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          {/* ════════════════════════════════════════════════════════════════
+              DESKTOP HEADER (hidden md:block)
+              Row 1 Left: Menu -> Enlarged Logo -> Categories (desktop only) -> Round 3D Expandable Search
+              Row 1 Right: Bangla/English Toggle -> Notification (Logged-in OR Guest Popover) -> Sign In / Account
+              Row 2 Center: Home | Products | Best Rated | Top Trending | (Orders) | Live Chat
+              ════════════════════════════════════════════════════════════════ */}
+          <div className="hidden w-full px-4 sm:px-6 lg:px-[0.5in] md:block">
+            <div className="flex w-full items-center gap-3 py-2.5">
+              {/* Left side: Menu -> Enlarged Logo -> Categories -> 3D Expandable Search */}
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(true)}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#FAF5FF] active:scale-95"
+                  aria-label={isBn ? 'মেনু খুলুন' : 'Open menu'}
+                  aria-expanded={mobileMenuOpen}
+                  title={isBn ? 'মেনু' : 'Menu'}
+                  data-ob-menu-trigger="desktop"
                 >
-                  {link.label}
+                  <Menu className="h-5 w-5" strokeWidth={2.2} />
+                </button>
+
+                <Link
+                  href={`/${locale}`}
+                  className="header-logo-link flex shrink-0 items-center overflow-visible"
+                >
+                  <Logo width={248} priority interaction="brand" />
                 </Link>
-            ))}
-            <LiveChatLink
-              href={`/${locale}/chat`}
-              className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+
+                <div className="shrink-0">
+                  <CategoryMegaMenu
+                    desktopOpen={megaOpen}
+                    onDesktopOpenChange={setMegaOpen}
+                    mobileOpen={megaMobile}
+                    onMobileOpenChange={setMegaMobile}
+                  />
+                </div>
+
+                {/* Always-visible Search Bar inline on Desktop Header */}
+                <div className="min-w-[220px] flex-1 max-w-2xl" data-ob-desktop-search="fixed">
+                  <SearchAutocomplete dropdownPosition="bottom" />
+                </div>
+              </div>
+
+              {/* Right side: Bangla/English Toggle -> Notification -> Sign In / Account */}
+              <div className="flex shrink-0 items-center gap-2 lg:gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleToggleLanguage}
+                  className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFC79E] bg-white px-3 text-xs font-bold text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#FAF5FF] active:scale-95"
+                  aria-label={isBn ? 'Switch to English' : 'বাংলায় পরিবর্তন করুন'}
+                  title={isBn ? 'Switch to English' : 'বাংলায় পরিবর্তন করুন'}
+                  data-ob-lang-toggle="desktop"
+                >
+                  <Globe className="h-3.5 w-3.5 text-[#830283]" />
+                  <span>{isBn ? 'English' : 'বাংলা'}</span>
+                </button>
+
+                {isAuthenticated ? (
+                  <Link
+                    href={`/${locale}/account/notifications`}
+                    className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#FAF5FF]"
+                    aria-label={isBn ? 'নোটিফিকেশন' : 'Notifications'}
+                    title={isBn ? 'নোটিফিকেশন' : 'Notifications'}
+                    data-ob-notif-btn="desktop-auth"
+                  >
+                    <Bell className="h-[18px] w-[18px] text-[#4B004B]" strokeWidth={2} />
+                    {unreadCount > 0 && (
+                      <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[#BE123C] px-1 text-[10px] font-bold text-white ring-2 ring-[#FAF8F4]">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </Link>
+                ) : (
+                  <div ref={guestNotifRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setGuestNotifOpen((v) => !v)}
+                      className={cn(
+                        'relative flex h-10 w-10 items-center justify-center rounded-xl border transition-colors',
+                        guestNotifOpen
+                          ? 'border-[#4B004B] bg-[#4B004B] text-[#E6C27A]'
+                          : 'border-[#DFC79E] bg-white text-[#4B004B] hover:border-[#830283] hover:bg-[#FAF5FF]',
+                      )}
+                      aria-label={isBn ? 'নোটিফিকেশন' : 'Notifications'}
+                      aria-expanded={guestNotifOpen}
+                      aria-haspopup="dialog"
+                      data-ob-notif-btn="desktop-guest"
+                    >
+                      <Bell className="h-[18px] w-[18px]" strokeWidth={2} />
+                    </button>
+
+                    {guestNotifOpen && (
+                      <div
+                        role="dialog"
+                        aria-label={isBn ? 'সাইন ইন করুন' : 'Sign in for notifications'}
+                        className="absolute right-0 top-full z-[70] mt-2.5 w-80 overflow-hidden rounded-2xl border border-[#DFC79E] bg-white shadow-[0_18px_40px_-14px_rgba(38,14,48,0.28)] animate-scale-in"
+                        data-ob-guest-notif-popover="1"
+                      >
+                        <div className="flex items-center justify-between bg-[#4B004B] px-4 py-3 text-white">
+                          <div className="flex items-center gap-2">
+                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[#FDE047]">
+                              <Bell className="h-4 w-4" />
+                            </span>
+                            <div>
+                              <p className="text-xs font-extrabold tracking-wide">
+                                {isBn ? 'নোটিফিকেশন ও অফার অ্যালার্ট' : 'Notifications & Offer Alerts'}
+                              </p>
+                              <p className="text-[10px] text-[#F2E4C6]">
+                                {isBn ? 'Blooming Buy সদস্য সুবিধা' : 'Blooming Buy Member Perks'}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setGuestNotifOpen(false)}
+                            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+                            aria-label={isBn ? 'বন্ধ করুন' : 'Close'}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="p-4">
+                          <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-[#F2E4C6] bg-[#FAF8F4] p-3">
+                            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#D9266E]" />
+                            <p className="text-xs leading-relaxed text-[#3d2a48]">
+                              {isBn
+                                ? 'লাইভ অর্ডার ট্র্যাকিং আপডেট, এক্সক্লুসিভ ফ্ল্যাশ ডিল, মেম্বার কুপন ও ব্লুম পয়েন্ট অ্যালার্ট পেতে সাইন ইন করুন।'
+                                : 'Sign in to get live order tracking updates, exclusive flash deals, member-only coupons, and Bloom Points alerts.'}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGuestNotifOpen(false);
+                              setLoginDialogOpen(true);
+                            }}
+                            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#4B004B] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#830283] active:scale-[0.98]"
+                          >
+                            <LogIn className="h-4 w-4 text-[#E6C27A]" />
+                            <span>{isBn ? 'সাইন ইন করুন' : 'Sign In Now'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {isAuthenticated ? (
+                  <Link
+                    href={`/${locale}/account`}
+                    className="flex h-10 items-center gap-2 rounded-xl border border-[#DFC79E] bg-white pl-1.5 pr-3.5 text-[#201428] transition-colors hover:border-[#830283] hover:bg-[#FAF5FF]"
+                    data-ob-account-btn="desktop"
+                  >
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full ring-1 ring-[#C9A86A]">
+                      <UserAvatar src={user?.profileImage} className="h-7 w-7" iconClassName="h-4 w-4 text-[#4B004B]" />
+                    </div>
+                    <span className="hidden max-w-[9rem] truncate text-xs font-bold text-[#4B004B] lg:inline">
+                      {user?.name || t('account')}
+                    </span>
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setLoginDialogOpen(true)}
+                    className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#4B004B] px-4 text-xs font-bold text-white transition-colors hover:bg-[#830283] active:scale-[0.98] lg:px-5"
+                    data-ob-signin-btn="desktop"
+                  >
+                    <User className="h-3.5 w-3.5 text-[#E6C27A]" />
+                    <span>{signInLabel}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Row 2: Centered Sub-Navigation Bar — Home | Products | Best Rated | Top Trending | (Orders) | Live Chat */}
+            <nav
+              aria-label="Primary sections"
+              className="flex flex-wrap items-center justify-center gap-1 border-t border-[#EFE1C6]/80 py-1.5"
+              data-ob-subnav="1"
             >
-              {t('chat')}
-            </LiveChatLink>
-          </nav>
-        </div>
+              {subNavLinks.map((link) => {
+                const isActive =
+                  link.href === `/${locale}`
+                    ? pathname === `/${locale}` || pathname === `/${locale}/`
+                    : pathname === link.href || pathname?.startsWith(`${link.href}/`);
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                      isActive
+                        ? 'bg-[#4B004B] text-white'
+                        : 'text-[#3d2a48] hover:bg-[#F3EBF5] hover:text-[#4B004B]',
+                    )}
+                  >
+                    <link.Icon className={cn('h-3.5 w-3.5', isActive ? 'text-[#E6C27A]' : 'text-[#830283]')} />
+                    <span>{link.label}</span>
+                  </Link>
+                );
+              })}
+
+              <LiveChatLink
+                href={`/${locale}/chat`}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5D3B3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#4B004B] hover:text-white"
+              >
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>{t('chat')}</span>
+              </LiveChatLink>
+            </nav>
+          </div>
         </header>
       </div>
 
-      {/* ── Mobile drawer overlay ── */}
+      {/* Exact spacer matching fixed header height so content never hides underneath */}
+      <div
+        aria-hidden="true"
+        className={cn('print:hidden', headerHeight > 0 ? undefined : 'h-[106px] md:h-[124px]')}
+        style={headerHeight > 0 ? { height: headerHeight } : undefined}
+      />
+
+      {/* ════════════════════════════════════════════════════════════════
+          SLIDE-OUT MENU DRAWER (Left side — works on BOTH Mobile & Desktop)
+          Clean light header (no logo, no gradient), no Categories inside menu,
+          streamlined Explore Store, Wishlist added for logged-in users
+          ════════════════════════════════════════════════════════════════ */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-[60] md:hidden"
-          style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
-          aria-hidden
+          className="fixed inset-0 z-[60] touch-none overscroll-none backdrop-blur-[2px] transition-opacity"
+          style={{ backgroundColor: 'rgba(29, 11, 36, 0.48)' }}
+          aria-hidden="true"
           onClick={closeAll}
         />
       )}
 
-      {/* Drawer panel */}
       <div
         className={cn(
-          'fixed inset-y-0 right-0 z-[61] flex w-[min(85vw,340px)] flex-col bg-background shadow-2xl md:hidden',
+          'fixed top-0 left-0 z-[65] flex h-[100dvh] max-h-[100dvh] w-[min(85vw,340px)] flex-col overflow-hidden overscroll-none border-r border-[#E5D3B3] bg-[#FAF8F4] shadow-[16px_0_48px_-12px_rgba(75,0,75,0.34)] print:hidden',
           'transition-transform duration-300 ease-in-out',
-          mobileMenuOpen ? 'translate-x-0' : 'translate-x-full',
+          mobileMenuOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none',
         )}
-        aria-label="Mobile navigation"
+        aria-label="Site navigation menu"
         role="dialog"
         aria-modal="true"
+        data-ob-menu-drawer="1"
       >
-        {/* Drawer header */}
-        <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-          <Link href={`/${locale}`} onClick={closeAll} className="flex items-center">
-            <Logo width={168} interaction="brand" />
-          </Link>
+        {/* Clean Light Drawer Header — NO Logo, NO Gradient */}
+        <div className="flex shrink-0 touch-none items-center justify-between border-b border-[#E5D3B3] bg-white px-4 py-3.5">
+          <span className="text-base font-extrabold tracking-tight text-[#4B004B]">
+            {isBn ? 'মেনু' : 'Menu'}
+          </span>
           <button
             type="button"
             onClick={closeAll}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Close menu"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EFE1C6] bg-[#FAF8F4] text-[#4B004B] transition hover:border-[#830283] hover:bg-[#FAF0FF] active:scale-95"
+            aria-label={isBn ? 'মেনু বন্ধ করুন' : 'Close menu'}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Drawer body */}
-        <div className="flex-1 overflow-y-auto">
-          {/* Categories */}
-          <div className="border-b border-border/40 p-3">
+        {/* Drawer Body — strictly self-contained vertical scroll with overscroll trap */}
+        <div
+          ref={drawerScrollRef}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y pb-[calc(2rem+env(safe-area-inset-bottom,0px))]"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          {/* Categories Drawer trigger — right on spot in Menu Bar on Phone view */}
+          <div className="border-b border-[#EFE1C6] p-3 md:hidden" data-ob-menu-categories="1">
             <button
               type="button"
               onClick={() => setMegaMobile(true)}
-              className="flex min-h-[48px] w-full items-center gap-3 rounded-xl bg-primary/[0.08] px-4 py-3 text-left font-semibold text-foreground transition-colors hover:bg-primary/[0.14] active:bg-primary/20"
+              className="flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-[#E5C5E8] bg-white px-3.5 py-2.5 text-left font-bold text-[#4B004B] shadow-sm transition hover:border-[#830283] hover:bg-[#FAF5FF] active:scale-[0.98]"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3E8FF] text-[#830283]">
                 <LayoutGrid className="h-4 w-4" />
               </span>
-              <span className="flex-1">{t('categories')}</span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              <span className="flex-1 text-sm">{t('categories')}</span>
+              <ChevronRight className="h-4 w-4 text-[#830283]" />
             </button>
           </div>
 
-          {/* Quick nav links */}
+          {/* Explore Store Links — clean & focused */}
           <div className="p-3">
-            <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Navigate
+            <p className="mb-2 px-2 text-[11px] font-extrabold uppercase tracking-wider text-[#830283]">
+              {isBn ? 'এক্সপ্লোর করুন' : 'Explore Store'}
             </p>
-            <nav className="space-y-0.5">
-              {([
-                { href: `/${locale}`,                         label: t('home'),         Icon: null,       emoji: '🏠' },
-                { href: `/${locale}/products/top-trending`,   label: tp('topTrending'),  Icon: TrendingUp, emoji: null },
-                { href: `/${locale}/products/best-rated`,     label: tp('bestRated'),    Icon: Star,       emoji: null },
-                { href: `/${locale}/products/most-sold`,      label: tp('mostSold'),     Icon: ShoppingBag, emoji: null },
-                { href: `/${locale}/products`,                label: tp('pageTitle'),    Icon: Package,    emoji: null },
-                { href: `/${locale}/products/top-brands`,     label: 'Top Brands',      Icon: Star,       emoji: null },
-                { href: `/${locale}/wholesale`,               label: t('wholesaleHub'), Icon: null,       emoji: '🏪' },
-              ] as const).map((link) => {
+            <nav className="space-y-1">
+              {[
+                { href: `/${locale}`, label: t('home'), Icon: Home, badgeBg: 'bg-[#F3E8FF] text-[#6B21A8]' },
+                { href: `/${locale}/products`, label: tp('pageTitle'), Icon: Package, badgeBg: 'bg-[#EDE9FE] text-[#4B004B]' },
+                { href: `/${locale}/flash-deals`, label: isBn ? 'ফ্ল্যাশ ডিল' : 'Flash Deals', Icon: Sparkles, badgeBg: 'bg-[#FFEDD5] text-[#EA580C]' },
+                { href: `/${locale}/blog`, label: isBn ? 'ব্লুমিং ব্লগ' : 'Blooming Blog', Icon: BookOpen, badgeBg: 'bg-[#FCE7F3] text-[#BE185D]' },
+                { href: `/${locale}/order-tracking`, label: isBn ? 'অর্ডার ট্র্যাক করুন' : 'Track Order', Icon: Truck, badgeBg: 'bg-[#DCFCE7] text-[#15803D]' },
+                { href: `/${locale}/support`, label: isBn ? 'সাপোর্ট সেন্টার' : 'Support Center', Icon: Headphones, badgeBg: 'bg-[#E0F2FE] text-[#0369A1]' },
+              ].map((link) => {
                 const isActive = pathname === link.href;
                 return (
                   <Link
-                    key={link.href + link.label}
+                    key={link.href}
                     href={link.href}
                     onClick={closeAll}
                     className={cn(
-                      'flex min-h-[48px] items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors active:scale-[0.98]',
+                      'flex min-h-[46px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-all active:scale-[0.98]',
                       isActive
-                        ? 'bg-primary/10 font-semibold text-primary'
-                        : 'text-foreground hover:bg-accent',
+                        ? 'bg-[#4B004B] text-white shadow-sm'
+                        : 'text-[#201428] hover:bg-white hover:shadow-sm',
                     )}
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-base leading-none">
-                      {link.Icon ? <link.Icon className="h-4 w-4" /> : link.emoji}
+                    <span
+                      className={cn(
+                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                        isActive ? 'bg-white/20 text-[#FDE047]' : link.badgeBg,
+                      )}
+                    >
+                      <link.Icon className="h-4 w-4" />
                     </span>
                     <span className="flex-1">{link.label}</span>
-                    {isActive
-                      ? <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                      : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
-                    }
+                    <ChevronRight className={cn('h-4 w-4 shrink-0', isActive ? 'text-[#F2E4C6]' : 'text-[#9b84a8]')} />
                   </Link>
                 );
               })}
+
+              <LiveChatLink
+                href={`/${locale}/chat`}
+                onOpen={closeAll}
+                className="flex min-h-[46px] w-full items-center gap-3 rounded-xl border border-[#F0B9D6] bg-white px-3 py-2 text-left text-sm font-bold text-[#830283] transition hover:border-[#D9266E] hover:bg-[#FDF2F8]"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FCE7F3] text-[#D9266E]">
+                  <MessageCircle className="h-4 w-4" />
+                </span>
+                <span className="flex-1">{t('chat')}</span>
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200" />
+              </LiveChatLink>
             </nav>
           </div>
 
-          {/* Account section */}
-          <div className="border-t border-border/40 p-3">
-            <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Account
+          {/* Account Section — includes Wishlist for logged-in customers only */}
+          <div className="border-t border-[#EFE1C6] p-3">
+            <p className="mb-2 px-2 text-[11px] font-extrabold uppercase tracking-wider text-[#830283]">
+              {t('account')}
             </p>
             {isAuthenticated ? (
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 <Link
                   href={`/${locale}/account`}
                   onClick={closeAll}
-                  className="flex min-h-[48px] items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent active:scale-[0.98]"
+                  className="flex min-h-[46px] items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-bold text-[#201428] shadow-sm transition hover:bg-[#FAF0FF]"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-base">👤</span>
-                  <span className="flex-1">{user?.name?.split(' ')[0] ?? t('account')}</span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+                  <UserAvatar src={user?.profileImage} className="h-8 w-8 ring-2 ring-[#C9A86A]" iconClassName="h-4 w-4 text-[#4B004B]" />
+                  <span className="flex-1 truncate">{user?.name || t('account')}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#9b84a8]" />
                 </Link>
                 <Link
                   href={`/${locale}/account/orders`}
                   onClick={closeAll}
-                  className="flex min-h-[48px] items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent active:scale-[0.98]"
+                  className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-[#201428] transition hover:bg-white"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-base">📋</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#4B004B]">
+                    <ShoppingBag className="h-4 w-4" />
+                  </span>
                   <span className="flex-1">{t('orders')}</span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#9b84a8]" />
+                </Link>
+                <Link
+                  href={`/${locale}/account/wishlist`}
+                  onClick={closeAll}
+                  className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-[#201428] transition hover:bg-white"
+                  data-ob-menu-wishlist="1"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFE4E6] text-[#E11D48]">
+                    <Heart className="h-4 w-4" />
+                  </span>
+                  <span className="flex-1">{ta('wishlist')}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#9b84a8]" />
+                </Link>
+                <Link
+                  href={`/${locale}/account/points`}
+                  onClick={closeAll}
+                  className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-[#201428] transition hover:bg-white"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#D97706]">
+                    <Gift className="h-4 w-4" />
+                  </span>
+                  <span className="flex-1">{t('obPoints')}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#9b84a8]" />
                 </Link>
                 <Link
                   href={`/${locale}/tickets`}
                   onClick={closeAll}
-                  className="flex min-h-[48px] items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent active:scale-[0.98]"
+                  className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-[#201428] transition hover:bg-white"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FCE7F3] text-[#BE185D]">
                     <Ticket className="h-4 w-4" />
                   </span>
                   <span className="flex-1">{t('tickets')}</span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#9b84a8]" />
                 </Link>
                 <button
                   type="button"
@@ -358,36 +754,55 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                     closeAll();
                     router.push(`/${locale}`);
                   }}
-                  className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 active:scale-[0.98]"
+                  className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-[#DC2626] transition hover:bg-red-50"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-destructive/10">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100 text-[#DC2626]">
                     <LogOut className="h-4 w-4" />
                   </span>
-                  <span className="flex-1">{t('logout')}</span>
+                  <span className="flex-1 text-left">{t('logout')}</span>
                 </button>
               </div>
             ) : (
               <button
                 type="button"
-                onClick={() => { closeAll(); setLoginDialogOpen(true); }}
-                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground shadow-soft transition-all hover:brightness-110 active:scale-[0.98]"
+                onClick={() => {
+                  closeAll();
+                  setLoginDialogOpen(true);
+                }}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#F2E4C6]/60 px-4 py-3 text-sm font-extrabold text-white shadow-[0_10px_24px_-8px_rgba(131,2,131,0.55)] transition hover:brightness-110 active:scale-[0.98]"
+                style={{
+                  background: 'linear-gradient(100deg, #4B004B 0%, #830283 52%, #D9266E 100%)',
+                }}
               >
-                <User className="h-4 w-4" />
-                {t('login')} / {t('register')}
+                <User className="h-4 w-4 text-[#FDE047]" />
+                <span>
+                  {signInLabel} / {t('register')}
+                </span>
               </button>
             )}
           </div>
 
-          {/* Language */}
-          <div className="border-t border-border/40 p-3">
+          {/* Blooming Buy Mobile App Download Card (Live-Synced with Admin CRM Settings) */}
+          <div className="border-t border-[#EFE1C6] p-3">
+            <AppStoreBadges
+              variant="compact"
+              titleEn="Get the Blooming Buy App"
+              titleBn="ব্লুমিং বাই অ্যাপ ডাউনলোড করুন"
+              subtitleEn="Instant flash deals & live order tracking on your phone."
+              subtitleBn="ফোনেই দ্রুত শপিং ও লাইভ অর্ডার ট্র্যাকিং পান।"
+            />
+          </div>
+
+          {/* Language Switcher */}
+          <div className="border-t border-[#EFE1C6] p-3">
             <LanguageSelect className="w-full justify-between" />
           </div>
         </div>
       </div>
 
-      {/* Category full-screen sheet */}
+      {/* Category Full-Screen Mobile Sheet (if invoked programmatically) */}
       {megaMobile && (
-        <div className="fixed inset-0 z-[62] md:hidden">
+        <div className="fixed inset-0 z-[70] md:hidden">
           <CategoryMegaMenu
             desktopOpen={false}
             onDesktopOpenChange={() => {}}

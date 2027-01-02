@@ -109,7 +109,7 @@
     "backHome": "হোমে ফিরুন"
   },
   "footer": {
-    "business": "আইনি বিজ্ঞপ্তি ও ব্লগ",
+    "business": "আইনি তথ্য ও সহায়তা",
     "payWith": "আমরা গ্রহণ করি",
     "featured": "ফিচার্ড পণ্য",
     "topTrending": "ট্রেন্ডিং পণ্য",
@@ -127,6 +127,7 @@
     "returnsRefunds": "রিটার্ন ও রিফান্ড",
     "supportTickets": "সাপোর্ট টিকিট",
     "whyOceanBazar": "কেন Blooming Buy",
+    "bloomingBlog": "ব্লুমিং ব্লগ",
     "businessInquiries": "ব্যবসায়িক যোগাযোগ",
     "contactUs": "যোগাযোগ"
   },
@@ -397,7 +398,7 @@
     "lineService": "সেবা চার্জ",
     "linePaymentFee": "অনলাইন পেমেন্ট ফি (২.৫%)",
     "lineSavings": "আপনার সাশ্রয়",
-    "totalDue": "প্রদেয় মোট",
+    "totalDue": "মোট পরিমাণ",
     "deliveryEstimate": "আনুমানিক ডেলিভারি: ২–৫ কর্মদিন (ঢাকার বাইরে বেশি সময় লাগতে পারে)।",
     "couponBox": "প্রোমো কোড",
     "couponPlaceholder": "কোড লিখুন",

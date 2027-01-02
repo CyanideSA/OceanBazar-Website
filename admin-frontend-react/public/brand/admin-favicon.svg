@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bbAdminBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#36003A" />
+      <stop offset="55%" stop-color="#5B0060" />
+      <stop offset="100%" stop-color="#240028" />
+    </linearGradient>
+    <linearGradient id="bbAdminGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E6BF" />
+      <stop offset="50%" stop-color="#D9B46F" />
+      <stop offset="100%" stop-color="#B98E44" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bbAdminBg)" stroke="url(#bbAdminGold)" stroke-width="3" />
+  <rect x="7" y="7" width="50" height="50" rx="11" fill="none" stroke="rgba(230,194,122,0.32)" stroke-width="1.2" />
+  <!-- Admin console monogram "BB" in warm champagne gold -->
+  <text x="32" y="40" text-anchor="middle" font-family="Georgia, 'Playfair Display', serif" font-weight="700" font-size="27" letter-spacing="-1" fill="url(#bbAdminGold)">BB</text>
+  <!-- Distinct Admin Console corner indicator badge -->
+  <circle cx="51" cy="13" r="6" fill="#10B981" stroke="#36003A" stroke-width="2.5" />
+</svg>

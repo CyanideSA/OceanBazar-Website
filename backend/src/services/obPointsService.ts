@@ -37,25 +37,46 @@ async function getLedgerSum(userId: string): Promise<number> {
 }
 
 /**
- * Earned points stay non-redeemable until the return window ends
- * (7 days after delivery) and there is no open return / refund.
- * Returns the sum of immature earn points (for pendingPoints display).
+ * Earned points from orders stay pending until the order is delivered
+ * (or while an open return/refund request is in progress).
+ * Orders that are cancelled, returned, refunded, or already clawed back
+ * are NEVER counted as pending/held (prevents double-subtraction).
  */
 export async function getHeldEarnPoints(userId: string, now: Date = new Date()): Promise<number> {
-  const earns = await prisma.obPointsLedger.findMany({
-    where: { userId, type: 'earn', orderId: { not: null } },
-    select: { points: true, orderId: true },
-  });
+  const [earns, clawbacks] = await Promise.all([
+    prisma.obPointsLedger.findMany({
+      where: { userId, type: 'earn', orderId: { not: null } },
+      select: { points: true, orderId: true },
+    }),
+    prisma.obPointsLedger.findMany({
+      where: { userId, note: { startsWith: CLAWBACK_NOTE_PREFIX }, orderId: { not: null } },
+      select: { orderId: true },
+    }),
+  ]);
   if (!earns.length) return 0;
 
-  const rules = await getActiveObPointsRules();
-  const matureIds = await getMatureOrderIds(
-    [...new Set(earns.map((e) => e.orderId!).filter(Boolean))],
-    now,
-    rules.returnWindowDays,
-  );
+  const clawedBackIds = new Set(clawbacks.map((c) => c.orderId!).filter(Boolean));
+  const activeEarns = earns.filter((e) => e.orderId && !clawedBackIds.has(e.orderId));
+  if (!activeEarns.length) return 0;
+
+  const orderIds = [...new Set(activeEarns.map((e) => e.orderId!))];
+  const [orders, matureIds] = await Promise.all([
+    prisma.order.findMany({
+      where: { id: { in: orderIds } },
+      select: { id: true, status: true, paymentStatus: true },
+    }),
+    getMatureOrderIds(orderIds, now),
+  ]);
+  const orderMap = new Map(orders.map((o) => [o.id, o]));
+
   let held = 0;
-  for (const earn of earns) {
+  for (const earn of activeEarns) {
+    const o = orderMap.get(earn.orderId!);
+    if (!o) continue;
+    // Cancelled/returned/refunded orders are already reversed or void — do not hold them
+    if (o.status === 'cancelled' || o.status === 'returned' || o.paymentStatus === 'refunded') {
+      continue;
+    }
     if (!matureIds.has(earn.orderId!)) held += earn.points;
   }
   return held;
@@ -63,20 +84,15 @@ export async function getHeldEarnPoints(userId: string, now: Date = new Date()):
 
 async function getMatureOrderIds(
   orderIds: string[],
-  now: Date = new Date(),
-  returnWindowDays = RETURN_WINDOW_DAYS,
+  _now: Date = new Date(),
+  _returnWindowDays = RETURN_WINDOW_DAYS,
 ): Promise<Set<string>> {
   if (!orderIds.length) return new Set();
 
-  const [orders, deliveredEvents, openReturns] = await Promise.all([
+  const [orders, openReturns] = await Promise.all([
     prisma.order.findMany({
       where: { id: { in: orderIds } },
-      select: { id: true, status: true, paymentStatus: true, updatedAt: true },
-    }),
-    prisma.orderTimeline.findMany({
-      where: { orderId: { in: orderIds }, status: 'delivered' },
-      orderBy: { createdAt: 'asc' },
-      select: { orderId: true, createdAt: true },
+      select: { id: true, status: true, paymentStatus: true },
     }),
     prisma.return_requests.findMany({
       where: { order_id: { in: orderIds }, status: { in: OPEN_RETURN_STATUSES } },
@@ -84,12 +100,7 @@ async function getMatureOrderIds(
     }),
   ]);
 
-  const deliveredAt = new Map<string, Date>();
-  for (const ev of deliveredEvents) {
-    if (!deliveredAt.has(ev.orderId)) deliveredAt.set(ev.orderId, ev.createdAt);
-  }
   const openReturnOrders = new Set(openReturns.map((r) => r.order_id));
-  const windowMs = returnWindowDays * 24 * 60 * 60 * 1000;
   const mature = new Set<string>();
 
   for (const order of orders) {
@@ -101,9 +112,8 @@ async function getMatureOrderIds(
       continue;
     }
     if (openReturnOrders.has(order.id)) continue;
-    if (order.status !== 'delivered') continue;
-    const delivered = deliveredAt.get(order.id) ?? order.updatedAt;
-    if (now.getTime() - delivered.getTime() >= windowMs) {
+    // As soon as delivery completes (COD or paid), Bloom Points reflect immediately!
+    if (order.status === 'delivered') {
       mature.add(order.id);
     }
   }
@@ -113,40 +123,16 @@ async function getMatureOrderIds(
 /**
  * Redeemable balance:
  * - All non-earn ledger rows count immediately (redeem / adjust / expire)
- * - Earn rows count only after the return window matures
- * This avoids double-counting clawback adjusts against immature earns.
+ * - Earn rows linked to an order count immediately once the order is delivered
+ *   (and not returned/cancelled/refunded or under an open return request).
+ * - Clawed-back / reversed order earns are netted cleanly with their negative adjust row.
  */
 export async function getBalance(userId: string): Promise<number> {
-  const entries = await prisma.obPointsLedger.findMany({
-    where: { userId },
-    select: { type: true, points: true, orderId: true },
-  });
-  const earnOrderIds = [
-    ...new Set(
-      entries
-        .filter((e) => e.type === 'earn' && e.orderId)
-        .map((e) => e.orderId!),
-    ),
-  ];
-  const rules = await getActiveObPointsRules();
-  const matureIds = await getMatureOrderIds(earnOrderIds, new Date(), rules.returnWindowDays);
-  let balance = 0;
-  let held = 0;
-  let ledgerSum = 0;
-  for (const e of entries) {
-    ledgerSum += e.points;
-    if (e.type !== 'earn') {
-      balance += e.points;
-      continue;
-    }
-    if (!e.orderId || matureIds.has(e.orderId)) {
-      balance += e.points;
-    } else {
-      held += e.points;
-    }
-  }
-  balance = Math.max(0, balance);
-  return balance;
+  const [ledgerSum, held] = await Promise.all([
+    getLedgerSum(userId),
+    getHeldEarnPoints(userId),
+  ]);
+  return Math.max(0, ledgerSum - held);
 }
 
 export async function getUserTierInfo(userId: string) {
@@ -264,7 +250,7 @@ export async function reversePointsForOrder(
         type: 'adjust',
         points: -clawbackPoints,
         orderId,
-        note: `${CLAWBACK_NOTE_PREFIX} reverse ${clawbackPoints} earned OB for order ${orderId}${opts?.reason ? ` (${opts.reason})` : ''}`,
+        note: `${CLAWBACK_NOTE_PREFIX} reverse ${clawbackPoints} earned Bloom Points for order ${orderId}${opts?.reason ? ` (${opts.reason})` : ''}`,
       },
     });
   }
@@ -276,7 +262,7 @@ export async function reversePointsForOrder(
         type: 'adjust',
         points: restorePoints,
         orderId,
-        note: `${RESTORE_NOTE_PREFIX} return ${restorePoints} redeemed OB for order ${orderId}`,
+        note: `${RESTORE_NOTE_PREFIX} return ${restorePoints} redeemed Bloom Points for order ${orderId}`,
       },
     });
   }

@@ -7,6 +7,7 @@ import multer from 'multer';
 import { v4 as uuidv4 } from 'uuid';
 import { v2 as cloudinary } from 'cloudinary';
 import { requireAdmin, requireRole } from '../../middleware/auth';
+import { canViewProfitAndFinance } from '../../middleware/rbac';
 import { adminOrderListingLimiter, adminMutationLimiter } from '../../middleware/rateLimiter';
 import { generateEntityId, generateTrackingNumber, generateSlug } from '../../utils/hexId';
 import { invalidateStorefrontCatalogCache } from '../../cache/cacheMiddleware';
@@ -30,6 +31,9 @@ import teamRouter from './team';
 import auditLogsRouter from './audit-logs';
 import globalSettingsRouter from './global-settings';
 import trustBadgesAdminRouter from './trust-badges';
+import blogAdminRouter from './blog';
+import mobileAdminRouter from './mobile';
+import referralsAdminRouter from './referrals';
 import analyticsRouter from './analytics';
 import financeRouter from './finance';
 import codOtpRouter from './cod-otp';
@@ -45,7 +49,8 @@ import communicationsRouter from './communications';
 import integrationsRouter from './integrations';
 import clientErrorsAdminRouter from './client-errors';
 import warehousesRouter from './warehouses';
-import { isCustomerOrderStatus, isRecommendedTransition } from '../../services/orderStatusRules';
+import growthOpsAdminRouter from './growth-ops';
+import { isCustomerOrderStatus, isFulfillmentStatus, isRecommendedTransition } from '../../services/orderStatusRules';
 import { refreshProductReviewStats } from '../../services/reviewService';
 import { routeParam } from '../../utils/params';
 import { emitAdminEvent, emitToRoom, emitToUser, emitBroadcast } from '../../lib/adminEvents';
@@ -71,6 +76,7 @@ import { requireAdminPolicy } from '../../middleware/adminPolicy';
 import { recordAdminAudit } from '../../lib/adminAudit';
 import { requireAdminReauth, signReauthToken } from '../../middleware/adminReauth';
 import { notifyCustomer } from '../../services/customerNotify';
+import { syncOrderLifecycleEffects, RECOGNIZED_REVENUE_WHERE, SETTLED_REVENUE_WHERE } from '../../services/orderLifecycleService';
 
 const router = Router();
 const enforceAdminPolicy = requireAdminPolicy();
@@ -1031,6 +1037,9 @@ router.use('/team', requireAdmin, teamRouter);
 router.use('/audit-logs', requireAdmin, auditLogsRouter);
 router.use('/global-settings', requireAdmin, globalSettingsRouter);
 router.use('/trust-badges', requireAdmin, trustBadgesAdminRouter);
+router.use('/blog', requireAdmin, blogAdminRouter);
+router.use('/mobile', requireAdmin, mobileAdminRouter);
+router.use('/referrals', requireAdmin, referralsAdminRouter);
 router.use('/analytics', requireAdmin, analyticsRouter);
 router.use('/finance', financeRouter);
 router.use('/cod-otp', codOtpRouter); // auth handled inside per-route (requireAdmin)
@@ -1042,6 +1051,7 @@ router.use('/intelligence', requireAdmin, intelligenceRouter);
 router.use('/marketing', requireAdmin, marketingRouter);
 router.use('/meta', requireAdmin, metaAdminRouter);
 router.use('/ads', requireAdmin, adsAdminRouter);
+router.use('/growth-ops', requireAdmin, growthOpsAdminRouter);
 router.use('/communications', requireAdmin, communicationsRouter);
 router.use('/integrations', requireAdmin, integrationsRouter);
 router.use('/client-errors', requireAdmin, clientErrorsAdminRouter);
@@ -1053,9 +1063,9 @@ router.use('/warehouses', requireAdmin, warehousesRouter);
 
 router.get('/live/snapshot', requireAdmin, async (_req: Request, res: Response) => {
   const [totalOrders, totalRevenue, pendingVerificationRevenue, totalUsers, pendingOrders, activeChats, openTickets, pendingReturns] = await Promise.all([
-    prisma.order.count(),
-    prisma.order.aggregate({ _sum: { total: true }, where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } } }),
-    prisma.order.aggregate({ _sum: { total: true }, where: { paymentStatus: { in: ['under_verification', 'pending_verification'] } } }),
+    prisma.order.count({ where: { deletedAt: null } }),
+    prisma.order.aggregate({ _sum: { total: true }, where: SETTLED_REVENUE_WHERE }),
+    prisma.order.aggregate({ _sum: { total: true }, where: { deletedAt: null, status: { notIn: ['cancelled', 'returned'] }, paymentStatus: { in: ['under_verification', 'pending_verification'] } } }),
     prisma.user.count(),
     prisma.order.count({ where: { status: 'pending' } }),
     prisma.chat_sessions.count({ where: { is_active: true } }),
@@ -1125,10 +1135,10 @@ router.get('/live/stream', async (req: Request, res: Response) => {
   const send = async () => {
     try {
       const [totalOrders, totalRevenue, totalUsers, pendingOrders, activeChats, openTickets, pendingReturns] = await Promise.all([
-        prisma.order.count(),
+        prisma.order.count({ where: { deletedAt: null } }),
         prisma.order.aggregate({
           _sum: { total: true },
-          where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } },
+          where: SETTLED_REVENUE_WHERE,
         }),
         prisma.user.count(),
         prisma.order.count({ where: { status: 'pending' } }),
@@ -1150,23 +1160,31 @@ router.get('/live/stream', async (req: Request, res: Response) => {
 // unmatched paths can fall through to the Java coreApiProxy (which returns
 // {"detail":"Invalid admin token"} and triggers CRM logout via the axios 401 interceptor).
 router.get('/overview', requireAdmin, async (_req, res: Response) => {
-  const [totalOrders, totalRevenue, totalUsers, pendingTickets, totalProducts] = await Promise.all([
-    prisma.order.count(),
+  const [totalOrders, totalRevenue, grossOrderValue, totalUsers, pendingTickets, totalProducts, lowStockCount] = await Promise.all([
+    prisma.order.count({ where: { deletedAt: null } }),
     prisma.order.aggregate({
       _sum: { total: true },
-      where: { paymentStatus: { in: ['paid', 'under_verification', 'pending_verification'] } },
+      where: SETTLED_REVENUE_WHERE,
+    }),
+    prisma.order.aggregate({
+      _sum: { total: true },
+      where: { deletedAt: null, status: { notIn: ['cancelled', 'returned'] }, paymentStatus: { not: 'refunded' } },
     }),
     prisma.user.count(),
     prisma.ticket.count({ where: { status: { in: ['open', 'in_progress'] } } }),
     prisma.product.count({ where: { status: { in: ['active', 'published'] } } }),
+    prisma.product.count({ where: { status: { not: 'deleted' }, stock: { lt: 10 } } }),
   ]);
   res.json({
     totalOrders,
     totalRevenue: Number(totalRevenue._sum.total ?? 0),
+    grossOrderValue: Number(grossOrderValue._sum.total ?? 0),
     totalUsers,
+    totalCustomers: totalUsers,
     pendingTickets,
     totalProducts,
     publishedProducts: totalProducts,
+    lowStockCount,
   });
 });
 
@@ -1311,8 +1329,25 @@ router.get('/products', requireAdmin, async (req: Request, res: Response) => {
   if (search) {
     where.OR = [
       { titleEn: { contains: search, mode: 'insensitive' } },
+      { titleBn: { contains: search, mode: 'insensitive' } },
       { sku: { contains: search, mode: 'insensitive' } },
       { id: { contains: search, mode: 'insensitive' } },
+      { brand: { contains: search, mode: 'insensitive' } },
+      { brandRelation: { nameEn: { contains: search, mode: 'insensitive' } } },
+      { brandRelation: { nameBn: { contains: search, mode: 'insensitive' } } },
+      {
+        productTags: {
+          some: {
+            tags: {
+              OR: [
+                { name_en: { contains: search, mode: 'insensitive' } },
+                { name_bn: { contains: search, mode: 'insensitive' } },
+                { slug: { contains: search, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
+      },
     ];
   }
 
@@ -1336,7 +1371,7 @@ router.get('/products', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
+router.post('/products', requireAdmin, requireRole('super_admin', 'admin', 'moderator'), async (req: Request, res: Response) => {
   const data = req.body as Record<string, unknown>;
   const newId = generateEntityId();
   const categoryId = typeof data.categoryId === 'string' && data.categoryId.trim() ? data.categoryId.trim() : null;
@@ -1348,6 +1383,22 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         return;
       }
     }
+    const compareAtVal =
+      data.compareAt != null && Number.isFinite(Number(data.compareAt))
+        ? Number(data.compareAt)
+        : data.compareAtPrice != null && Number.isFinite(Number(data.compareAtPrice))
+          ? Number(data.compareAtPrice)
+          : null;
+    const rawAssets: Array<{ url: string; assetType?: string; isPrimary?: boolean; sortOrder?: number }> = Array.isArray(data.productAssets)
+      ? (data.productAssets as Array<{ url: string; assetType?: string; isPrimary?: boolean; sortOrder?: number }>).filter((a) => a && typeof a.url === 'string' && a.url.trim())
+      : Array.isArray(data.images)
+        ? (data.images as unknown[])
+            .map((img, i) => {
+              const url = typeof img === 'string' ? img : String((img as { url?: string })?.url || '');
+              return { url: url.trim(), assetType: 'image', isPrimary: i === 0, sortOrder: i };
+            })
+            .filter((a) => a.url.length > 0)
+        : [];
     const product = await prisma.product.create({
       data: {
         id: newId,
@@ -1358,10 +1409,25 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
         brand: data.brand as string | undefined,
         brandId: (data.brandId as string) || undefined,
         brandLogoUrl: data.brandLogoUrl as string | undefined,
-        sku: data.sku as string | undefined,
-        pricingMode: (data.pricingMode as string) || 'tiered',
+        sku:
+          typeof data.sku === 'string' && data.sku.trim()
+            ? data.sku.trim()
+            : `BB-${(String(data.titleEn || 'PRD').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'PRD')}-${newId}`,
+        pricingMode: (data.pricingMode as string) || 'non_tiered',
         moq: (data.moq as number) || 1,
         stock: (data.stock as number) || 0,
+        ...(canViewProfitAndFinance(req.admin?.role) && data.costPrice != null && Number.isFinite(Number(data.costPrice))
+          ? { costPrice: Number(data.costPrice) }
+          : {}),
+        ...(data.lowStockThreshold != null && Number.isFinite(Number(data.lowStockThreshold))
+          ? { lowStockThreshold: Math.max(0, Math.floor(Number(data.lowStockThreshold))) }
+          : {}),
+        ...(data.weight != null && Number.isFinite(Number(data.weight)) ? { weight: Number(data.weight) } : {}),
+        ...(typeof data.weightUnit === 'string' && data.weightUnit.trim() ? { weightUnit: data.weightUnit.trim() } : {}),
+        ...(typeof data.seoTitle === 'string' ? { seoTitle: data.seoTitle } : {}),
+        ...(typeof data.seoDescription === 'string' ? { seoDescription: data.seoDescription } : {}),
+        ...(data.specifications != null ? { specifications: data.specifications as any } : {}),
+        ...(data.attributesExtra != null ? { attributesExtra: data.attributesExtra as any } : {}),
         status: (data.status as 'active' | 'draft' | 'archived') || 'draft',
         isFeatured: Boolean(data.isFeatured),
         isBestSeller: Boolean(data.isBestSeller),
@@ -1373,18 +1439,33 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
               },
             }
           : {}),
+        ...(rawAssets.length > 0
+          ? {
+              productAssets: {
+                create: rawAssets.map((a, idx) => ({
+                  url: a.url,
+                  assetType: a.assetType || 'image',
+                  isPrimary: a.isPrimary ?? idx === 0,
+                  sortOrder: a.sortOrder ?? idx,
+                })),
+              },
+            }
+          : {}),
         pricing: {
           create: [
             {
               customerType: 'retail',
               price: Number.isFinite(Number(data.retailPrice)) ? Number(data.retailPrice) : 0,
-              compareAt: data.compareAt != null && Number.isFinite(Number(data.compareAt)) ? Number(data.compareAt) : null,
+              compareAt: compareAtVal,
               tier1MinQty: null,
               tier1Discount: null,
               tier2MinQty: null,
               tier2Discount: null,
               tier3MinQty: null,
               tier3Discount: null,
+              ...(Array.isArray((data.retail as any)?.tierBands) && (data.retail as any).tierBands.length > 0
+                ? { tierBands: (data.retail as any).tierBands }
+                : {}),
             },
             ...(data.wholesalePrice != null
               ? [
@@ -1398,14 +1479,55 @@ router.post('/products', requireAdmin, requireRole('super_admin', 'admin'), asyn
                     tier2Discount: null,
                     tier3MinQty: null,
                     tier3Discount: null,
+                    ...(Array.isArray((data.wholesale as any)?.tierBands) && (data.wholesale as any).tierBands.length > 0
+                      ? { tierBands: (data.wholesale as any).tierBands }
+                      : {}),
                   },
                 ]
               : []),
           ],
         },
       },
-      include: { pricing: true, productCategories: true },
+      include: { pricing: true, productCategories: true, productAssets: { orderBy: { sortOrder: 'asc' } } },
     });
+    // Attach search tags (by IDs or tag names)
+    if (Array.isArray(data.tagIds) && data.tagIds.length > 0) {
+      try {
+        const ids = (data.tagIds as unknown[]).map((x) => Number(x)).filter((n) => Number.isFinite(n));
+        if (ids.length) {
+          await prismaAny.productTag.createMany({
+            data: ids.map((tagId) => ({ productId: newId, tagId })),
+            skipDuplicates: true,
+          });
+        }
+      } catch { /* non-fatal */ }
+    } else if (Array.isArray(data.tags) && data.tags.length > 0) {
+      try {
+        for (const rawTag of data.tags as unknown[]) {
+          const tagName = String(typeof rawTag === 'string' ? rawTag : (rawTag as { name?: string })?.name || '').trim();
+          if (!tagName) continue;
+          const slug = generateSlug(tagName) || tagName.toLowerCase().replace(/\s+/g, '-');
+          const tagRow = await prisma.tags.upsert({
+            where: { slug },
+            update: {},
+            create: { name_en: tagName, name_bn: tagName, slug },
+          });
+          await prismaAny.productTag.create({ data: { productId: newId, tagId: tagRow.id } }).catch(() => {});
+        }
+      } catch { /* non-fatal */ }
+    }
+    // Attach trust badges if supplied
+    if (Array.isArray(data.trustBadgeIds) && data.trustBadgeIds.length > 0) {
+      try {
+        const badgeIds = (data.trustBadgeIds as unknown[]).map((b) => String(b).trim()).filter(Boolean);
+        if (badgeIds.length) {
+          await prismaAny.productTrustBadge.createMany({
+            data: badgeIds.map((badgeId, sortOrder) => ({ productId: newId, badgeId, sortOrder })),
+            skipDuplicates: true,
+          });
+        }
+      } catch { /* non-fatal */ }
+    }
     // Keep legacy products.category_id in sync when the column still exists (NOT NULL historically caused 502).
     if (categoryId) {
       try {
@@ -1652,39 +1774,53 @@ router.post('/categories', requireAdmin, requireRole('super_admin', 'admin'), as
 const EXPLORER_PRODUCT_STATUSES = ['active', 'draft', 'suspended'] as const;
 const MAX_CATEGORY_TREE_DEPTH = 5;
 
-async function getCategoryCountMaps(categoryIds?: string[]) {
-  const productWhere = {
-    product: { status: { in: [...EXPLORER_PRODUCT_STATUSES] } },
-    ...(categoryIds?.length ? { categoryId: { in: categoryIds } } : {}),
-  };
-
-  const [childCounts, productCounts] = await Promise.all([
-    prisma.category.groupBy({
-      by: ['parentId'],
-      where: {
-        parentId: { not: null },
-        ...(categoryIds?.length ? { parentId: { in: categoryIds } } : {}),
-      },
-      _count: { id: true },
-    }),
+async function getCategoryCountMaps(_categoryIds?: string[]) {
+  const [allCategories, productCounts] = await Promise.all([
+    prisma.category.findMany({ select: { id: true, parentId: true } }),
     prisma.productCategoryMap.groupBy({
       by: ['categoryId'],
-      where: productWhere,
+      where: {
+        product: { status: { in: [...EXPLORER_PRODUCT_STATUSES] } },
+      },
       _count: { productId: true },
     }),
   ]);
 
+  const childrenByParent = new Map<string, string[]>();
+  for (const cat of allCategories) {
+    if (cat.parentId) {
+      if (!childrenByParent.has(cat.parentId)) childrenByParent.set(cat.parentId, []);
+      childrenByParent.get(cat.parentId)!.push(cat.id);
+    }
+  }
+
   const childCountMap = new Map<string, number>();
-  for (const row of childCounts) {
-    if (row.parentId) childCountMap.set(row.parentId, row._count.id);
+  for (const [parentId, kids] of childrenByParent.entries()) {
+    childCountMap.set(parentId, kids.length);
   }
 
-  const productCountMap = new Map<string, number>();
+  const directCountMap = new Map<string, number>();
   for (const row of productCounts) {
-    productCountMap.set(row.categoryId, row._count.productId);
+    directCountMap.set(row.categoryId, row._count.productId);
   }
 
-  return { childCountMap, productCountMap };
+  // Recursive product count (self + all descendant subcategories) so parent folders never display 0 when subcategories have products!
+  const totalProductCountMap = new Map<string, number>();
+  const calcTotal = (id: string, depth = 0): number => {
+    if (totalProductCountMap.has(id)) return totalProductCountMap.get(id)!;
+    if (depth > MAX_CATEGORY_TREE_DEPTH) return directCountMap.get(id) ?? 0;
+    let sum = directCountMap.get(id) ?? 0;
+    for (const kid of childrenByParent.get(id) || []) {
+      sum += calcTotal(kid, depth + 1);
+    }
+    totalProductCountMap.set(id, sum);
+    return sum;
+  };
+  for (const cat of allCategories) {
+    calcTotal(cat.id, 0);
+  }
+
+  return { childCountMap, productCountMap: totalProductCountMap, directCountMap };
 }
 
 function decorateCategoryNode<T extends { id: string; is_leaf?: boolean }>(
@@ -1733,13 +1869,27 @@ async function enrichSubfolders<T extends { id: string; is_leaf?: boolean }>(sub
   return subfolders.map((folder) => decorateCategoryNode(folder, childCountMap, productCountMap));
 }
 
+function formatExplorerProduct<T extends { productAssets?: any[]; pricing?: any[] }>(p: T) {
+  const assets = Array.isArray(p.productAssets) ? p.productAssets : [];
+  const imageAssets = assets.filter((a) => !a.assetType || a.assetType === 'image');
+  const primary = imageAssets.find((a) => a.isPrimary) || imageAssets[0] || assets[0];
+  const pricingArr = Array.isArray(p.pricing) ? p.pricing : [];
+  const retail = pricingArr.find((r) => r.customerType === 'retail') || pricingArr[0];
+  return {
+    ...p,
+    primaryImage: primary?.url ?? null,
+    retailPrice: retail?.price != null ? Number(retail.price) : null,
+    compareAtPrice: retail?.compareAt != null ? Number(retail.compareAt) : null,
+  };
+}
+
 router.get('/categories/tree', requireAdmin, async (_req: Request, res: Response) => {
   const tree = await buildCategoryTree();
   res.json({ tree });
 });
 
 router.get('/categories/root/contents', requireAdmin, async (_req: Request, res: Response) => {
-  const [rawSubfolders, products] = await Promise.all([
+  const [rawSubfolders, rawProducts] = await Promise.all([
     prisma.category.findMany({
       where: { parentId: null },
       orderBy: { sortOrder: 'asc' },
@@ -1755,15 +1905,22 @@ router.get('/categories/root/contents', requireAdmin, async (_req: Request, res:
     }),
   ]);
   const subfolders = await enrichSubfolders(rawSubfolders);
+  const products = rawProducts.map(formatExplorerProduct);
   res.json({ subfolders, products, brands: [] });
 });
 
 router.get('/categories/:id/breadcrumb', requireAdmin, async (req: Request, res: Response) => {
   const id = routeParam(req.params.id);
-  const crumbs: { id: string; nameEn: string; nameBn: string }[] = [];
+  const crumbs: { id: string; nameEn: string; nameBn: string; imageUrl: string | null; icon: string | null }[] = [];
   let current = await prisma.category.findUnique({ where: { id } });
   while (current) {
-    crumbs.unshift({ id: current.id, nameEn: current.nameEn, nameBn: current.nameBn });
+    crumbs.unshift({
+      id: current.id,
+      nameEn: current.nameEn,
+      nameBn: current.nameBn,
+      imageUrl: current.imageUrl ?? null,
+      icon: current.icon ?? null,
+    });
     if (!current.parentId) break;
     current = await prisma.category.findUnique({ where: { id: current.parentId } });
   }
@@ -1801,7 +1958,7 @@ router.patch('/categories/:id/move', requireAdmin, async (req: Request, res: Res
 router.get('/categories/:id/brands', requireAdmin, async (req: Request, res: Response) => {
   const categoryId = routeParam(req.params.id);
   const products = await prisma.product.findMany({
-    where: { status: 'active', productCategories: { some: { categoryId } }, brand: { not: null } },
+    where: { status: { in: [...EXPLORER_PRODUCT_STATUSES] }, productCategories: { some: { categoryId } }, brand: { not: null } },
     select: {
       brandId: true,
       brand: true,
@@ -1835,9 +1992,9 @@ router.get('/categories/:id/brands/:brandId/products', requireAdmin, async (req:
   const brandParam = decodeURIComponent(String(req.params.brandId));
   const page = parseInt(String(req.query.page || '1'));
   const size = parseInt(String(req.query.size || '50'));
-  const products = await prisma.product.findMany({
+  const rawProducts = await prisma.product.findMany({
     where: {
-      status: 'active',
+      status: { in: [...EXPLORER_PRODUCT_STATUSES] },
       productCategories: { some: { categoryId } },
       OR: [{ brandId: brandParam }, { brand: brandParam }],
     },
@@ -1846,22 +2003,43 @@ router.get('/categories/:id/brands/:brandId/products', requireAdmin, async (req:
     orderBy: { createdAt: 'desc' },
     include: { productAssets: { orderBy: { sortOrder: 'asc' } }, pricing: true },
   });
-  res.json({ products });
+  res.json({ products: rawProducts.map(formatExplorerProduct) });
 });
 
 router.get('/categories/:id/contents', requireAdmin, async (req: Request, res: Response) => {
   const id = routeParam(req.params.id);
   const page = parseInt(String(req.query.page || '1'));
   const size = parseInt(String(req.query.size || '50'));
-  const [rawSubfolders, products] = await Promise.all([
-    prisma.category.findMany({
-      where: { parentId: id },
-      orderBy: { sortOrder: 'asc' },
-    }),
+  const includeDescendants = String(req.query.includeDescendants || '') === '1' || String(req.query.includeDescendants || '') === 'true';
+
+  const rawSubfolders = await prisma.category.findMany({
+    where: { parentId: id },
+    orderBy: { sortOrder: 'asc' },
+  });
+
+  let categoryIdsToMatch = [id];
+  if (includeDescendants && rawSubfolders.length > 0) {
+    const allCats = await prisma.category.findMany({ select: { id: true, parentId: true } });
+    const queue = [id];
+    const visited = new Set<string>([id]);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      for (const c of allCats) {
+        if (c.parentId === cur && !visited.has(c.id)) {
+          visited.add(c.id);
+          queue.push(c.id);
+        }
+      }
+    }
+    categoryIdsToMatch = Array.from(visited);
+  }
+
+  const [subfolders, rawProducts] = await Promise.all([
+    enrichSubfolders(rawSubfolders),
     prisma.product.findMany({
       where: {
         status: { in: [...EXPLORER_PRODUCT_STATUSES] },
-        productCategories: { some: { categoryId: id } },
+        productCategories: { some: { categoryId: { in: categoryIdsToMatch } } },
       },
       skip: (page - 1) * size,
       take: size,
@@ -1869,29 +2047,60 @@ router.get('/categories/:id/contents', requireAdmin, async (req: Request, res: R
       include: { productAssets: { orderBy: { sortOrder: 'asc' } }, pricing: true },
     }),
   ]);
-  const subfolders = await enrichSubfolders(rawSubfolders);
+  const products = rawProducts.map(formatExplorerProduct);
   res.json({ subfolders, products, brands: [] });
 });
 
 // ─── Orders ───────────────────────────────────────────────────────────────────
 
 router.get('/orders', requireAdmin, adminOrderListingLimiter, async (req: Request, res: Response) => {
-  const page = parseInt(String(req.query.page || '1'));
-  const limit = 20;
-  const { status } = req.query as Record<string, string>;
-  const where: any = {};
-  if (status) where.status = status;
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+  const { status, search } = req.query as Record<string, string>;
+  const where: any = { deletedAt: null };
+  if (status === 'hold') {
+    where.onHold = true;
+  } else if (status === 'ready_to_ship') {
+    where.status = { in: ['confirmed', 'processing'] };
+    where.onHold = false;
+  } else if (status && status !== 'all') {
+    where.status = status;
+  }
+  if (search?.trim()) {
+    const q = search.trim();
+    where.OR = [
+      { orderNumber: { contains: q, mode: 'insensitive' } },
+      { id: { contains: q, mode: 'insensitive' } },
+      { user: { name: { contains: q, mode: 'insensitive' } } },
+      { user: { phone: { contains: q, mode: 'insensitive' } } },
+      { user: { email: { contains: q, mode: 'insensitive' } } },
+    ];
+  }
   const [orders, total] = await Promise.all([
     prisma.order.findMany({
       where,
-      include: { user: { select: { name: true, email: true } }, items: true },
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true, userType: true } },
+        items: true,
+        shippingAddress: true,
+        coupon: { select: { code: true } },
+        shipments: true,
+      },
       orderBy: { createdAt: 'desc' },
       skip: (page - 1) * limit,
       take: limit,
     }),
     prisma.order.count({ where }),
   ]);
-  res.json({ orders, total, page, limit });
+  const enrichedOrders = orders.map((o) => ({
+    ...o,
+    trackingNumber: o.trackingNumber ? o.trackingNumber.trim() : null,
+    couponCode: o.coupon?.code ?? null,
+    customer: o.user
+      ? { id: o.user.id, name: o.user.name, email: o.user.email, phone: o.user.phone, userType: o.user.userType }
+      : null,
+  }));
+  res.json({ orders: enrichedOrders, total, page, limit });
 });
 
 router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Request, res: Response) => {
@@ -1899,12 +2108,13 @@ router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Re
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: {
-      user: { select: { id: true, name: true, email: true, phone: true } },
+      user: { select: { id: true, name: true, email: true, phone: true, userType: true } },
       items: true,
       timeline: { orderBy: { createdAt: 'asc' } },
       shipments: true,
       shippingAddress: true,
       paymentTxs: true,
+      coupon: { select: { code: true, type: true, value: true } },
     },
   });
   if (!order) { res.status(404).json({ error: 'Order not found' }); return; }
@@ -1934,13 +2144,57 @@ router.get('/orders/:id', requireAdmin, adminOrderListingLimiter, async (req: Re
     orderBy: { created_at: 'desc' },
   });
 
-  res.json({ order: { ...order, items, courierShipments } });
+  const bestTracking =
+    (courierShipments[0]?.tracking_code || '').trim() ||
+    (order.trackingNumber || '').trim() ||
+    (order.shipments[0]?.trackingNumber || '').trim() ||
+    null;
+
+  const sfShipment = courierShipments.find((cs) => String(cs.courier_provider || '').toLowerCase() === 'steadfast') || null;
+  const sfMeta =
+    sfShipment?.courier_response && typeof sfShipment.courier_response === 'object' && !Array.isArray(sfShipment.courier_response)
+      ? (sfShipment.courier_response as Record<string, any>)
+      : {};
+
+  res.json({
+    order: {
+      ...order,
+      trackingNumber: bestTracking,
+      couponCode: order.coupon?.code ?? null,
+      taxIncluded: true,
+      steadfastAutoSync: {
+        hasSteadfast: Boolean(sfShipment && (sfShipment.tracking_code || sfShipment.consignment_id)),
+        trackingCode: sfShipment?.tracking_code || sfShipment?.consignment_id || null,
+        courierStatus: sfShipment?.courier_status || null,
+        manualOverride: Boolean(sfMeta.manualOverride?.active),
+        manualOverrideAt: sfMeta.manualOverride?.at || null,
+      },
+      customer: order.user
+        ? { id: order.user.id, name: order.user.name, email: order.user.email, phone: order.user.phone, userType: order.user.userType }
+        : null,
+      items,
+      courierShipments,
+    },
+  });
+});
+
+router.post('/orders/:id/sync-steadfast', requireAdmin, async (req: Request, res: Response) => {
+  const orderId = routeParam(req.params.id);
+  const clearManualOverride = Boolean(req.body?.clearManualOverride);
+  try {
+    const { refreshLiveTrackingForOrder } = await import('../../services/courierService');
+    const result = await refreshLiveTrackingForOrder(orderId, { force: true, clearManualOverride });
+    const updated = await prisma.order.findUnique({ where: { id: orderId } });
+    res.json({ ok: true, ...result, order: updated });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Steadfast sync failed' });
+  }
 });
 
 async function handleOrderStatusUpdate(req: Request, res: Response) {
-  const { status, note } = req.body as { status: string; note?: string };
+  const { status, note, fulfillmentStatus } = req.body as { status: string; note?: string; fulfillmentStatus?: string };
   if (!status || !isCustomerOrderStatus(status)) {
-    res.status(400).json({ error: 'Invalid order status', allowed: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'] });
+    res.status(400).json({ error: 'Invalid order status', allowed: ['pending', 'confirmed', 'processing', 'shipped', 'out_for_delivery', 'delivered', 'cancelled', 'returned'] });
     return;
   }
 
@@ -1952,22 +2206,83 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
 
   // Allowlist only — do not hard-block non-recommended transitions (CRM UI allows free select).
   const transitionNote = isRecommendedTransition(existing.status, status)
-    ? (note ?? `Status updated to ${status}`)
-    : (note ?? `Status updated to ${status} (non-standard transition from ${existing.status})`);
+    ? (note ?? `Status updated to ${status.replace(/_/g, ' ')}`)
+    : (note ?? `Status updated to ${status.replace(/_/g, ' ')} (from ${existing.status.replace(/_/g, ' ')})`);
+
+  // Auto-sync fulfillmentStatus when transitioning customer order status unless explicitly passed
+  let nextFulfillment: string | undefined =
+    fulfillmentStatus && isFulfillmentStatus(fulfillmentStatus) ? fulfillmentStatus : undefined;
+  if (!nextFulfillment) {
+    if (status === 'confirmed' && existing.fulfillmentStatus === 'unreleased') nextFulfillment = 'ready';
+    else if (status === 'processing' && ['unreleased', 'ready', 'released'].includes(existing.fulfillmentStatus)) nextFulfillment = 'packing';
+    else if (['shipped', 'out_for_delivery', 'delivered'].includes(status)) nextFulfillment = 'packed';
+    else if (status === 'cancelled' || status === 'returned') nextFulfillment = 'suspended';
+  }
 
   const order = await prisma.order.update({
     where: { id: routeParam(req.params.id) },
-    data: { status },
+    data: {
+      status,
+      ...(nextFulfillment ? { fulfillmentStatus: nextFulfillment } : {}),
+    },
   });
+
+  // If this order is booked on Steadfast, record Admin's explicit manual override so
+  // background Steadfast polling will not silently overwrite the admin's correction.
+  try {
+    const sf = await prisma.courier_shipments.findFirst({
+      where: { order_id: order.id, courier_provider: 'steadfast' },
+      orderBy: { created_at: 'desc' },
+    });
+    if (sf) {
+      const meta =
+        sf.courier_response && typeof sf.courier_response === 'object' && !Array.isArray(sf.courier_response)
+          ? { ...(sf.courier_response as Record<string, any>) }
+          : {};
+      meta.manualOverride = {
+        active: true,
+        status,
+        adminId: req.admin!.adminId,
+        at: new Date().toISOString(),
+      };
+      await prisma.courier_shipments.update({
+        where: { id: sf.id },
+        data: { courier_response: meta, updated_at: new Date() },
+      });
+    }
+  } catch { /* non-fatal */ }
   await prisma.orderTimeline.create({
     data: { orderId: order.id, status, note: transitionNote, actorType: 'admin', actorId: String(req.admin!.adminId) },
   });
 
-  await prisma.auditLog.create({
-    data: { adminId: req.admin!.adminId, action: 'UPDATE_ORDER_STATUS', targetType: 'order', targetId: order.id, details: { status, note: transitionNote, from: existing.status } },
+  // Sync COD payment status (paid on delivered, refunded on returned), Bloom Points, lifetimeSpend, coupon & stock
+  const lifecycle = await syncOrderLifecycleEffects({
+    orderId: order.id,
+    previousStatus: existing.status,
+    newStatus: status,
+    reason: `admin_status_${status}`,
   });
 
-  try { emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status }); } catch { /* non-fatal */ }
+  await prisma.auditLog.create({
+    data: {
+      adminId: req.admin!.adminId,
+      action: 'UPDATE_ORDER_STATUS',
+      targetType: 'order',
+      targetId: order.id,
+      details: { status, fulfillmentStatus: nextFulfillment, note: transitionNote, from: existing.status, lifecycle },
+    },
+  });
+
+  try {
+    emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status, fulfillmentStatus: order.fulfillmentStatus });
+    emitToUser(order.userId, 'delivery:update', {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status,
+      fulfillmentStatus: order.fulfillmentStatus,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
 
   // Send email/SMS on meaningful status changes
   try {
@@ -1980,14 +2295,17 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
         items: { select: { productTitle: true }, take: 6 },
       },
     });
-    if (fullOrder?.user.email) sendShippingUpdate(fullOrder.user.email, order.orderNumber, status).catch(() => {});
+    const emailTarget = fullOrder?.user.email && !fullOrder.user.email.endsWith('@guest.bloomingbuy.shop') && !fullOrder.user.email.endsWith('@noemail.bloomingbuy.internal')
+      ? fullOrder.user.email
+      : null;
+    if (emailTarget) sendShippingUpdate(emailTarget, order.orderNumber, status).catch(() => {});
     if (fullOrder?.user.phone) sendShippingUpdateSms(fullOrder.user.phone, order.orderNumber, status).catch(() => {});
-    if (status === 'delivered' && fullOrder?.user.email) {
+    if (status === 'delivered' && emailTarget) {
       sendReviewRequestEmail(
-        fullOrder.user.email,
+        emailTarget,
         order.orderNumber,
         order.id,
-        (fullOrder.items || []).map((i) => i.productTitle).filter(Boolean),
+        (fullOrder?.items || []).map((i) => i.productTitle).filter(Boolean),
       ).catch(() => {});
     }
   } catch { /* non-fatal */ }
@@ -2001,18 +2319,218 @@ async function handleOrderStatusUpdate(req: Request, res: Response) {
 router.put('/orders/:id/status', requireAdmin, handleOrderStatusUpdate);
 router.patch('/orders/:id/status', requireAdmin, handleOrderStatusUpdate);
 
-router.patch('/orders/:id/tracking', requireAdmin, async (req: Request, res: Response) => {
-  const { trackingNumber, carrier } = req.body;
+router.patch('/orders/:id/fulfillment', requireAdmin, async (req: Request, res: Response) => {
+  const orderId = routeParam(req.params.id);
+  const existing = await prisma.order.findUnique({ where: { id: orderId } });
+  if (!existing) { res.status(404).json({ error: 'Order not found' }); return; }
+
+  const { fulfillmentStatus, onHold, isBackorder, shipByDate, internalNotes, note } = req.body as {
+    fulfillmentStatus?: string;
+    onHold?: boolean;
+    isBackorder?: boolean;
+    shipByDate?: string | null;
+    internalNotes?: string | null;
+    note?: string;
+  };
+
+  if (fulfillmentStatus !== undefined && !isFulfillmentStatus(fulfillmentStatus)) {
+    res.status(400).json({ error: 'Invalid fulfillment status' });
+    return;
+  }
+
+  const data: Record<string, unknown> = {};
+  const changes: string[] = [];
+
+  if (fulfillmentStatus !== undefined && fulfillmentStatus !== existing.fulfillmentStatus) {
+    data.fulfillmentStatus = fulfillmentStatus;
+    changes.push(`Fulfillment stage → ${fulfillmentStatus}`);
+  }
+  if (typeof onHold === 'boolean' && onHold !== existing.onHold) {
+    data.onHold = onHold;
+    changes.push(onHold ? 'Order placed on hold' : 'Order hold released');
+  }
+  if (typeof isBackorder === 'boolean' && isBackorder !== existing.isBackorder) {
+    data.isBackorder = isBackorder;
+    changes.push(isBackorder ? 'Marked as backorder' : 'Cleared backorder flag');
+  }
+  if (shipByDate !== undefined) {
+    data.shipByDate = shipByDate ? new Date(shipByDate) : null;
+    changes.push(shipByDate ? `Ship-by date set to ${shipByDate}` : 'Ship-by date cleared');
+  }
+  if (internalNotes !== undefined) {
+    data.internalNotes = internalNotes === null ? null : String(internalNotes);
+  }
+
   const order = await prisma.order.update({
-    where: { id: routeParam(req.params.id) },
-    data: { ...(trackingNumber && { trackingNumber }), ...(carrier && {}) },
+    where: { id: orderId },
+    data: data as any,
   });
-  if (trackingNumber) {
+
+  if (changes.length > 0 || note) {
     await prisma.orderTimeline.create({
-      data: { orderId: order.id, status: order.status, note: `Tracking updated: ${trackingNumber}${carrier ? ` via ${carrier}` : ''}`, actorType: 'admin' },
+      data: {
+        orderId: order.id,
+        status: order.status,
+        note: note || changes.join(' · '),
+        actorType: 'admin',
+        actorId: String(req.admin!.adminId),
+      },
     });
   }
+
+  await prisma.auditLog.create({
+    data: {
+      adminId: req.admin!.adminId,
+      action: 'UPDATE_ORDER_FULFILLMENT',
+      targetType: 'order',
+      targetId: order.id,
+      details: { fulfillmentStatus, onHold, isBackorder, shipByDate, hasInternalNotes: Boolean(internalNotes) },
+    },
+  });
+
+  try {
+    emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status: order.status, fulfillmentStatus: order.fulfillmentStatus, onHold: order.onHold });
+    emitToUser(order.userId, 'delivery:update', {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      fulfillmentStatus: order.fulfillmentStatus,
+      onHold: order.onHold,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
+
   res.json({ order });
+});
+
+router.patch('/orders/:id/shipping-address', requireAdmin, async (req: Request, res: Response) => {
+  const orderId = routeParam(req.params.id);
+  const existing = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { shippingAddress: true },
+  });
+  if (!existing) { res.status(404).json({ error: 'Order not found' }); return; }
+
+  const { line1, city, district, postalCode, notes } = req.body as {
+    line1?: string;
+    city?: string;
+    district?: string;
+    postalCode?: string | null;
+    notes?: string | null;
+  };
+
+  if (existing.shippingAddressId && (line1 || city || district || postalCode !== undefined)) {
+    await prisma.savedAddress.update({
+      where: { id: existing.shippingAddressId },
+      data: {
+        ...(line1?.trim() ? { line1: line1.trim() } : {}),
+        ...(city?.trim() ? { city: city.trim() } : {}),
+        ...(district?.trim() ? { district: district.trim() } : {}),
+        ...(postalCode !== undefined ? { postalCode: postalCode ? String(postalCode).trim() : null } : {}),
+      },
+    });
+  }
+  if (notes !== undefined) {
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { notes: notes ? String(notes).trim() : null },
+    });
+  }
+  await prisma.orderTimeline.create({
+    data: {
+      orderId,
+      status: existing.status,
+      note: 'Delivery address / customer notes updated by staff',
+      actorType: 'admin',
+      actorId: String(req.admin!.adminId),
+    },
+  });
+
+  try {
+    emitAdminEvent('admin:order:updated', { orderId, orderNumber: existing.orderNumber });
+    emitToUser(existing.userId, 'delivery:update', {
+      orderId,
+      orderNumber: existing.orderNumber,
+      status: existing.status,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
+
+  const updated = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { shippingAddress: true },
+  });
+  res.json({ order: updated });
+});
+
+router.patch('/orders/:id/tracking', requireAdmin, async (req: Request, res: Response) => {
+  const orderId = routeParam(req.params.id);
+  const { trackingNumber, carrier, estimatedDelivery, markShipped } = req.body as {
+    trackingNumber?: string;
+    carrier?: string;
+    estimatedDelivery?: string;
+    markShipped?: boolean;
+  };
+  const trimmedTracking = String(trackingNumber || '').trim();
+  const trimmedCarrier = String(carrier || 'Steadfast').trim();
+
+  const existing = await prisma.order.findUnique({ where: { id: orderId }, include: { user: true, shippingAddress: true } });
+  if (!existing) { res.status(404).json({ error: 'Order not found' }); return; }
+
+  const shouldPromoteShipped =
+    Boolean(markShipped) && ['pending', 'confirmed', 'processing'].includes(existing.status);
+
+  const order = await prisma.order.update({
+    where: { id: orderId },
+    data: {
+      ...(trimmedTracking ? { trackingNumber: trimmedTracking.slice(0, 16) } : {}),
+      ...(shouldPromoteShipped ? { status: 'shipped', fulfillmentStatus: 'packed' } : {}),
+    },
+  });
+
+  if (trimmedTracking) {
+    await prisma.courier_shipments.create({
+      data: {
+        id: uuidv4(),
+        order_id: order.id,
+        courier_provider: trimmedCarrier,
+        tracking_code: trimmedTracking,
+        courier_status: shouldPromoteShipped ? 'shipped' : existing.status,
+        internal_status: shouldPromoteShipped ? 'in_transit' : 'pending',
+        cod_amount: order.paymentMethod === 'cod' ? order.total : 0,
+        recipient_name: existing.user?.name || null,
+        recipient_phone: existing.user?.phone || null,
+        recipient_address: existing.shippingAddress
+          ? [existing.shippingAddress.line1, existing.shippingAddress.city, existing.shippingAddress.district].filter(Boolean).join(', ')
+          : null,
+        pickup_slot_end: estimatedDelivery ? new Date(estimatedDelivery) : null,
+      },
+    }).catch(() => {});
+
+    await prisma.orderTimeline.create({
+      data: {
+        orderId: order.id,
+        status: order.status,
+        note: `Tracking updated: ${trimmedTracking} via ${trimmedCarrier}`,
+        actorType: 'admin',
+        actorId: String(req.admin!.adminId),
+      },
+    });
+  }
+
+  try {
+    emitAdminEvent('admin:order:updated', { orderId: order.id, orderNumber: order.orderNumber, status: order.status, trackingNumber: trimmedTracking });
+    emitToUser(order.userId, 'delivery:update', {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      courier: trimmedCarrier,
+      trackingNumber: trimmedTracking,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
+
+  res.json({ order: { ...order, trackingNumber: trimmedTracking || order.trackingNumber?.trim() || null } });
 });
 
 router.patch('/orders/:id/payment-status', requireAdmin, async (req: Request, res: Response) => {
@@ -2022,12 +2540,21 @@ router.patch('/orders/:id/payment-status', requireAdmin, async (req: Request, re
     data: { paymentStatus },
   });
   await prisma.orderTimeline.create({
-    data: { orderId: order.id, status: order.status, note: `Payment status → ${paymentStatus}`, actorType: 'admin' },
+    data: { orderId: order.id, status: order.status, note: `Payment status → ${paymentStatus}`, actorType: 'admin', actorId: String(req.admin!.adminId) },
   });
   await prisma.auditLog.create({
     data: { adminId: req.admin!.adminId, action: 'UPDATE_PAYMENT_STATUS', targetType: 'order', targetId: order.id, details: { paymentStatus } },
   });
-  try { emitAdminEvent('admin:payment', { orderId: order.id, paymentStatus }); } catch { /* non-fatal */ }
+  try {
+    emitAdminEvent('admin:payment', { orderId: order.id, paymentStatus });
+    emitToUser(order.userId, 'delivery:update', {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      paymentStatus,
+      timestamp: new Date().toISOString(),
+    });
+  } catch { /* non-fatal */ }
   res.json({ order });
 });
 
@@ -2632,7 +3159,7 @@ router.get('/analytics/dashboard', requireAdmin, async (_req, res: Response) => 
     prisma.order.groupBy({
       by: ['createdAt'],
       _sum: { total: true },
-      where: { createdAt: { gte: new Date(Date.now() - 30 * 86400_000) }, paymentStatus: 'paid' },
+      where: { ...RECOGNIZED_REVENUE_WHERE, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } },
       orderBy: { createdAt: 'asc' },
     }),
     prisma.orderItem.groupBy({ by: ['productId'], _sum: { quantity: true }, orderBy: { _sum: { quantity: 'desc' } }, take: 10 }),
@@ -2816,15 +3343,22 @@ router.post('/media/upload', requireAdmin, memUpload.single('file'), async (req:
 });
 
 router.post('/media/upload-multiple', requireAdmin, memUpload.array('files', 20), async (req: Request, res: Response) => {
-  const files = req.files as Express.Multer.File[];
-  if (!files || files.length === 0) { res.status(400).json({ error: 'No files' }); return; }
-  const folder = (req.body.folder as string) || 'media';
-  const results = await Promise.all(files.map(f => {
-    const mime = f.mimetype || '';
-    const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
-    return uploadMedia(f.buffer, folder, { resourceType: rt });
-  }));
-  res.json({ results });
+  try {
+    const files = req.files as Express.Multer.File[];
+    if (!files || files.length === 0) { res.status(400).json({ error: 'No files' }); return; }
+    const folder = String((req.body.folder as string) || 'media').replace(/^\/+|\/+$/g, '') || 'media';
+    const results = await Promise.all(files.map((f) => {
+      const mime = f.mimetype || '';
+      const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
+      return uploadMedia(f.buffer, folder, { resourceType: rt });
+    }));
+    res.json({ results });
+  } catch (err: any) {
+    console.error('[admin/media/upload-multiple]', err?.message || err);
+    res.status(err?.http_code && err.http_code >= 400 && err.http_code < 500 ? err.http_code : 500).json({
+      error: err?.message || 'Upload failed',
+    });
+  }
 });
 
 router.delete('/media/delete', requireAdmin, async (req: Request, res: Response) => {
@@ -2873,8 +3407,15 @@ router.post('/products/upload', requireAdmin, memUpload.single('file'), async (r
   if (!req.file) { res.status(400).json({ error: 'No file' }); return; }
   const mime = req.file.mimetype || '';
   const rt: 'image' | 'video' | 'auto' = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'auto';
-  const result = await uploadMedia(req.file.buffer, 'products', { resourceType: rt });
-  res.json(result);
+  try {
+    const result = await uploadMedia(req.file.buffer, 'products', { resourceType: rt });
+    res.json(result);
+  } catch (err: any) {
+    console.error('[admin/products/upload]', err?.message || err);
+    res.status(err?.http_code && err.http_code >= 400 && err.http_code < 500 ? err.http_code : 500).json({
+      error: err?.message || 'Upload failed',
+    });
+  }
 });
 
 // ─── Wholesale approve/revoke (CRM calls) ───────────────────────────────────

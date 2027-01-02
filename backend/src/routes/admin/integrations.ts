@@ -15,20 +15,27 @@ import { isRecaptchaConfigured } from '../../services/recaptchaService';
 const router = Router();
 
 router.get('/status', (_req: Request, res: Response) => {
+  const smtpConfigured = Boolean(
+    process.env.SMTP_HOST && (process.env.SMTP_USER || process.env.SMTP_USERNAME) && (process.env.SMTP_PASS || process.env.SMTP_PASSWORD),
+  );
   res.json({
-    microsoftSso: isMicrosoftSsoConfigured(),
+    brevoSmtp: smtpConfigured,
+    smtpConfigured,
+    microsoftSso: false,
     googleSso: isGoogleSsoConfigured(),
-    graphMail: isGraphMailConfigured(),
+    graphMail: false,
     meta: isMetaConfigured(),
-    whatsapp: isWhatsAppConfigured(),
+    whatsapp: false,
     googleInsights: isGoogleInsightsConfigured(),
     googleMerchant: isGoogleMerchantConfigured(),
     recaptcha: isRecaptchaConfigured(),
-    teamsWebhook: isTeamsWebhookConfigured(),
-    whatsappTemplates: {
-      order: process.env.WHATSAPP_TEMPLATE_ORDER || null,
-      shipping: process.env.WHATSAPP_TEMPLATE_SHIPPING || null,
-    },
+    teamsWebhook: false,
+    cloudinary: Boolean(process.env.CLOUDINARY_CLOUD_NAME),
+    firebase: Boolean(process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_SERVICE_ACCOUNT_JSON),
+    pathao: Boolean(process.env.PATHAO_CLIENT_ID),
+    steadfast: Boolean(process.env.STEADFAST_API_KEY),
+    paperfly: Boolean(process.env.PAPERFLY_USERNAME),
+    redx: Boolean(process.env.REDX_API_TOKEN || process.env.REDX_API_KEY),
   });
 });
 
@@ -51,7 +58,7 @@ router.post('/google/merchant/sync', async (_req: Request, res: Response) => {
     include: { pricing: { where: { customerType: 'retail' }, take: 1 }, productAssets: { where: { isPrimary: true }, take: 1 } },
   });
 
-  const clientUrl = process.env.CLIENT_URL || 'https://oceanbazar.com.bd';
+  const clientUrl = process.env.CLIENT_URL || 'https://bloomingbuy.shop';
   let synced = 0;
   const errors: string[] = [];
 
@@ -64,7 +71,7 @@ router.post('/google/merchant/sync', async (_req: Request, res: Response) => {
       imageLink: p.productAssets[0]?.url,
       price: Number(p.pricing[0]?.price || 0),
       availability: p.stock > 0 ? 'in stock' : 'out of stock',
-      brand: p.brand || 'OceanBazar',
+      brand: p.brand || 'Blooming Buy',
     });
     if (r.ok) synced++;
     else if (r.error) errors.push(`${p.id}: ${r.error}`);

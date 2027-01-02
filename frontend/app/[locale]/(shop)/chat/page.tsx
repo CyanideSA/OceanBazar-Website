@@ -7,8 +7,29 @@ import { connectSocket } from '@/lib/socket';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { ProductCardChat, type ProductCardData } from '@/components/chat/design-system/ProductCardChat';
+import { OrderTimeline, type OrderTimelineData } from '@/components/chat/design-system/OrderTimeline';
 import { getVisitorId } from '@/lib/visitorId';
 import { LIVE_CHAT_ENABLED } from '@/lib/features';
+
+const QUICK_ACTIONS = [
+  'Track Order',
+  'Browse Products',
+  'My Cart',
+  'Return Item',
+  'Payment Help',
+  'Talk to Human',
+] as const;
+
+const QUICK_ACTION_KEYS = new Set([
+  'track_order',
+  'browse_products',
+  'my_cart',
+  'view_cart',
+  'return_item',
+  'start_return',
+  'payment_help',
+  'talk_to_human',
+]);
 
 /* ─── Types ─────────────────────────────────────────────────────────────────── */
 
@@ -124,10 +145,10 @@ function MessageBubble({
         <div className={cn(
           'rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm',
           isUser
-            ? 'rounded-tr-sm bg-primary text-primary-foreground'
+            ? 'rounded-tr-sm bg-gradient-to-br from-[#4B004B] via-[#830283] to-[#D9266E] text-white'
             : isBot
-              ? 'rounded-tl-sm bg-violet-50 text-foreground dark:bg-violet-950/40'
-              : 'rounded-tl-sm bg-muted text-foreground',
+              ? 'rounded-tl-sm border border-[#EAD9BC] bg-white text-[#2B0C2B]'
+              : 'rounded-tl-sm border border-[#E5D3B3] bg-[#FFF8EC] text-[#2B0C2B]',
         )}>
           <p className="whitespace-pre-wrap break-words">{richChat(msg.message)}</p>
           {Array.isArray(msg.attachments) && msg.attachments.length > 0 ? (
@@ -145,6 +166,9 @@ function MessageBubble({
           ) : null}
           {msg.message_type === 'product_card' && Array.isArray(msg.content) ? (
             <ProductCardChat products={msg.content as ProductCardData[]} onAction={onAction} />
+          ) : null}
+          {msg.message_type === 'order_card' && msg.content && typeof msg.content === 'object' ? (
+            <OrderTimeline order={msg.content as OrderTimelineData} />
           ) : null}
           {msg.message_type === 'system_action' && msg.content && typeof msg.content === 'object' ? (
             <button
@@ -190,9 +214,9 @@ function TypingIndicator({ name }: { name: string }) {
       <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3">
         <p className="text-[11px] text-muted-foreground mb-1">{name} is typing…</p>
         <div className="flex gap-1">
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:0ms]" />
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:150ms]" />
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:0ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:150ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:300ms]" />
         </div>
       </div>
     </div>
@@ -328,16 +352,21 @@ function StatusBar({ status, agentName, agentAvatar }: { status: Session['status
   }[status] || { dot: 'bg-muted-foreground', label: 'Blooming Buy Support', sub: '' };
 
   return (
-    <div className="flex items-center gap-3 border-b border-border bg-primary px-5 py-3.5">
-      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/20">
+    <div
+      className="flex items-center gap-3 border-b border-[#F2E4C6]/40 px-5 py-3.5 text-white"
+      style={{
+        background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
+      }}
+    >
+      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#F2E4C6]/50 bg-white/15">
         {agentAvatar ? (
           <img src={agentAvatar} alt="" className="h-full w-full object-cover" />
-        ) : status === 'active' ? <HeadphonesIcon className="h-5 w-5 text-primary-foreground" /> : <Bot className="h-5 w-5 text-primary-foreground" />}
-        <span className={cn('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-primary', cfg.dot)} />
+        ) : status === 'active' ? <HeadphonesIcon className="h-5 w-5 text-[#FDE047]" /> : <Bot className="h-5 w-5 text-[#FDE047]" />}
+        <span className={cn('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#4B004B]', cfg.dot)} />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-primary-foreground truncate">{cfg.label}</p>
-        <p className="text-[11px] text-primary-foreground/70">{cfg.sub}</p>
+        <p className="text-sm font-extrabold text-white truncate">{cfg.label}</p>
+        <p className="text-[11px] font-medium text-[#FCE7F3]">{cfg.sub}</p>
       </div>
     </div>
   );
@@ -412,8 +441,12 @@ function EnabledChatPage() {
     });
 
 
-    socket.emit('join:user', userId);
-    socket.emit('join:chat', sessionId);
+    const joinRooms = () => {
+      socket.emit('join:user', userId);
+      socket.emit('join:chat', sessionId);
+    };
+    if (socket.connected) joinRooms();
+    socket.on('connect', joinRooms);
 
     const onMsg = (payload: { sessionId: string; message: Msg }) => {
       if (payload.sessionId !== sessionId) return;
@@ -464,6 +497,7 @@ function EnabledChatPage() {
 
     return () => {
       socket.emit('leave:chat', sessionId);
+      socket.off('connect', joinRooms);
       socket.off('chat:message', onMsg);
       socket.off('chat:agent_joined', onAgentJoined);
       socket.off('chat:agent_typing', onTyping);
@@ -536,17 +570,25 @@ function EnabledChatPage() {
 
   /* ── Quick reply select ────────────────────── */
   const handleQuickReply = (reply: string) => {
-    if (reply === 'Talk to a human' || reply === 'Yes, connect me to an agent') {
+    const key = reply.trim().toLowerCase().replace(/\s+/g, '_');
+    if (key.includes('human') || reply === 'Yes, connect me to an agent') {
       api.post('/chat/escalate', {
         sessionId,
         visitorId: isAuthenticated ? undefined : visitorId,
       })
         .then(({ data }) => {
-          if (data.session) setSession((s) => s ? { ...s, status: 'waiting_agent' } : s);
+          if (data.session) {
+            setSession(data.session);
+            setMessages(Array.isArray(data.session.messages) ? data.session.messages : []);
+          }
         }).catch(() => null);
-    } else {
-      handleSend(reply);
+      return;
     }
+    if (QUICK_ACTION_KEYS.has(key)) {
+      void handleBotAction(key, {});
+      return;
+    }
+    void handleSend(reply);
   };
 
   const handleBotAction = useCallback(async (action: string, payload: Record<string, unknown>) => {
@@ -576,17 +618,17 @@ function EnabledChatPage() {
   return (
     <div
       className="mx-auto max-w-3xl px-3 pt-3 sm:px-6 sm:py-6"
-      style={{ paddingBottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
+      style={{ paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }}
     >
       <div
         ref={shellRef}
         data-ob-chat-shell="1"
-        className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+        className="flex flex-col overflow-hidden rounded-[24px] border-2 border-[#E9D7B7] bg-[#FAF8F4] shadow-[0_24px_60px_-16px_rgba(75,0,75,0.22)]"
         style={{
-          // Leave room for site header + mobile bottom nav; avoid minHeight:560 which overflows iPhone 7 (667px).
-          height: 'calc(100vh - 9.5rem)',
+          // Leave room for site header + mobile bottom nav (64px) so input bar is never covered
+          height: 'calc(100dvh - 11.25rem - env(safe-area-inset-bottom, 0px))',
           minHeight: 320,
-          maxHeight: 'calc(100vh - 9.5rem)',
+          maxHeight: 'calc(100dvh - 11.25rem - env(safe-area-inset-bottom, 0px))',
         }}
       >
 
@@ -616,7 +658,7 @@ function EnabledChatPage() {
               {/* Quick replies for last bot message */}
               {(() => {
                 const last = [...messages].reverse().find((m) => m.sender === 'bot' && m.quickReplies?.length);
-                if (!last || session.status !== 'bot') return null;
+                if (!last || session.status === 'active' || session.status === 'finished') return null;
                 return (
                   <div className="mb-3 ml-9">
                     <QuickReplies replies={last.quickReplies!} onSelect={handleQuickReply} />
@@ -659,11 +701,33 @@ function EnabledChatPage() {
               <div ref={bottomRef} />
             </div>
 
-            {/* Input */}
+            {/* Input + Quick Actions */}
             {!isFinished && (
-              <div className="border-t border-border bg-background px-4 py-3">
-                {/* Escalate button for bot mode */}
-                {null}
+              <div className="border-t border-[#EAD9BC] bg-white px-4 py-3 space-y-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_ACTIONS.map((a) => {
+                    const isHuman = a === 'Talk to Human';
+                    const isPayment = a === 'Payment Help';
+                    return (
+                      <button
+                        key={a}
+                        type="button"
+                        disabled={sending}
+                        onClick={() => handleQuickReply(a)}
+                        className={cn(
+                          'rounded-full border px-3 py-1 text-[11px] font-bold transition-all disabled:opacity-50',
+                          isHuman
+                            ? 'border-[#D9266E] bg-gradient-to-r from-[#4B004B] to-[#D9266E] text-white hover:brightness-110'
+                            : isPayment
+                              ? 'border-[#C9A86A] bg-[#FFF8E7] text-[#78530E] hover:bg-[#FDEFC7]'
+                              : 'border-[#E6D3B3] bg-[#FAF8F4] text-[#4B004B] hover:border-[#830283] hover:bg-[#FAF5FF]'
+                        )}
+                      >
+                        {a}
+                      </button>
+                    );
+                  })}
+                </div>
                 <div className="flex items-end gap-2">
                   <textarea
                     ref={inputRef}
@@ -671,16 +735,17 @@ function EnabledChatPage() {
                     value={draft}
                     onChange={(e) => { setDraft(e.target.value); handleTyping(); }}
                     onKeyDown={handleKeyDown}
-                    disabled={session.status === 'waiting_agent' || isFinished}
-                    placeholder={session.status === 'waiting_agent' ? 'Waiting for an agent…' : 'Type a message…'}
-                    className="flex-1 resize-none rounded-xl border border-border bg-muted/30 px-4 py-2.5 text-sm leading-snug placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+                    disabled={isFinished}
+                    placeholder="Type a message…"
+                    className="flex-1 resize-none rounded-xl border border-[#E6D3B3] bg-[#FAF8F4] px-4 py-2.5 text-sm leading-snug placeholder:text-[#8A7A8A] focus:border-[#830283] focus:outline-none focus:ring-2 focus:ring-[#830283]/20 disabled:opacity-50"
                     style={{ maxHeight: 100, overflowY: 'auto' }}
                   />
                   <button
                     type="button"
-                    disabled={!draft.trim() || sending || session.status === 'waiting_agent'}
+                    disabled={!draft.trim() || sending}
                     onClick={() => handleSend()}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground disabled:opacity-40 transition-opacity hover:brightness-110"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white disabled:opacity-40 transition-all hover:brightness-110"
+                    style={{ background: 'linear-gradient(135deg, #4B004B 0%, #830283 55%, #D9266E 100%)' }}
                   >
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   </button>

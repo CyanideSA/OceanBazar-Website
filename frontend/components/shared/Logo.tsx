@@ -26,6 +26,8 @@ interface LogoProps {
   variant?: 'light' | 'dark';
   interaction?: LogoInteraction;
   priority?: boolean;
+  /** Fill parent container width while keeping exact logo aspect ratio. */
+  responsive?: boolean;
   /** The official file already includes the tagline. Prop retained for existing call sites. */
   showTagline?: boolean;
 }
@@ -51,11 +53,12 @@ export default function Logo({
   variant: _variant,
   interaction = 'brand',
   priority = false,
+  responsive = false,
   showTagline: _showTagline,
 }: LogoProps) {
   void _variant;
   void _showTagline;
-  const fluid = interaction === 'footer';
+  const fluid = interaction === 'footer' || responsive;
   const custom = Boolean(src && !src.includes('blooming-buy') && !src.includes('ob-brand') && !src.includes('ob-footer'));
   const boxW = width;
   const boxH = custom

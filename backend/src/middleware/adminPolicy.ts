@@ -26,7 +26,7 @@ const ROLE_BASELINE: Record<string, Partial<Record<PolicyModule, PolicyAction[]>
     customers: ['read', 'write', 'delete'],
     team: ['read', 'write', 'delete', 'approve'],
     settings: ['read', 'write', 'approve'],
-    governance: ['read', 'write', 'approve'],
+    governance: ['read', 'write', 'approve', 'delete'],
     chat: ['read', 'write'],
     analytics: ['read'],
   },
@@ -43,6 +43,14 @@ const ROLE_BASELINE: Record<string, Partial<Record<PolicyModule, PolicyAction[]>
     chat: ['read', 'write'],
     analytics: ['read'],
   },
+  moderator: {
+    catalog: ['read', 'write'],
+    orders: ['read', 'write'],
+    delivery: ['read', 'write'],
+    returns: ['read', 'write'],
+    customers: ['read', 'write'],
+    chat: ['read', 'write'],
+  },
   finance: { payments: ['read', 'write'], returns: ['read', 'write'], orders: ['read'], analytics: ['read'] },
   warehouse: { catalog: ['read', 'write'], orders: ['read', 'write'], delivery: ['read', 'write'] },
   support: { orders: ['read', 'write'], customers: ['read', 'write'], returns: ['read', 'write'], chat: ['read', 'write'] },
@@ -50,16 +58,16 @@ const ROLE_BASELINE: Record<string, Partial<Record<PolicyModule, PolicyAction[]>
 };
 
 function getModuleFromPath(path: string): PolicyModule {
-  if (path.includes('/payments')) return 'payments';
+  if (path.includes('/payments') || path.includes('/finance') || path.includes('/pnl') || path.includes('/expenses')) return 'payments';
   if (path.includes('/delivery') || path.includes('/shipments') || path.includes('/fulfillment')) return 'delivery';
   if (path.includes('/returns')) return 'returns';
   if (path.includes('/customers')) return 'customers';
   if (path.includes('/team')) return 'team';
-  if (path.includes('/governance')) return 'governance';
+  if (path.includes('/governance') || path.includes('/backups') || path.includes('/security')) return 'governance';
   if (path.includes('/chat') || path.includes('/notifications')) return 'chat';
   if (path.includes('/analytics')) return 'analytics';
-  if (path.includes('/orders')) return 'orders';
-  if (path.includes('/settings')) return 'settings';
+  if (path.includes('/orders') || path.includes('/incomplete-orders') || path.includes('/fraud')) return 'orders';
+  if (path.includes('/settings') || path.includes('/redirects') || path.includes('/growth-ops')) return 'settings';
   return 'catalog';
 }
 
@@ -84,8 +92,14 @@ export function requireAdminPolicy() {
       res.status(401).json({ error: 'Admin authentication required' });
       return;
     }
+    const reqPath = req.path || req.originalUrl || '';
+    // Any authenticated admin member may manage their own profile photo, username, account details & password.
+    if (reqPath.includes('/governance/profile-image') || reqPath.includes('/governance/me')) {
+      next();
+      return;
+    }
     const role = normalizeAdminRole(req.admin.role);
-    const module = getModuleFromPath(req.path || req.originalUrl || '');
+    const module = getModuleFromPath(reqPath);
     const action = getActionFromMethod(req.method);
 
     const baselineAllowed = (ROLE_BASELINE[role] ?? {})[module]?.includes(action) ?? false;

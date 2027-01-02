@@ -38,6 +38,56 @@ export default function ProductsPage({ initialSearch = "", onOpenInExplorer }) {
   const [bulkSaving, setBulkSaving] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
   const menuRef = useRef(null);
+  const topScrollRef = useRef(null);
+  const tableScrollRef = useRef(null);
+  const tableElRef = useRef(null);
+  const syncingScrollRef = useRef(false);
+  const [tableScrollWidth, setTableScrollWidth] = useState(1100);
+
+  const syncScrollWidth = useCallback(() => {
+    const tbl = tableElRef.current;
+    const wrap = tableScrollRef.current;
+    if (!tbl || !wrap) return;
+    setTableScrollWidth(Math.max(tbl.scrollWidth, wrap.clientWidth));
+  }, []);
+
+  useEffect(() => {
+    syncScrollWidth();
+    const tbl = tableElRef.current;
+    const wrap = tableScrollRef.current;
+    if (typeof ResizeObserver !== "undefined" && (tbl || wrap)) {
+      const ro = new ResizeObserver(syncScrollWidth);
+      if (tbl) ro.observe(tbl);
+      if (wrap) ro.observe(wrap);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", syncScrollWidth);
+    return () => window.removeEventListener("resize", syncScrollWidth);
+  }, [syncScrollWidth, items, loading]);
+
+  const handleTopScroll = useCallback(() => {
+    if (syncingScrollRef.current) return;
+    syncingScrollRef.current = true;
+    if (tableScrollRef.current && topScrollRef.current) {
+      tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
+    }
+    requestAnimationFrame(() => { syncingScrollRef.current = false; });
+  }, []);
+
+  const handleTableScroll = useCallback(() => {
+    if (syncingScrollRef.current) return;
+    syncingScrollRef.current = true;
+    if (topScrollRef.current && tableScrollRef.current) {
+      topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+    }
+    requestAnimationFrame(() => { syncingScrollRef.current = false; });
+  }, []);
+
+  const nudgeHorizontal = useCallback((delta) => {
+    const el = tableScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: "smooth" });
+  }, []);
 
   const adminRole = useMemo(() => String(getAdminUser()?.role || "STAFF").toUpperCase(), []);
   const canEdit = adminRole === "SUPER_ADMIN" || adminRole === "ADMIN";
@@ -229,8 +279,12 @@ export default function ProductsPage({ initialSearch = "", onOpenInExplorer }) {
               </div>
               <div className="flex items-center gap-2">
                 {canEdit && (
-                  <button onClick={() => setShowCreateForm(true)} className="crm-btn crm-btn-primary">
-                    <FiPlus /> New Product
+                  <button
+                    onClick={() => setShowCreateForm(true)}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-extrabold text-white shadow-lg transition-all hover:brightness-110"
+                    style={{ background: "linear-gradient(135deg, #4B004B 0%, #830283 100%)", minHeight: 46 }}
+                  >
+                    <FiPlus size={18} /> New Product
                   </button>
                 )}
               </div>
@@ -275,7 +329,7 @@ export default function ProductsPage({ initialSearch = "", onOpenInExplorer }) {
                 <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-crm-text-muted" />
                 <input 
                   type="text" 
-                  placeholder="Search products by name, SKU, or ID..." 
+                  placeholder="Search products by name, SKU, brand, tag, or ID..." 
                   className="crm-input pl-10" 
                   value={search}
                   onChange={handleSearchChange}
@@ -326,98 +380,142 @@ export default function ProductsPage({ initialSearch = "", onOpenInExplorer }) {
               </div>
             )}
 
-            <div className="crm-table-container">
-              {loading ? (
-                <div className="p-20 flex justify-center">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-crm-primary"></div>
+            <div className="rounded-xl border border-crm-border bg-crm-bg-alt overflow-hidden shadow-sm">
+              {/* Top synced horizontal scrollbar bar (mirrors vertical scrollbar for easy left-to-right navigation) */}
+              <div className="flex items-center gap-2 px-3 py-2 border-b border-crm-border bg-crm-bg/70">
+                <button
+                  type="button"
+                  onClick={() => nudgeHorizontal(-280)}
+                  className="p-1.5 rounded-lg border border-crm-border bg-crm-bg-alt text-crm-primary hover:bg-crm-bg-hover shrink-0"
+                  title="Scroll table left"
+                  aria-label="Scroll table left"
+                >
+                  <FiChevronLeft size={15} />
+                </button>
+                <div
+                  ref={topScrollRef}
+                  onScroll={handleTopScroll}
+                  className="products-hscroll flex-1 overflow-x-scroll overflow-y-hidden"
+                  style={{ height: 18 }}
+                  aria-label="Horizontal product table scrollbar"
+                >
+                  <div style={{ width: tableScrollWidth, height: 1 }} />
                 </div>
-              ) : (
-                <table className="crm-table">
-                  <thead>
-                    <tr>
-                      <th style={{width:36}}>
-                        <button type="button" onClick={toggleSelectAll} className="text-crm-text-dim hover:text-crm-primary">
-                          {allSelected ? <FiCheckSquare size={16} /> : <FiSquare size={16} />}
-                        </button>
-                      </th>
-                      <th>Product</th>
-                      <th>Status</th>
-                      <th>Price</th>
-                      <th>Stock</th>
-                      <th>Created</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredProducts.length === 0 ? (
-                      <tr><td colSpan="7" className="text-center py-12 text-crm-text-dim">No products found</td></tr>
-                    ) : filteredProducts.map((p) => (
-                      <tr key={p.id} className={`group ${selectedIds.has(p.id) ? 'bg-crm-primary-dim/20' : ''}`}>
-                        <td onClick={() => toggleSelect(p.id)} style={{cursor:'pointer', width:36}}>
-                          <button type="button" className="text-crm-text-dim hover:text-crm-primary">
-                            {selectedIds.has(p.id) ? <FiCheckSquare size={15} className="text-crm-primary" /> : <FiSquare size={15} />}
+                <button
+                  type="button"
+                  onClick={() => nudgeHorizontal(280)}
+                  className="p-1.5 rounded-lg border border-crm-border bg-crm-bg-alt text-crm-primary hover:bg-crm-bg-hover shrink-0"
+                  title="Scroll table right to Actions"
+                  aria-label="Scroll table right to Actions"
+                >
+                  <FiChevronRight size={15} />
+                </button>
+              </div>
+
+              <div
+                ref={tableScrollRef}
+                onScroll={handleTableScroll}
+                className="products-table-scroll overflow-x-scroll overflow-y-auto"
+                style={{ maxHeight: "calc(100dvh - 340px)", minHeight: 320 }}
+              >
+                {loading ? (
+                  <div className="p-20 flex justify-center">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-crm-primary"></div>
+                  </div>
+                ) : (
+                  <table ref={tableElRef} className="crm-table" style={{ minWidth: 960 }}>
+                    <thead className="sticky top-0 z-10 bg-crm-bg-alt shadow-xs">
+                      <tr>
+                        <th style={{width:36}}>
+                          <button type="button" onClick={toggleSelectAll} className="text-crm-text-dim hover:text-crm-primary">
+                            {allSelected ? <FiCheckSquare size={16} /> : <FiSquare size={16} />}
                           </button>
-                        </td>
-                        <td>
-                          <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-lg bg-crm-bg-hover overflow-hidden border border-crm-border shrink-0">
-                              {p.mainImage ? (
-                                <img src={normalizeProductImageUrl(p.mainImage)} alt="" className="w-full h-full object-cover" />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center text-crm-text-muted"><FiImage size={20} /></div>
-                              )}
+                        </th>
+                        <th style={{minWidth:320}}>Product</th>
+                        <th style={{minWidth:110}}>Status</th>
+                        <th style={{minWidth:100}}>Price</th>
+                        <th style={{minWidth:120}}>Stock</th>
+                        <th style={{minWidth:120}}>Created</th>
+                        <th style={{minWidth:150}}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredProducts.length === 0 ? (
+                        <tr><td colSpan="7" className="text-center py-12 text-crm-text-dim">No products found</td></tr>
+                      ) : filteredProducts.map((p) => (
+                        <tr key={p.id} className={`group ${selectedIds.has(p.id) ? 'bg-crm-primary-dim/20' : ''}`}>
+                          <td onClick={() => toggleSelect(p.id)} style={{cursor:'pointer', width:36}}>
+                            <button type="button" className="text-crm-text-dim hover:text-crm-primary">
+                              {selectedIds.has(p.id) ? <FiCheckSquare size={15} className="text-crm-primary" /> : <FiSquare size={15} />}
+                            </button>
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-3">
+                              <div className="w-12 h-12 rounded-lg bg-crm-bg-hover overflow-hidden border border-crm-border shrink-0">
+                                {p.mainImage ? (
+                                  <img src={normalizeProductImageUrl(p.mainImage)} alt="" className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-crm-text-muted"><FiImage size={20} /></div>
+                                )}
+                              </div>
+                              <div className="min-w-0 max-w-[300px]">
+                                <p className="font-bold text-crm-text-bright truncate">{p.titleEn}</p>
+                                <p className="text-[10px] text-crm-text-dim font-mono uppercase tracking-widest">SKU: {p.sku || "N/A"}</p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-bold text-crm-text-bright truncate">{p.titleEn}</p>
-                              <p className="text-[10px] text-crm-text-dim font-mono uppercase tracking-widest">SKU: {p.sku || "N/A"}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <span className={`crm-badge border ${p.status === 'active' ? 'crm-badge-success' : p.status === 'suspended' ? 'crm-badge-warning' : 'text-crm-text-dim border-crm-border'}`}>
-                            {p.status === 'active' ? 'published' : (p.status || 'draft')}
-                          </span>
-                        </td>
-                        <td><p className="font-bold text-crm-text-bright tabular-nums">৳{Number(p.price || 0).toLocaleString()}</p></td>
-                        <td>
-                          <div className="flex flex-col gap-1">
-                            <span className={`text-xs font-bold ${p.stock < 10 ? 'text-crm-danger' : 'text-crm-text-dim'}`}>
-                              {p.stock || 0} <span className="text-[10px] font-normal uppercase ml-1">In Stock</span>
+                          </td>
+                          <td>
+                            <span className={`crm-badge border ${p.status === 'active' ? 'crm-badge-success' : p.status === 'suspended' ? 'crm-badge-warning' : 'text-crm-text-dim border-crm-border'}`}>
+                              {p.status === 'active' ? 'published' : (p.status || 'draft')}
                             </span>
-                            <div className="w-20 h-1 bg-crm-bg-hover rounded-full overflow-hidden">
-                              <div className={`h-full ${p.stock < 10 ? 'bg-crm-danger' : 'bg-crm-success'}`} style={{ width: `${Math.min(100, (p.stock || 0))}%` }} />
+                          </td>
+                          <td><p className="font-bold text-crm-text-bright tabular-nums whitespace-nowrap">৳{Number(p.price || 0).toLocaleString()}</p></td>
+                          <td>
+                            <div className="flex flex-col gap-1">
+                              <span className={`text-xs font-bold whitespace-nowrap ${p.stock < 10 ? 'text-crm-danger' : 'text-crm-text-dim'}`}>
+                                {p.stock || 0} <span className="text-[10px] font-normal uppercase ml-1">In Stock</span>
+                              </span>
+                              <div className="w-20 h-1 bg-crm-bg-hover rounded-full overflow-hidden">
+                                <div className={`h-full ${p.stock < 10 ? 'bg-crm-danger' : 'bg-crm-success'}`} style={{ width: `${Math.min(100, (p.stock || 0))}%` }} />
+                              </div>
                             </div>
-                          </div>
-                        </td>
-                        <td className="text-[11px] text-crm-text-dim whitespace-nowrap">
-                          {p.createdAt ? format(new Date(p.createdAt), "MMM dd, yyyy") : "—"}
-                        </td>
-                        <td>
-                          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button onClick={(e) => { e.stopPropagation(); setEditProductId(p.id); }}
-                              className="p-1.5 rounded hover:bg-crm-bg-hover text-crm-text-dim hover:text-crm-primary transition-colors" title="Edit">
-                              <FiEdit2 size={16} />
-                            </button>
-                            <button onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }} className="p-1.5 rounded hover:bg-crm-bg-hover text-crm-text-dim hover:text-crm-danger transition-colors" title="Delete">
-                              <FiTrash2 size={16} />
-                            </button>
-                            <div className="relative" ref={openMenuId === p.id ? menuRef : null}>
+                          </td>
+                          <td className="text-[11px] text-crm-text-dim whitespace-nowrap">
+                            {p.createdAt ? format(new Date(p.createdAt), "MMM dd, yyyy") : "—"}
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
                               <button
-                                onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === p.id ? null : p.id); }}
-                                className="p-1.5 rounded hover:bg-crm-bg-hover text-crm-text-dim hover:text-crm-text-bright"
-                                title="More actions"
+                                onClick={(e) => { e.stopPropagation(); setEditProductId(p.id); }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-crm-border bg-crm-bg text-xs font-bold text-crm-primary hover:bg-crm-primary hover:text-white transition-colors"
+                                title="Edit product"
                               >
-                                <FiMoreVertical size={16} />
+                                <FiEdit2 size={14} /> Edit
                               </button>
-                              {openMenuId === p.id && (
-                                <div className="absolute right-0 top-full mt-1 z-20 min-w-[180px] rounded-lg border border-crm-border bg-crm-bg-card shadow-lg py-1">
-                                  {[
-                                    { key: "edit", label: "Edit", icon: FiEdit2 },
-                                    { key: "duplicate", label: "Duplicate", icon: FiCopy },
-                                    { key: "explorer", label: "View in Explorer", icon: FiFolder },
-                                    { key: "archive", label: "Archive", icon: FiArchive },
-                                    { key: "delete", label: "Delete", icon: FiTrash2, danger: true },
-                                  ].map(({ key, label, icon: Icon, danger }) => (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}
+                                className="p-2 rounded-lg border border-crm-border bg-crm-bg text-crm-text-dim hover:text-crm-danger hover:border-crm-danger/40 transition-colors"
+                                title="Delete"
+                              >
+                                <FiTrash2 size={15} />
+                              </button>
+                              <div className="relative" ref={openMenuId === p.id ? menuRef : null}>
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === p.id ? null : p.id); }}
+                                  className="p-2 rounded-lg border border-crm-border bg-crm-bg text-crm-text-dim hover:text-crm-text-bright"
+                                  title="More actions"
+                                >
+                                  <FiMoreVertical size={15} />
+                                </button>
+                                {openMenuId === p.id && (
+                                  <div className="absolute right-0 top-full mt-1 z-20 min-w-[180px] rounded-lg border border-crm-border bg-crm-bg-card shadow-lg py-1">
+                                    {[
+                                      { key: "edit", label: "Edit", icon: FiEdit2 },
+                                      { key: "duplicate", label: "Duplicate", icon: FiCopy },
+                                      { key: "explorer", label: "View in Explorer", icon: FiFolder },
+                                      { key: "archive", label: "Archive", icon: FiArchive },
+                                      { key: "delete", label: "Delete", icon: FiTrash2, danger: true },
+                                    ].map(({ key, label, icon: Icon, danger }) => (
                                     <button
                                       key={key}
                                       type="button"
@@ -437,6 +535,7 @@ export default function ProductsPage({ initialSearch = "", onOpenInExplorer }) {
                   </tbody>
                 </table>
               )}
+              </div>
             </div>
       </div>
 

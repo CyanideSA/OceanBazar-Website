@@ -46,7 +46,7 @@ export default function OBPointsWidget({ compact = false }: Props) {
       <div className="flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-lg px-3 py-2 cursor-pointer hover:shadow-sm transition-shadow"
            onClick={() => setRedeemModalOpen(true)}>
         <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-        <span className="text-sm font-semibold text-foreground">{info.balance.toLocaleString()} OB</span>
+        <span className="text-sm font-semibold text-foreground">{info.balance.toLocaleString()} Bloom Pts</span>
         <TierBadge tier={info.tier} small />
       </div>
     );

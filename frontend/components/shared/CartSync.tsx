@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { useCartStore } from '@/stores/cartStore';
 import { cartApi } from '@/lib/api';
+import { isAccessTokenValid } from '@/lib/auth';
 
 function lineKey(productId: string, variantId?: string | null) {
   return `${productId}:${variantId || ''}`;
@@ -19,8 +20,7 @@ export default function CartSync() {
   const syncedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
-    if (typeof window !== 'undefined' && !localStorage.getItem('ob_access_token')) return;
+    if (!isAuthenticated || !user?.id || !isAccessTokenValid()) return;
     const storageKey = `ob_cart_merged_${user.id}`;
     if (syncedRef.current === user.id || sessionStorage.getItem(storageKey) === '1') {
       syncedRef.current = user.id;

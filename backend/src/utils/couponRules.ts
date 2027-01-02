@@ -11,15 +11,22 @@ import { round2 } from './pricing';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type CouponType = 'percent' | 'fixed' | 'free_shipping';
+export type CouponType =
+  | 'percent'
+  | 'fixed'
+  | 'free_shipping'
+  | 'free_service'
+  | 'free_vat'
+  | 'free_fees';
 
 export interface CouponData {
   id: number;
   code: string;
   type: CouponType;
-  value: number;       // pct for percent, BDT for fixed, ignored for free_shipping
+  value: number;       // pct for percent, BDT for fixed, ignored for waiver types
   minOrder: number;    // minimum subtotal
   maxUses: number | null;
+  maxUsesPerUser?: number | null;
   usedCount: number;
   startsAt: Date;
   expiresAt: Date | null;
@@ -48,7 +55,7 @@ export interface CouponApplicationResult {
 // ─── Validation ───────────────────────────────────────────────────────────────
 
 export function validateCoupon(input: CouponValidationInput): CouponValidationResult {
-  const { coupon, subtotal, now = new Date() } = input;
+  const { coupon, subtotal, now = new Date(), userPreviousUses } = input;
 
   if (!coupon.active) {
     return { valid: false, error: 'This coupon is no longer active.' };
@@ -66,10 +73,19 @@ export function validateCoupon(input: CouponValidationInput): CouponValidationRe
     return { valid: false, error: 'This coupon has reached its usage limit.' };
   }
 
+  if (
+    coupon.maxUsesPerUser != null &&
+    coupon.maxUsesPerUser > 0 &&
+    typeof userPreviousUses === 'number' &&
+    userPreviousUses >= coupon.maxUsesPerUser
+  ) {
+    return { valid: false, error: 'You have already reached the usage limit for this coupon.' };
+  }
+
   if (subtotal < coupon.minOrder) {
     return {
       valid: false,
-      error: `Minimum order of ${coupon.minOrder} BDT required. Your subtotal is ${round2(subtotal)} BDT.`,
+      error: `Minimum order of ৳${coupon.minOrder} required. Your subtotal is ৳${round2(subtotal)}.`,
     };
   }
 
@@ -89,13 +105,21 @@ export function applyCoupon(
       return { discountAmount: round2(Math.min(raw, subtotal)), freeShipping: false, freeService: false, freeVat: false };
     }
     case 'fixed': {
-      return { discountAmount: round2(Math.min(coupon.value, subtotal)), freeShipping: false, freeService: false, freeVat: false };
+      return { discountAmount: round2(Math.min(Math.max(0, coupon.value), subtotal)), freeShipping: false, freeService: false, freeVat: false };
     }
     case 'free_shipping': {
       return { discountAmount: 0, freeShipping: true, freeService: false, freeVat: false };
     }
+    case 'free_service': {
+      return { discountAmount: 0, freeShipping: false, freeService: true, freeVat: false };
+    }
+    case 'free_vat': {
+      return { discountAmount: 0, freeShipping: false, freeService: false, freeVat: true };
+    }
+    case 'free_fees': {
+      return { discountAmount: 0, freeShipping: true, freeService: true, freeVat: true };
+    }
     default: {
-      const _exhaustive: never = coupon.type;
       return { discountAmount: 0, freeShipping: false, freeService: false, freeVat: false };
     }
   }

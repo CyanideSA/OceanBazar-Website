@@ -32,6 +32,7 @@ export function getCspDirectives() {
       'https://www.recaptcha.net',
       'https://www.googletagmanager.com',
       'https://connect.facebook.net',
+      'https://www.youtube.com',
     ].join(' '),
     [
       'style-src',
@@ -48,6 +49,13 @@ export function getCspDirectives() {
       'https:',
       'http://localhost:4000',
       'http://127.0.0.1:4000',
+    ].join(' '),
+    [
+      'media-src',
+      "'self'",
+      'https://res.cloudinary.com',
+      'blob:',
+      'data:',
     ].join(' '),
     [
       'connect-src',
@@ -68,6 +76,8 @@ export function getCspDirectives() {
       'https://www.google.com',
       'https://recaptcha.google.com',
       'https://www.recaptcha.net',
+      'https://www.youtube-nocookie.com',
+      'https://www.youtube.com',
     ].join(' '),
     "object-src 'none'",
   ];

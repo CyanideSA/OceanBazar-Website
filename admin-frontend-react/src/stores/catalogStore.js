@@ -40,9 +40,17 @@ export const useCatalogStore = create((set, get) => ({
   selectedBrandId: null,       // currently active brand filter
   selectedBrandCategoryId: null,
 
+  // Storefront Homepage "Featured Category" curated IDs (null = default all subcategories)
+  homepageCategoryIds: null,
+  homepageConfigured: false,
+
   // Actions
   setTree: (tree) => set({ tree }),
   setLoadingTree: (v) => set({ loadingTree: v }),
+  setHomepageCategories: (ids, configured = true) => set({
+    homepageCategoryIds: Array.isArray(ids) ? ids : null,
+    homepageConfigured: Boolean(configured),
+  }),
 
   setCurrentCategoryId: (id) => set({ currentCategoryId: id, selectedIds: new Set(), openProductId: null, selectedBrandId: null, selectedBrandCategoryId: null }),
   setBreadcrumb: (crumbs) => set({ breadcrumb: crumbs }),

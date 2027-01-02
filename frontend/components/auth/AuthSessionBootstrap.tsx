@@ -5,6 +5,7 @@ import axios from 'axios';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi, resolvePublicApiBase } from '@/lib/api';
 import { getAccessToken, setAccessToken, isAccessTokenValid } from '@/lib/auth';
+import { consumeGoogleRedirectToken } from '@/lib/firebase';
 import type { User } from '@/types';
 
 function mapMeUser(raw: Record<string, unknown>): User {
@@ -44,8 +45,29 @@ export default function AuthSessionBootstrap() {
   useEffect(() => {
     if (!hydrated) return;
 
-    const { isAuthenticated, logout, setUser, user } = useAuthStore.getState();
-    if (!isAuthenticated) return;
+    const { isAuthenticated, logout, setUser } = useAuthStore.getState();
+
+    // Complete any pending Firebase Google redirect sign-in (mobile/popup-blocked fallback)
+    if (!isAuthenticated) {
+      let cancelledRedirect = false;
+      void (async () => {
+        const idToken = await consumeGoogleRedirectToken();
+        if (!idToken || cancelledRedirect) return;
+        try {
+          const { data } = await authApi.firebaseLogin(idToken);
+          if (cancelledRedirect) return;
+          const access = data.token || data.access || '';
+          if (data?.user && access) {
+            setUser(mapMeUser(data.user as unknown as Record<string, unknown>), access);
+          }
+        } catch {
+          /* non-fatal */
+        }
+      })();
+      return () => {
+        cancelledRedirect = true;
+      };
+    }
 
     let cancelled = false;
 

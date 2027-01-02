@@ -23,41 +23,62 @@ function pickGeoName(row: Record<string, unknown>, keys: string[]): string {
   return '';
 }
 
-async function resolvePathaoAddress(body: Record<string, unknown>) {
+async function resolveAddressGeo(body: Record<string, unknown>) {
   const cityId = Number(body.pathaoCityId) || 0;
   const zoneId = Number(body.pathaoZoneId) || 0;
   const areaId = Number(body.pathaoAreaId) || 0;
-  if (!cityId || !zoneId) {
-    throw Object.assign(new Error('Select a Pathao city and zone so delivery can be quoted'), { status: 400 });
+  const rawCity = String(body.city ?? body.pathaoCityName ?? '').trim();
+  const rawDistrict = String(body.district ?? body.pathaoZoneName ?? '').trim();
+  const rawArea = String(body.pathaoAreaName ?? '').trim();
+
+  if (cityId > 0 && zoneId > 0) {
+    try {
+      const [cities, zones, areas] = await Promise.all([
+        pathaoService.getCities(),
+        pathaoService.getZones(cityId),
+        areaId ? pathaoService.getAreas(zoneId) : Promise.resolve([]),
+      ]);
+      const cityRows = Array.isArray(cities) ? cities : [];
+      const zoneRows = Array.isArray(zones) ? zones : [];
+      const areaRows = Array.isArray(areas) ? areas : [];
+      const city = cityRows.find((row) => pickGeoId(row as Record<string, unknown>, ['city_id', 'cityId', 'id']) === cityId) as Record<string, unknown> | undefined;
+      const zone = zoneRows.find((row) => pickGeoId(row as Record<string, unknown>, ['zone_id', 'zoneId', 'id']) === zoneId) as Record<string, unknown> | undefined;
+      if (city && zone) {
+        const area = areaId
+          ? (areaRows.find((row) => pickGeoId(row as Record<string, unknown>, ['area_id', 'areaId', 'id']) === areaId) as Record<string, unknown> | undefined)
+          : undefined;
+        const cityName = pickGeoName(city, ['city_name', 'cityName', 'name']) || rawCity;
+        const zoneName = pickGeoName(zone, ['zone_name', 'zoneName', 'name']) || rawDistrict;
+        const areaName = (area ? pickGeoName(area, ['area_name', 'areaName', 'name']) : '') || rawArea;
+        return {
+          city: cityName,
+          district: zoneName,
+          pathaoCityId: cityId,
+          pathaoZoneId: zoneId,
+          pathaoAreaId: areaId || null,
+          pathaoCityName: cityName,
+          pathaoZoneName: zoneName,
+          pathaoAreaName: areaName || null,
+        };
+      }
+    } catch {
+      // Fall back to direct city/district fields if Pathao lookup is temporarily unreachable
+    }
   }
-  const [cities, zones, areas] = await Promise.all([
-    pathaoService.getCities(),
-    pathaoService.getZones(cityId),
-    areaId ? pathaoService.getAreas(zoneId) : Promise.resolve([]),
-  ]);
-  const cityRows = Array.isArray(cities) ? cities : [];
-  const zoneRows = Array.isArray(zones) ? zones : [];
-  const areaRows = Array.isArray(areas) ? areas : [];
-  const city = cityRows.find((row) => pickGeoId(row as Record<string, unknown>, ['city_id', 'cityId', 'id']) === cityId) as Record<string, unknown> | undefined;
-  const zone = zoneRows.find((row) => pickGeoId(row as Record<string, unknown>, ['zone_id', 'zoneId', 'id']) === zoneId) as Record<string, unknown> | undefined;
-  if (!city || !zone) {
-    throw Object.assign(new Error('Pathao city/zone could not be verified'), { status: 400 });
+
+  if (!rawCity || !rawDistrict) {
+    throw Object.assign(new Error('City and district are required'), { status: 400 });
   }
-  const area = areaId
-    ? (areaRows.find((row) => pickGeoId(row as Record<string, unknown>, ['area_id', 'areaId', 'id']) === areaId) as Record<string, unknown> | undefined)
-    : undefined;
-  const cityName = pickGeoName(city, ['city_name', 'cityName', 'name']);
-  const zoneName = pickGeoName(zone, ['zone_name', 'zoneName', 'name']);
-  const areaName = area ? pickGeoName(area, ['area_name', 'areaName', 'name']) : '';
+
   return {
-    city: cityName,
-    district: zoneName,
-    pathaoCityId: cityId,
-    pathaoZoneId: zoneId,
-    pathaoAreaId: areaId || null,
-    pathaoCityName: cityName,
-    pathaoZoneName: zoneName,
-    pathaoAreaName: areaName || null,
+    city: rawCity,
+    district: rawDistrict,
+    pathaoCityId: cityId > 0 ? cityId : null,
+    pathaoZoneId: zoneId > 0 ? zoneId : null,
+    pathaoAreaId: areaId > 0 ? areaId : null,
+    pathaoCityName: rawCity,
+    pathaoZoneName: rawDistrict,
+    pathaoAreaName: rawArea || null,
   };
 }
 
@@ -138,125 +159,182 @@ router.put('/', async (req: Request, res: Response) => {
 
 // GET /api/profile/addresses
 router.get('/addresses', async (req: Request, res: Response) => {
-  const addresses = await prisma.savedAddress.findMany({ where: { userId: req.user!.userId } });
-  res.json({ addresses });
+  try {
+    const addresses = await prisma.savedAddress.findMany({
+      where: { userId: req.user!.userId },
+      orderBy: [{ isDefault: 'desc' }, { id: 'desc' }],
+    });
+    res.json({ addresses });
+  } catch (err: any) {
+    console.error('[profile/addresses GET]', err);
+    res.status(500).json({ error: err?.message || 'Failed to load addresses' });
+  }
 });
 
 // POST /api/profile/addresses
 router.post('/addresses', async (req: Request, res: Response) => {
-  const { label, line1, line2, postalCode, isDefault = false } = req.body as {
-    label?: string;
-    line1?: string;
-    line2?: string;
-    postalCode?: string;
-    isDefault?: boolean;
-  };
-  if (!String(label ?? '').trim() || !String(line1 ?? '').trim()) {
-    res.status(400).json({ error: 'label and street address are required' });
-    return;
-  }
-
-  let geo;
   try {
-    geo = await resolvePathaoAddress(req.body as Record<string, unknown>);
-  } catch (err: any) {
-    res.status(err?.status || 502).json({ error: err?.message || 'Could not verify courier address' });
-    return;
-  }
+    const { label, line1, line2, postalCode, isDefault = false } = req.body as {
+      label?: string;
+      line1?: string;
+      line2?: string;
+      postalCode?: string;
+      isDefault?: boolean;
+    };
+    const trimmedLabel = String(label ?? '').trim();
+    const trimmedLine1 = String(line1 ?? '').trim();
+    if (!trimmedLabel || !trimmedLine1) {
+      res.status(400).json({ error: 'Label and street address are required' });
+      return;
+    }
 
-  if (isDefault) {
-    await prisma.savedAddress.updateMany({
-      where: { userId: req.user!.userId },
-      data: { isDefault: false },
+    let geo;
+    try {
+      geo = await resolveAddressGeo(req.body as Record<string, unknown>);
+    } catch (err: any) {
+      res.status(err?.status || 400).json({ error: err?.message || 'Could not verify address' });
+      return;
+    }
+
+    const existingCount = await prisma.savedAddress.count({ where: { userId: req.user!.userId } });
+    const makeDefault = Boolean(isDefault) || existingCount === 0;
+
+    const address = await prisma.$transaction(async (tx) => {
+      if (makeDefault) {
+        await tx.savedAddress.updateMany({
+          where: { userId: req.user!.userId },
+          data: { isDefault: false },
+        });
+      }
+      return tx.savedAddress.create({
+        data: {
+          userId: req.user!.userId,
+          label: trimmedLabel,
+          line1: trimmedLine1,
+          line2: line2 ? String(line2).trim() : null,
+          city: geo.city,
+          district: geo.district,
+          postalCode: postalCode ? String(postalCode).trim() : null,
+          isDefault: makeDefault,
+          pathaoCityId: geo.pathaoCityId,
+          pathaoZoneId: geo.pathaoZoneId,
+          pathaoAreaId: geo.pathaoAreaId,
+          pathaoCityName: geo.pathaoCityName,
+          pathaoZoneName: geo.pathaoZoneName,
+          pathaoAreaName: geo.pathaoAreaName,
+        },
+      });
     });
+    res.status(201).json({ address });
+  } catch (err: any) {
+    console.error('[profile/addresses POST]', err);
+    res.status(500).json({ error: err?.message || 'Failed to save address' });
   }
-
-  const address = await prisma.savedAddress.create({
-    data: {
-      userId: req.user!.userId,
-      label: String(label).trim(),
-      line1: String(line1).trim(),
-      line2,
-      city: geo.city,
-      district: geo.district,
-      postalCode,
-      isDefault,
-      pathaoCityId: geo.pathaoCityId,
-      pathaoZoneId: geo.pathaoZoneId,
-      pathaoAreaId: geo.pathaoAreaId,
-      pathaoCityName: geo.pathaoCityName,
-      pathaoZoneName: geo.pathaoZoneName,
-      pathaoAreaName: geo.pathaoAreaName,
-    },
-  });
-  res.status(201).json({ address });
 });
 
 // PUT /api/profile/addresses/:id
 router.put('/addresses/:id', async (req: Request, res: Response) => {
-  const id = parseInt(routeParam(req.params.id), 10);
-  const { label, line1, line2, postalCode, isDefault = false } = req.body as {
-    label?: string;
-    line1?: string;
-    line2?: string;
-    postalCode?: string;
-    isDefault?: boolean;
-  };
-  if (!String(label ?? '').trim() || !String(line1 ?? '').trim()) {
-    res.status(400).json({ error: 'label and street address are required' });
-    return;
-  }
-
-  const existing = await prisma.savedAddress.findFirst({
-    where: { id, userId: req.user!.userId },
-  });
-  if (!existing) {
-    res.status(404).json({ error: 'Address not found' });
-    return;
-  }
-
-  let geo;
   try {
-    geo = await resolvePathaoAddress(req.body as Record<string, unknown>);
-  } catch (err: any) {
-    res.status(err?.status || 502).json({ error: err?.message || 'Could not verify courier address' });
-    return;
-  }
-
-  if (isDefault) {
-    await prisma.savedAddress.updateMany({
-      where: { userId: req.user!.userId },
-      data: { isDefault: false },
+    const id = parseInt(routeParam(req.params.id), 10);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid address ID' });
+      return;
+    }
+    const existing = await prisma.savedAddress.findFirst({
+      where: { id, userId: req.user!.userId },
     });
-  }
+    if (!existing) {
+      res.status(404).json({ error: 'Address not found' });
+      return;
+    }
 
-  const address = await prisma.savedAddress.update({
-    where: { id },
-    data: {
-      label: String(label).trim(),
-      line1: String(line1).trim(),
-      line2,
-      city: geo.city,
-      district: geo.district,
-      postalCode,
-      isDefault,
-      pathaoCityId: geo.pathaoCityId,
-      pathaoZoneId: geo.pathaoZoneId,
-      pathaoAreaId: geo.pathaoAreaId,
-      pathaoCityName: geo.pathaoCityName,
-      pathaoZoneName: geo.pathaoZoneName,
-      pathaoAreaName: geo.pathaoAreaName,
-    },
-  });
-  res.json({ address });
+    const body = req.body as Record<string, unknown>;
+    const hasFields = body.label !== undefined || body.line1 !== undefined || body.city !== undefined || body.district !== undefined;
+
+    if (!hasFields && body.isDefault !== undefined) {
+      const makeDefault = Boolean(body.isDefault);
+      const address = await prisma.$transaction(async (tx) => {
+        if (makeDefault) {
+          await tx.savedAddress.updateMany({
+            where: { userId: req.user!.userId },
+            data: { isDefault: false },
+          });
+        }
+        return tx.savedAddress.update({
+          where: { id },
+          data: { isDefault: makeDefault },
+        });
+      });
+      res.json({ address });
+      return;
+    }
+
+    const label = String(body.label ?? existing.label ?? '').trim();
+    const line1 = String(body.line1 ?? existing.line1 ?? '').trim();
+    if (!label || !line1) {
+      res.status(400).json({ error: 'Label and street address are required' });
+      return;
+    }
+
+    let geo;
+    try {
+      geo = await resolveAddressGeo({
+        city: existing.city,
+        district: existing.district,
+        ...body,
+      });
+    } catch (err: any) {
+      res.status(err?.status || 400).json({ error: err?.message || 'Could not verify address' });
+      return;
+    }
+
+    const makeDefault = body.isDefault !== undefined ? Boolean(body.isDefault) : existing.isDefault;
+
+    const address = await prisma.$transaction(async (tx) => {
+      if (makeDefault) {
+        await tx.savedAddress.updateMany({
+          where: { userId: req.user!.userId, id: { not: id } },
+          data: { isDefault: false },
+        });
+      }
+      return tx.savedAddress.update({
+        where: { id },
+        data: {
+          label,
+          line1,
+          line2: body.line2 !== undefined ? (body.line2 ? String(body.line2).trim() : null) : existing.line2,
+          city: geo.city,
+          district: geo.district,
+          postalCode: body.postalCode !== undefined ? (body.postalCode ? String(body.postalCode).trim() : null) : existing.postalCode,
+          isDefault: makeDefault,
+          pathaoCityId: geo.pathaoCityId,
+          pathaoZoneId: geo.pathaoZoneId,
+          pathaoAreaId: geo.pathaoAreaId,
+          pathaoCityName: geo.pathaoCityName,
+          pathaoZoneName: geo.pathaoZoneName,
+          pathaoAreaName: geo.pathaoAreaName,
+        },
+      });
+    });
+    res.json({ address });
+  } catch (err: any) {
+    console.error('[profile/addresses PUT]', err);
+    res.status(500).json({ error: err?.message || 'Failed to update address' });
+  }
 });
 
 // DELETE /api/profile/addresses/:id
 router.delete('/addresses/:id', async (req: Request, res: Response) => {
-  await prisma.savedAddress.deleteMany({
-    where: { id: parseInt(routeParam(req.params.id), 10), userId: req.user!.userId },
-  });
-  res.json({ message: 'Address deleted' });
+  try {
+    const id = parseInt(routeParam(req.params.id), 10);
+    await prisma.savedAddress.deleteMany({
+      where: { id, userId: req.user!.userId },
+    });
+    res.json({ message: 'Address deleted' });
+  } catch (err: any) {
+    console.error('[profile/addresses DELETE]', err);
+    res.status(500).json({ error: err?.message || 'Failed to delete address' });
+  }
 });
 
 // GET /api/profile/gdpr-export — machine-readable export (authenticated user only)

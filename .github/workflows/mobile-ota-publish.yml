@@ -1,0 +1,146 @@
+name: Publish Blooming Buy In-App OTA Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app(s) to push an instant in-app OTA update to
+        required: true
+        default: both
+        type: choice
+        options:
+          - both
+          - storefront-mobile
+          - admin-crm-mobile
+      ota_version:
+        description: Optional OTA version tag (leave blank to auto-generate e.g. 1.0.0-ota.20261220-1200)
+        required: false
+        default: ''
+        type: string
+      release_notes_en:
+        description: What changed (English) — shown inside App Settings -> App Updates
+        required: false
+        default: 'Bug fixes and performance improvements.'
+        type: string
+      release_notes_bn:
+        description: What changed (Bangla) — shown inside App Settings -> App Updates
+        required: false
+        default: 'বাগ ফিক্স এবং পারফরম্যান্স উন্নতি।'
+        type: string
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      OTA_PUBLISH_URL: 'https://api.bloomingbuy.shop/api/mobile/updates/publish'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate MOBILE_OTA_SECRET
+        env:
+          MOBILE_OTA_SECRET: ${{ secrets.MOBILE_OTA_SECRET }}
+        run: |
+          if [ -z "$MOBILE_OTA_SECRET" ]; then
+            echo "::error::GitHub Actions secret MOBILE_OTA_SECRET is not set."
+            exit 1
+          fi
+
+      - name: Install mobile workspace dependencies
+        working-directory: mobile
+        run: npm install --legacy-peer-deps
+
+      - name: Resolve OTA version tag
+        env:
+          INPUT_OTA_VERSION: ${{ inputs.ota_version }}
+        run: |
+          if [ -n "$INPUT_OTA_VERSION" ]; then
+            OTA_VER="$INPUT_OTA_VERSION"
+          else
+            OTA_VER="1.0.0-ota.$(date -u +%Y%m%d-%H%M)"
+          fi
+          echo "OTA_VERSION=$OTA_VER" >> "$GITHUB_ENV"
+          echo "Publishing OTA version: $OTA_VER"
+
+      - name: Export & Publish Storefront App OTA (com.bloomingbuy.store)
+        if: inputs.app == 'both' || inputs.app == 'storefront-mobile'
+        working-directory: mobile/apps/storefront-mobile
+        env:
+          MOBILE_OTA_SECRET: ${{ secrets.MOBILE_OTA_SECRET }}
+          RELEASE_NOTES_EN: ${{ inputs.release_notes_en }}
+          RELEASE_NOTES_BN: ${{ inputs.release_notes_bn }}
+        run: |
+          rm -rf dist-ota ota.tar.gz
+          npx expo export --platform android --output-dir dist-ota
+          npx expo config --json --type public > dist-ota/expoConfig.json || rm -f dist-ota/expoConfig.json
+          tar -czf ota.tar.gz -C dist-ota .
+          ls -lh ota.tar.gz
+          RESP=$(curl -fsS --retry 2 -X POST "$OTA_PUBLISH_URL" \
+            -H "x-ota-deploy-secret: $MOBILE_OTA_SECRET" \
+            -F "app=store" \
+            -F "platform=android" \
+            -F "runtimeVersion=1.0.0" \
+            -F "otaVersion=$OTA_VERSION" \
+            -F "forceUpdate=true" \
+            -F "releaseNotesEn=$RELEASE_NOTES_EN" \
+            -F "releaseNotesBn=$RELEASE_NOTES_BN" \
+            -F "file=@ota.tar.gz")
+          echo "Storefront OTA published: $RESP"
+          echo "### Storefront App (\`com.bloomingbuy.store\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- OTA Version: \`$OTA_VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Response: \`$RESP\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export & Publish Admin CRM App OTA (com.bloomingbuy.admin)
+        if: inputs.app == 'both' || inputs.app == 'admin-crm-mobile'
+        working-directory: mobile/apps/admin-crm-mobile
+        env:
+          MOBILE_OTA_SECRET: ${{ secrets.MOBILE_OTA_SECRET }}
+          RELEASE_NOTES_EN: ${{ inputs.release_notes_en }}
+          RELEASE_NOTES_BN: ${{ inputs.release_notes_bn }}
+        run: |
+          rm -rf dist-ota ota.tar.gz
+          npx expo export --platform android --output-dir dist-ota
+          npx expo config --json --type public > dist-ota/expoConfig.json || rm -f dist-ota/expoConfig.json
+          tar -czf ota.tar.gz -C dist-ota .
+          ls -lh ota.tar.gz
+          RESP=$(curl -fsS --retry 2 -X POST "$OTA_PUBLISH_URL" \
+            -H "x-ota-deploy-secret: $MOBILE_OTA_SECRET" \
+            -F "app=admin" \
+            -F "platform=android" \
+            -F "runtimeVersion=1.0.0" \
+            -F "otaVersion=$OTA_VERSION" \
+            -F "forceUpdate=true" \
+            -F "releaseNotesEn=$RELEASE_NOTES_EN" \
+            -F "releaseNotesBn=$RELEASE_NOTES_BN" \
+            -F "file=@ota.tar.gz")
+          echo "Admin CRM OTA published: $RESP"
+          echo "### Admin CRM App (\`com.bloomingbuy.admin\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- OTA Version: \`$OTA_VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Response: \`$RESP\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify live Expo Updates Protocol v1 manifests
+        run: |
+          if [ "${{ inputs.app }}" = "both" ] || [ "${{ inputs.app }}" = "storefront-mobile" ]; then
+            echo "Checking Storefront manifest..."
+            curl -fsSI \
+              -H "expo-protocol-version: 1" \
+              -H "expo-platform: android" \
+              -H "expo-runtime-version: 1.0.0" \
+              "https://api.bloomingbuy.shop/api/mobile/updates/manifest?app=store" | head -n 15
+          fi
+          if [ "${{ inputs.app }}" = "both" ] || [ "${{ inputs.app }}" = "admin-crm-mobile" ]; then
+            echo "Checking Admin CRM manifest..."
+            curl -fsSI \
+              -H "expo-protocol-version: 1" \
+              -H "expo-platform: android" \
+              -H "expo-runtime-version: 1.0.0" \
+              "https://api.bloomingbuy.shop/api/mobile/updates/manifest?app=admin" | head -n 15
+          fi

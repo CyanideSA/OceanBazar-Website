@@ -1,137 +1,155 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { usePathname } from 'next/navigation';
 import { X, Download, Share2 } from 'lucide-react';
+import { useLocale } from 'next-intl';
 import { trackPwaEvent } from '@/lib/pwaAnalytics';
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
+import { useResolvedStorefrontAppLinks } from '@/components/shared/AppStoreBadges';
 
 /**
- * PWA Install Prompt Banner
- * Shows a sleek "Add to Home Screen" prompt when the browser fires
- * the beforeinstallprompt event (Chrome/Edge/Samsung on Android).
- * Also handles iOS Safari which requires manual Share → Add to Home Screen.
+ * Blooming Buy Smart App Download Prompt
+ * - Uses the authentic Blooming Buy App Icon (/brand/storefront-app-icon.png).
+ * - Always reflects the live Storefront Android/iOS download links configured in Admin CRM Settings.
+ * - Positioned safely above the mobile bottom navigation bar so nothing is ever overlapped.
+ * - Hidden automatically inside standalone/installed apps or for 7 days after dismissal.
  */
 export default function PwaInstallPrompt() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const locale = useLocale();
+  const pathname = usePathname() || '';
+  const isBn = locale === 'bn';
+  const { cleanAndroid, cleanIos, androidIsApk, apkFilename } = useResolvedStorefrontAppLinks();
+
+  // Never interrupt conversion-critical checkout, auth, or pages already dedicated to app download
+  const suppressedRoute =
+    /\/(checkout|auth\/login|auth\/register|download)(\/|$)/i.test(pathname);
+
   const [show, setShow] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    // Don't show if already installed (standalone mode)
+    if (typeof window === 'undefined') return;
+    if (process.env.NEXT_PUBLIC_E2E_DISABLE_POPUPS === '1') return;
+    if (window.localStorage.getItem('ob_e2e_disable_popups') === '1') return;
+
+    // Don't show if already running inside installed PWA / native app wrapper
     if (window.matchMedia('(display-mode: standalone)').matches) return;
-    // Don't show if dismissed within last 7 days
-    const lastDismissed = localStorage.getItem('pwa_dismissed_at');
+    if ((window.navigator as { standalone?: boolean }).standalone) return;
+
+    // Respect 7-day dismissal cooldown
+    const lastDismissed = localStorage.getItem('bb_app_prompt_dismissed_at');
     if (lastDismissed && Date.now() - Number(lastDismissed) < 7 * 86400_000) return;
 
-    // iOS detection
-    const ua = navigator.userAgent;
-    const isIosBrowser = /iphone|ipad|ipod/i.test(ua) && !(window as any).MSStream;
-    const isSafari = /safari/i.test(ua) && !/chrome/i.test(ua);
-    if (isIosBrowser && isSafari) {
-      setIsIos(true);
-      // Show after 3s delay on iOS
-      const t = setTimeout(() => {
-        setShow(true);
-        trackPwaEvent('pwa_install_banner_shown', { platform: 'ios_safari' });
-      }, 3000);
-      return () => clearTimeout(t);
-    }
+    const ua = navigator.userAgent || '';
+    const iosDevice = /iphone|ipad|ipod/i.test(ua) && !(window as { MSStream?: unknown }).MSStream;
+    setIsIos(iosDevice);
 
-    // Chrome/Edge/Android
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-      trackPwaEvent('pwa_beforeinstallprompt');
-      // Show banner after 5s delay (don't interrupt browsing immediately)
-      setTimeout(() => {
-        setShow(true);
-        trackPwaEvent('pwa_install_banner_shown', { platform: 'chromium' });
-      }, 5000);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    const timer = window.setTimeout(() => {
+      setShow(true);
+      trackPwaEvent('pwa_install_banner_shown', { platform: iosDevice ? 'ios' : 'android_web' });
+    }, 5000);
+
+    return () => window.clearTimeout(timer);
   }, []);
-
-  const handleInstall = useCallback(async () => {
-    if (!deferredPrompt) return;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    trackPwaEvent('pwa_native_install_prompt', { outcome });
-    if (outcome === 'accepted') {
-      setShow(false);
-      setDeferredPrompt(null);
-    }
-  }, [deferredPrompt]);
 
   const handleDismiss = useCallback(() => {
     setShow(false);
     setDismissed(true);
-    localStorage.setItem('pwa_dismissed_at', String(Date.now()));
-    trackPwaEvent('pwa_install_banner_dismissed', { platform: isIos ? 'ios_safari' : 'chromium' });
+    try {
+      localStorage.setItem('bb_app_prompt_dismissed_at', String(Date.now()));
+    } catch {
+      /* ignore */
+    }
+    trackPwaEvent('pwa_install_banner_dismissed', { platform: isIos ? 'ios' : 'android_web' });
   }, [isIos]);
 
-  if (!show || dismissed) return null;
+  const handleDownloadClick = useCallback(() => {
+    trackPwaEvent('pwa_native_install_prompt', {
+      outcome: 'accepted',
+      platform: isIos ? 'ios' : 'android',
+      url: isIos ? cleanIos : cleanAndroid,
+    });
+    try {
+      localStorage.setItem('bb_app_prompt_dismissed_at', String(Date.now()));
+    } catch {
+      /* ignore */
+    }
+    setShow(false);
+  }, [isIos, cleanIos, cleanAndroid]);
+
+  if (!show || dismissed || suppressedRoute) return null;
+
+  const hasIosLink = Boolean(cleanIos);
+  const primaryHref = isIos ? cleanIos : cleanAndroid;
+  const primaryIsApk = !isIos && androidIsApk;
 
   return (
     <div
-      className="fixed bottom-4 left-1/2 z-[9999] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl border border-border/60 bg-card/95 shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-4 duration-300"
+      className="fixed bottom-[76px] left-3 right-3 z-[48] overflow-hidden rounded-2xl border border-[#E5D3B3] bg-white shadow-[0_14px_34px_-12px_rgba(75,0,75,0.28)] animate-in slide-in-from-bottom-4 duration-300 md:hidden print:hidden"
       role="dialog"
-      aria-label="Install Blooming Buy app"
+      aria-label={isBn ? 'ব্লুমিং বাই অ্যাপ ডাউনলোড করুন' : 'Download Blooming Buy App'}
+      data-bb-app-install-prompt="1"
     >
-      <div className="flex items-start gap-3 p-4">
-        {/* App icon */}
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/70 shadow-lg">
-          <span className="text-xl">🌊</span>
+      <div className="flex items-center gap-2.5 p-2.5 sm:p-3.5">
+        {/* Authentic Blooming Buy App Icon */}
+        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[#E5D3B3] bg-[#FAF8F4] sm:h-11 sm:w-11">
+          <img
+            src="/brand/storefront-app-icon.png"
+            alt="Blooming Buy App Icon"
+            className="h-full w-full object-cover"
+          />
         </div>
 
-        {/* Text */}
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-foreground">Install Blooming Buy</p>
-          {isIos ? (
-            <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
-              Tap <Share2 className="inline h-3 w-3 mx-0.5 text-primary" /> then{' '}
-              <strong>&quot;Add to Home Screen&quot;</strong> for the best experience
+        {/* Copy */}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-bold text-[#4B004B] sm:text-sm">
+            {isBn ? 'ব্লুমিং বাই মোবাইল অ্যাপ' : 'Blooming Buy Mobile App'}
+          </p>
+          {isIos && !hasIosLink ? (
+            <p className="mt-0.5 text-[11px] leading-snug text-[#5E4863]">
+              {isBn ? (
+                <>
+                  <Share2 className="mx-0.5 inline h-3 w-3 text-[#830283]" /> থেকে <strong>Add to Home Screen</strong> দিন
+                </>
+              ) : (
+                <>
+                  Tap <Share2 className="mx-0.5 inline h-3 w-3 text-[#830283]" /> → <strong>Add to Home Screen</strong>
+                </>
+              )}
             </p>
           ) : (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Fast, offline-ready app — no Play Store needed
+            <p className="mt-0.5 truncate text-[11px] text-[#5E4863]">
+              {isBn ? 'দ্রুত চেকআউট ও লাইভ অর্ডার ট্র্যাকিং' : 'Faster checkout & live order alerts'}
             </p>
           )}
         </div>
 
+        {/* Compact Primary Download CTA */}
+        {(!isIos || hasIosLink) && (
+          <a
+            href={primaryHref}
+            download={primaryIsApk ? apkFilename : undefined}
+            target={primaryIsApk ? undefined : '_blank'}
+            rel={primaryIsApk ? undefined : 'noopener noreferrer'}
+            onClick={handleDownloadClick}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#4B004B] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#830283] active:scale-[0.98]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{isBn ? 'ডাউনলোড' : 'Get App'}</span>
+          </a>
+        )}
+
         {/* Close */}
         <button
+          type="button"
           onClick={handleDismiss}
-          className="shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          aria-label="Dismiss"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#7D6883] transition-colors hover:bg-[#FAF5EE] hover:text-[#4B004B]"
+          aria-label={isBn ? 'বন্ধ করুন' : 'Dismiss'}
         >
           <X className="h-4 w-4" />
         </button>
       </div>
-
-      {/* Action buttons (only for non-iOS where we can trigger native prompt) */}
-      {!isIos && (
-        <div className="flex gap-2 border-t border-border/40 px-4 py-3">
-          <button
-            onClick={handleDismiss}
-            className="flex-1 rounded-lg border border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
-          >
-            Not now
-          </button>
-          <button
-            onClick={handleInstall}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-xs font-semibold text-primary-foreground transition-all hover:brightness-110 active:scale-[0.98]"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Install app
-          </button>
-        </div>
-      )}
     </div>
   );
 }

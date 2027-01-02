@@ -1,131 +1,201 @@
 'use client';
 
 import { useEffect, useMemo, useState, type Ref } from 'react';
-import { useTranslations } from 'next-intl';
-import { Quote } from 'lucide-react';
+import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { Quote, ShieldCheck, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useScrollCinemaReveal } from '@/lib/useScrollCinemaReveal';
 import { OB_SESSION_REVEAL } from '@/lib/sessionReveal';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 
 export type HomeTestimonial = {
+  id?: string;
   name?: string;
+  nameBn?: string;
   title?: string;
+  titleEn?: string;
+  titleBn?: string;
   quote?: string;
+  quoteEn?: string;
+  quoteBn?: string;
   comment?: string;
+  city?: string;
   rating?: number;
   verified?: boolean;
   avatarUrl?: string;
+  photoUrl?: string;
+  productId?: string;
+  enabled?: boolean;
+  sortOrder?: number;
 };
+
+function pickLocale(locale: string, en?: string, bn?: string, fallback?: string) {
+  const isBn = locale === 'bn' || locale.startsWith('bn-');
+  if (isBn) return (bn || en || fallback || '').trim();
+  return (en || fallback || bn || '').trim();
+}
+
+function Card({
+  item,
+  locale,
+  shopLabel,
+}: {
+  item: HomeTestimonial;
+  locale: string;
+  shopLabel: string;
+}) {
+  const name = pickLocale(locale, item.name, item.nameBn, item.name);
+  const rawTitle = pickLocale(locale, item.titleEn || item.title, item.titleBn, item.title);
+  // Avoid duplicating "Verified buyer" when title itself says "Verified Buyer"
+  const cleanTitle = /^verified\s*buyer$/i.test(rawTitle) ? '' : rawTitle;
+  const quote = pickLocale(locale, item.quoteEn || item.quote || item.comment, item.quoteBn, item.quote || item.comment);
+  const rating = Math.max(0, Math.min(5, Number(item.rating) || 5));
+  const avatar = item.avatarUrl || item.photoUrl;
+  const initial = (name || '?').slice(0, 1).toUpperCase();
+  const metaLine = [cleanTitle, item.city].filter(Boolean).join(' · ');
+
+  return (
+    <figure className="flex h-full w-[min(86vw,21rem)] shrink-0 flex-col rounded-2xl border border-[#EADBC0] bg-white p-5 text-left md:w-auto">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex gap-0.5" aria-label={`${rating} of 5 stars`}>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Star
+              key={i}
+              className={cn('h-3.5 w-3.5', i < rating ? 'fill-[#C9A86A] text-[#C9A86A]' : 'text-[#E8DFD0]')}
+            />
+          ))}
+        </div>
+        {item.verified !== false ? (
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+            <ShieldCheck className="h-3 w-3" aria-hidden />
+            {locale === 'bn' ? 'যাচাইকৃত ক্রেতা' : 'Verified'}
+          </span>
+        ) : null}
+      </div>
+      <blockquote className="flex-1 text-sm leading-relaxed text-[#3D2A48]">
+        {quote ? `“${quote}”` : null}
+      </blockquote>
+      <figcaption className="mt-4 flex items-center gap-3 border-t border-[#F2E4C6] pt-3.5">
+        {avatar ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={avatar} alt="" className="h-9 w-9 rounded-full object-cover" />
+        ) : (
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FAF8F4] border border-[#EADBC0] text-xs font-bold text-[#4B004B]">
+            {initial}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-[#4B004B]">{name}</p>
+          {metaLine ? (
+            <p className="truncate text-xs text-[#6B5A76]">{metaLine}</p>
+          ) : null}
+        </div>
+        {item.productId ? (
+          <Link
+            href={`/${locale}/product/${item.productId}`}
+            className="shrink-0 rounded-lg border border-[#EADBC0] px-2.5 py-1 text-[11px] font-semibold text-[#4B004B] transition-colors hover:border-[#830283] hover:text-[#830283]"
+          >
+            {shopLabel}
+          </Link>
+        ) : null}
+      </figcaption>
+    </figure>
+  );
+}
 
 export default function HomeTestimonials({
   testimonials = [],
-  carouselMs = 6000,
 }: {
   testimonials?: HomeTestimonial[];
   carouselMs?: number;
 }) {
   const t = useTranslations('home');
-  const items = useMemo(
-    () =>
-      (Array.isArray(testimonials) ? testimonials : []).filter((item) => {
-        const quote = String(item?.quote || item?.comment || '').trim();
-        const name = String(item?.name || '').trim();
-        return Boolean(quote || name);
-      }),
-    [testimonials]
-  );
-  const [active, setActive] = useState(0);
+  const locale = useLocale();
+  const { settings } = useStorefrontSettings();
+  const statsLabel = String(settings?.testimonialStatsLabel || '').trim();
+
+  const items = useMemo(() => {
+    const raw = Array.isArray(testimonials) && testimonials.length > 0
+      ? testimonials
+      : Array.isArray(settings?.testimonials)
+        ? (settings.testimonials as HomeTestimonial[])
+        : [];
+    const seenQuotes = new Set<string>();
+    return [...raw]
+      .filter((item) => item && item.enabled !== false)
+      .filter((item) => {
+        const quote = pickLocale(locale, item.quoteEn || item.quote || item.comment, item.quoteBn, item.quote || item.comment);
+        const name = pickLocale(locale, item.name, item.nameBn, item.name);
+        if (!quote && !name) return false;
+        const key = `${name.toLowerCase()}::${quote.toLowerCase().slice(0, 48)}`;
+        if (seenQuotes.has(key)) return false;
+        seenQuotes.add(key);
+        return true;
+      })
+      .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0))
+      .slice(0, 6);
+  }, [testimonials, settings?.testimonials, locale]);
+
+  const avg =
+    items.length > 0
+      ? items.reduce((s, it) => s + Math.max(0, Math.min(5, Number(it.rating) || 5)), 0) / items.length
+      : 0;
+
   const { ref, revealed, prepared } = useScrollCinemaReveal({
     sessionKey: OB_SESSION_REVEAL.testimonials,
     rootMargin: '0px 0px -10% 0px',
   });
 
-  useEffect(() => {
-    if (items.length < 2) return;
-    const ms = Number(carouselMs) > 1000 ? Number(carouselMs) : 6000;
-    const id = window.setInterval(() => {
-      setActive((i) => (i + 1) % items.length);
-    }, ms);
-    return () => window.clearInterval(id);
-  }, [items.length, carouselMs]);
-
-
   if (items.length < 1) return null;
 
-  const current = items[Math.min(active, items.length - 1)];
-  const quote = String(current.quote || current.comment || '').trim();
-  const rating = Math.max(0, Math.min(5, Number(current.rating) || 5));
   const revealAttr = prepared ? (revealed ? 'in' : 'pending') : undefined;
+  const shopLabel = locale === 'bn' ? 'দেখুন' : 'View';
 
   return (
     <section
       ref={ref as Ref<HTMLElement>}
-      className={cn(
-        'ob-cinema-reveal section-padding bg-gradient-to-b from-muted/10 to-transparent'
-      )}
+      className="ob-cinema-reveal section-padding border-t border-[#EADBC0]/70 bg-[#FAF8F4]"
       data-ob-testimonials={String(items.length)}
       data-ob-reveal={revealAttr}
+      aria-label={t('testimonials')}
     >
       <div className="container-tight">
-        <p className="ob-cinema-reveal__item mb-1 text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-primary" style={{ ['--ob-stagger' as string]: 0 }}>
-          {t('testimonialsEyebrow')}
-        </p>
-        <h2
-          className="ob-cinema-reveal__item font-display mb-8 text-center text-xl font-bold tracking-tight text-foreground sm:text-2xl"
-          style={{ ['--ob-stagger' as string]: 1 }}
-        >
-          {t('testimonials')}
-        </h2>
-        <figure
-          className="ob-cinema-reveal__item mx-auto max-w-2xl rounded-3xl border border-primary/15 bg-card/90 px-6 py-8 text-center shadow-soft sm:px-10"
-          style={{ ['--ob-stagger' as string]: 2 }}
-        >
-          <Quote className="mx-auto mb-4 h-6 w-6 text-primary/50" />
-          <p className="mb-3 text-amber-500 tracking-[0.18em]" aria-hidden>
-            {'★'.repeat(rating)}{'☆'.repeat(5 - rating)}
-          </p>
-          <blockquote className="text-lg font-medium leading-relaxed text-foreground sm:text-xl">
-            {quote ? `“${quote}”` : null}
-          </blockquote>
-          <figcaption className="mt-6 flex items-center justify-center gap-3 text-sm text-muted-foreground">
-            {current.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={current.avatarUrl}
-                alt=""
-                className="h-10 w-10 rounded-full object-cover"
-              />
-            ) : (
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-                {(current.name || 'B').slice(0, 1).toUpperCase()}
-              </span>
-            )}
-            <span>
-              <strong className="block text-foreground">{current.name || 'Verified customer'}</strong>
-              {current.title ? <span>{current.title}</span> : null}
-              {current.verified ? (
-                <span className="ml-1 font-semibold text-emerald-600 dark:text-emerald-400">
-                  {t('testimonialVerified')}
-                </span>
-              ) : null}
-            </span>
-          </figcaption>
-        </figure>
-        {items.length > 1 ? (
-          <div className="ob-cinema-reveal__item mt-5 flex justify-center gap-2" style={{ ['--ob-stagger' as string]: 3 }}>
-            {items.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                aria-label={`Testimonial ${i + 1}`}
-                className={`h-2 rounded-full transition-all ${
-                  i === active ? 'w-6 bg-primary' : 'w-2 bg-border'
-                }`}
-                onClick={() => setActive(i)}
-              />
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-3 border-b border-[#EADBC0]/80 pb-4">
+          <div>
+            <h2 className="font-serif text-xl font-bold tracking-tight text-[#4B004B] sm:text-3xl">
+              {t('testimonials')}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#6B5A76] sm:text-sm">
+              {locale === 'bn' ? 'সারা বাংলাদেশ থেকে আমাদের ক্রেতাদের অভিজ্ঞতা' : 'Real notes from verified Blooming Buy shoppers'}
+            </p>
+          </div>
+          {(statsLabel || avg > 0) && (
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4B004B]">
+              <Star className="h-4 w-4 fill-[#C9A86A] text-[#C9A86A]" aria-hidden />
+              <span>{avg.toFixed(1)}/5</span>
+              {statsLabel ? <span className="text-[#6B5A76]">· {statsLabel}</span> : null}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop: Clean static 3-column editorial review grid (zero duplicate cards) */}
+        <div className="hidden gap-4 md:grid md:grid-cols-2 lg:grid-cols-3">
+          {items.map((item, i) => (
+            <Card key={item.id || i} item={item} locale={locale} shopLabel={shopLabel} />
+          ))}
+        </div>
+
+        {/* Mobile: Native smooth horizontal snap-scroll strip */}
+        <div className="md:hidden">
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {items.map((item, i) => (
+              <div key={item.id || i} className="snap-start">
+                <Card item={item} locale={locale} shopLabel={shopLabel} />
+              </div>
             ))}
           </div>
-        ) : null}
+        </div>
       </div>
     </section>
   );

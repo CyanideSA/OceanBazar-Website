@@ -7,12 +7,14 @@ import { useTranslations } from 'next-intl';
 import { authApi, referralApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { validatePassword, getPasswordStrength } from '@/lib/passwordRules';
-import { signInWithGoogle } from '@/lib/firebase';
+import { signInWithGoogle, formatFirebaseAuthError } from '@/lib/firebase';
 import Logo from '@/components/shared/Logo';
+import AppStoreBadges from '@/components/shared/AppStoreBadges';
 import { loadRecaptchaScript, executeRecaptcha } from '@/lib/recaptcha';
+import { markNewAccountForOnboarding } from '@/components/shared/NewAccountOnboardingModal';
 import { useRecaptchaBadge } from '@/lib/useRecaptchaBadge';
 import RecaptchaLegalNotice from '@/components/auth/RecaptchaLegalNotice';
-import { CheckCircle2, Gift } from 'lucide-react';
+import { CheckCircle2, Gift, Sparkles, Coins, Truck, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { User } from '@/types';
 import { normalizePhoneTarget, isValidBdMobile } from '@/lib/phoneNormalize';
@@ -36,7 +38,7 @@ function setLock(key: string) {
 
 /* ── shared input class ─────────────────────────────────────────── */
 const INPUT_CLS =
-  'w-full border border-border bg-background text-foreground rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 placeholder:text-muted-foreground';
+  'min-h-[48px] w-full rounded-2xl border-2 border-[#E7DCC8] bg-[#FFFDF9] px-4 py-3 text-sm font-medium text-[#1E1326] placeholder:text-[#9A8CA6] transition focus:border-[#830283] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#830283]/10';
 
 function RegisterPageInner() {
   const t = useTranslations('auth');
@@ -47,8 +49,9 @@ function RegisterPageInner() {
   const locale = params.locale as string;
   const { setUser } = useAuthStore();
 
-  /* ── referral code from URL (?ref=CODE) ─────────────────────────── */
+  /* ── referral code from URL (?ref=CODE) or manual input ───────── */
   const [referralCode, setReferralCode] = useState('');
+  const [refCheck, setRefCheck] = useState<{ status: 'idle' | 'valid' | 'invalid'; referrerName?: string; welcomeBonusPoints?: number }>({ status: 'idle' });
 
   /* ── form state ────────────────────────────────────────────────── */
   const [firstName, setFirstName]         = useState('');
@@ -108,6 +111,34 @@ function RegisterPageInner() {
       referralApi.trackClick(ref).catch(() => {});
     }
   }, [searchParams]);
+
+  // Live referral code validation when typed or pre-filled
+  useEffect(() => {
+    const clean = referralCode.trim().toUpperCase();
+    if (clean.length < 3) {
+      setRefCheck({ status: 'idle' });
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await referralApi.validate(clean);
+        if (cancelled) return;
+        if (data?.valid) {
+          setRefCheck({
+            status: 'valid',
+            referrerName: data.referrerName,
+            welcomeBonusPoints: data.welcomeBonusPoints ?? 100,
+          });
+        } else {
+          setRefCheck({ status: 'invalid' });
+        }
+      } catch {
+        if (!cancelled) setRefCheck({ status: 'idle' });
+      }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [referralCode]);
 
   /* ── cooldown ticker ───────────────────────────────────────────── */
   const startCooldown = useCallback((type: 'email' | 'phone') => {
@@ -229,13 +260,23 @@ function RegisterPageInner() {
         setError('Security check failed to load. Disable blockers for Google reCAPTCHA and try again.');
         return;
       }
-      const { data } = await authApi.register({ name, email, phone: normalizedPhone, password, userType: 'retail', recaptchaToken });
+      const cleanRef = referralCode.trim().toUpperCase();
+      const { data } = await authApi.register({
+        name,
+        email,
+        phone: normalizedPhone,
+        password,
+        userType: 'retail',
+        recaptchaToken,
+        ...(cleanRef ? { referralCode: cleanRef } : {}),
+      });
       const token = data.token || data.access;
+      markNewAccountForOnboarding();
       setUser(data.user as User, token);
 
-      // Claim referral code if present — non-blocking, silently ignores errors
-      if (referralCode) {
-        referralApi.claim(referralCode).catch(() => {});
+      // Fallback claim if backend didn't already apply it
+      if (cleanRef && !data?.referralApplied?.applied) {
+        referralApi.claim(cleanRef).catch(() => {});
       }
 
       router.push(resolveAuthNextPath(locale));
@@ -267,8 +308,14 @@ function RegisterPageInner() {
     setSocialLoading(provider); setError('');
     try {
       const idToken = await signInWithGoogle();
-      const { data } = await authApi.firebaseLogin(idToken);
+      if (!idToken) return; // Redirect fallback initiated
+      const cleanRef = referralCode.trim().toUpperCase();
+      const { data } = await authApi.firebaseLogin(idToken, cleanRef || undefined);
+      markNewAccountForOnboarding();
       setUser(data.user as User, data.token || data.access);
+      if (cleanRef && !data?.referralApplied?.applied) {
+        referralApi.claim(cleanRef).catch(() => {});
+      }
       router.push(resolveAuthNextPath(locale));
     } catch (e: unknown) {
       const code = (e as any)?.code;
@@ -276,8 +323,9 @@ function RegisterPageInner() {
         setSocialLoading(null);
         return;
       }
-      const err = e as { response?: { data?: { error?: string; message?: string } } };
-      setError(err.response?.data?.error || err.response?.data?.message || tc('error'));
+      const fbMsg = formatFirebaseAuthError(e);
+      const err = e as { response?: { data?: { error?: string; message?: string } }; message?: string };
+      setError(fbMsg || err.response?.data?.error || err.response?.data?.message || err.message || tc('error'));
     } finally { setSocialLoading(null); }
   }
 
@@ -292,34 +340,83 @@ function RegisterPageInner() {
     password === confirmPw &&
     !loading;
 
+  const isBn = locale === 'bn';
+
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="bg-card rounded-2xl shadow-lg border border-border p-8">
-          {/* Logo */}
-          <div className="text-center mb-8">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#FAF8F4] px-4 py-10 sm:py-14">
+      <div className="relative z-10 w-full max-w-[470px]">
+        <div className="mb-4 flex items-center justify-between">
+          <Link
+            href={`/${locale}`}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5E4863] transition-colors hover:text-[#4B004B]"
+          >
+            <span aria-hidden="true">←</span>
+            <span>{isBn ? 'স্টোরে ফিরে যান' : 'Back to Store'}</span>
+          </Link>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-[#EADBC0] bg-white shadow-sm">
+          {/* Clean Brand Header */}
+          <div className="border-b border-[#EFE3CE] bg-white px-6 pb-5 pt-6 text-center">
             <Link href={`/${locale}`} className="inline-flex items-center justify-center">
-              <Logo width={260} priority interaction="brand" />
+              <Logo width={210} priority interaction="brand" />
             </Link>
-            <p className="text-muted-foreground mt-2">{t('register')}</p>
+            <h1 className="mt-3 font-serif text-2xl font-bold text-[#4B004B]">
+              {isBn ? 'নতুন একাউন্ট খুলুন' : 'Create your account'}
+            </h1>
+            <p className="mt-1 text-xs text-[#6B5A76]">
+              {isBn
+                ? 'প্রথম অর্ডার থেকেই ব্লুম পয়েন্টস, মেম্বার কুপন ও লাইভ পার্সেল ট্র্যাকিং পান'
+                : 'Earn Bloom Points on every order, unlock member coupons, and track parcels live'}
+            </p>
           </div>
 
-          {/* Global error */}
-          {error && (
-            <div className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-3 mb-4 animate-in fade-in slide-in-from-top-2 duration-200">
-              {error}
-            </div>
-          )}
+          <div className="p-6 sm:p-7">
+            {/* Global error */}
+            {error && (
+              <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 animate-in fade-in slide-in-from-top-2 duration-200">
+                {error}
+              </div>
+            )}
 
-          {/* Referral badge */}
-          {referralCode && (
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 text-sm animate-in fade-in slide-in-from-top-2 duration-300">
-              <Gift className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span className="text-emerald-700 dark:text-emerald-400">
-                Referral code <strong className="font-mono">{referralCode}</strong> applied — you&apos;ll earn bonus rewards!
-              </span>
+            {/* 1-Click Google Signup CTA */}
+            <button
+              type="button"
+              onClick={() => handleSocialLogin('google')}
+              disabled={!!socialLoading}
+              className="mb-4 flex min-h-[50px] w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-[#E7DCC8] bg-white px-4 py-3 text-sm font-extrabold text-[#1E1326] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#830283] hover:bg-[#FAF5FF] hover:shadow-md active:scale-[0.99] disabled:opacity-50"
+            >
+              {socialLoading === 'google' ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#830283]" />
+              ) : (
+                <svg className="h-5 w-5" viewBox="0 0 24 24">
+                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4" />
+                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
+                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
+                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
+                </svg>
+              )}
+              <span>{isBn ? 'গুগল দিয়ে ১ ক্লিকে একাউন্ট খুলুন' : 'Sign Up with Google (Fastest)'}</span>
+            </button>
+
+            <div className="relative mb-4 py-1">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#EFE3CE]" />
+              </div>
+              <div className="relative mx-auto w-fit bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-[#8C7A96]">
+                {isBn ? 'অথবা ইমেইল দিয়ে ফর্ম পূরণ করুন' : 'Or register with email'}
+              </div>
             </div>
-          )}
+
+            {/* Referral badge */}
+            {referralCode && (
+              <div className="mb-4 flex items-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 animate-in fade-in slide-in-from-top-2 duration-300">
+                <Gift className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  Referral code <strong className="font-mono">{referralCode}</strong> applied — you&apos;ll earn bonus rewards!
+                </span>
+              </div>
+            )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
 
@@ -547,52 +644,94 @@ function RegisterPageInner() {
               )}
             </div>
 
+            {/* ── Referral Code (Optional) ─────────────────────── */}
+            <div>
+              <div className="relative">
+                <Gift className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder={locale === 'bn' ? 'রেফারেল কোড (ঐচ্ছিক — বোনাস ব্লুম পয়েন্ট পান)' : 'Referral Code (Optional — earn bonus Bloom Points)'}
+                  value={referralCode}
+                  onChange={(e) => setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12))}
+                  className={cn(
+                    INPUT_CLS,
+                    'pl-10 font-mono uppercase tracking-wider',
+                    refCheck.status === 'valid' && 'border-emerald-500/60 bg-emerald-500/5',
+                    refCheck.status === 'invalid' && 'border-amber-500/60',
+                  )}
+                />
+              </div>
+              {refCheck.status === 'valid' && (
+                <p className="mt-1 text-xs font-medium text-emerald-700">
+                  {locale === 'bn'
+                    ? `✓ ${refCheck.referrerName || 'সদস্যের'} রেফারেল কোড গৃহীত — +${refCheck.welcomeBonusPoints ?? 100} বোনাস ব্লুম পয়েন্ট!`
+                    : `✓ Referred by ${refCheck.referrerName || 'a member'} — you’ll get +${refCheck.welcomeBonusPoints ?? 100} bonus Bloom Points!`}
+                </p>
+              )}
+              {refCheck.status === 'invalid' && (
+                <p className="mt-1 text-xs text-amber-700">
+                  {locale === 'bn' ? 'এই রেফারেল কোডটি পাওয়া যায়নি (ঐচ্ছিক, খালি রেখেও এগোতে পারেন)।' : 'Referral code not found (optional — you can still register without one).'}
+                </p>
+              )}
+            </div>
+
             {/* ── Submit ─────────────────────────────────────── */}
             <button
               type="submit"
               disabled={!canSubmit}
-              className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-semibold hover:brightness-110 disabled:opacity-50 transition-all"
+              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-[#F2E4C6]/60 px-5 py-3 text-sm font-black tracking-wide text-white shadow-[0_14px_30px_-10px_rgba(131,2,131,0.55)] transition-all hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0"
+              style={{
+                background: 'linear-gradient(95deg, #4B004B 0%, #830283 48%, #D9266E 100%)',
+              }}
             >
-              {loading ? tc('loading') : t('register')}
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              <span>{loading ? tc('loading') : t('register')}</span>
+              {!loading ? <ArrowRight className="h-4 w-4 text-[#FDE047]" /> : null}
             </button>
             <RecaptchaLegalNotice className="pt-1" />
           </form>
 
-          {/* ── Social login divider ─────────────────────────── */}
-          <div className="relative my-5">
-            <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border" /></div>
-            <div className="relative text-center text-xs text-muted-foreground bg-card px-3 w-fit mx-auto">{t('orContinueWith')}</div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 mb-6">
-            <button
-              onClick={() => handleSocialLogin('google')}
-              disabled={!!socialLoading}
-              className="flex items-center justify-center gap-1.5 border border-border rounded-xl py-2.5 text-sm font-medium text-foreground hover:bg-accent transition-colors disabled:opacity-50"
-            >
-              {socialLoading === 'google' ? (
-                <span className="animate-spin h-4 w-4 border-2 border-primary border-t-transparent rounded-full" />
-              ) : (
-                <svg className="w-4 h-4" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
-              )}
-              Google
-            </button>
+          {/* Facebook Coming Soon + Sign In Link */}
+          <div className="mt-4 space-y-3">
             <button
               type="button"
               disabled
               aria-disabled="true"
               title={t('facebookComingSoon')}
-              className="relative flex cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-muted/30 py-2.5 text-sm font-medium text-muted-foreground opacity-70"
+              className="flex min-h-[42px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border border-[#EFE3CE] bg-[#FAF8F4] py-2 text-xs font-semibold text-[#8C7A96] opacity-75"
             >
-              <svg className="w-4 h-4 opacity-70" viewBox="0 0 24 24" fill="#1877F2" aria-hidden><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-              <span className="leading-tight">{t('facebookComingSoon')}</span>
+              <svg className="h-4 w-4 opacity-70" viewBox="0 0 24 24" fill="#1877F2" aria-hidden>
+                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+              </svg>
+              <span>{t('facebookComingSoon')}</span>
             </button>
-          </div>
 
-          <p className="text-center text-sm text-muted-foreground">
-            {t('alreadyHaveAccount')}{' '}
-            <Link href={`/${locale}/auth/login`} className="text-primary font-medium hover:underline">{t('login')}</Link>
+            <div className="rounded-2xl border border-[#F0E4CE] bg-[#FFFDF8] px-4 py-3 text-center">
+              <p className="text-sm font-medium text-[#5E4863]">
+                {t('alreadyHaveAccount')}{' '}
+                <Link
+                  href={`/${locale}/auth/login`}
+                  className="font-extrabold text-[#830283] underline decoration-[#D9266E]/60 underline-offset-4 hover:text-[#4B004B]"
+                >
+                  {t('login')}
+                </Link>
+              </p>
+            </div>
+
+            <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#7A6685]">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+              {isBn ? 'আপনার তথ্য ১০০% নিরাপদ ও গোপনীয়' : 'Your account & personal data are 100% protected'}
+            </p>
+          </div>
+          </div>
+        </div>
+
+        {/* Blooming Buy Mobile App Download Buttons */}
+        <div className="mt-5 text-center">
+          <p className="mb-2.5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#7A6685]">
+            {isBn ? 'মোবাইল অ্যাপ ডাউনলোড করুন' : 'Get the Blooming Buy Mobile App'}
           </p>
+          <AppStoreBadges variant="buttons" />
         </div>
       </div>
     </div>

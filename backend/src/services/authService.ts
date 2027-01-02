@@ -97,18 +97,88 @@ export function issueRefreshToken(userId: string): string {
   );
 }
 
+// ─── Guest & newsletter history linking by email ─────────────────────────────
+
+function normalizeEmailAddress(email?: string | null): string | undefined {
+  const cleaned = String(email || '').trim().toLowerCase();
+  return cleaned ? cleaned : undefined;
+}
+
+async function mergeGuestRecordsIntoUser(
+  targetUserId: string,
+  opts: { email?: string | null; phone?: string | null },
+) {
+  const email = normalizeEmailAddress(opts.email);
+  const phone = opts.phone ? normalizePhoneTarget(opts.phone) : undefined;
+
+  // 1. Link any catalog newsletter subscription matching this email
+  if (email) {
+    try {
+      await prisma.$executeRaw`
+        UPDATE catalog_newsletter_subscribers
+        SET user_id = ${targetUserId}, updated_at = NOW()
+        WHERE LOWER(email) = ${email}
+          AND (user_id IS NULL OR user_id <> ${targetUserId})
+      `;
+    } catch { /* newsletter table may not exist yet */ }
+  }
+
+  // 2. Find any other guest-only user rows sharing this email or phone and merge their orders/addresses
+  const guestMatches = await prisma.user.findMany({
+    where: {
+      id: { not: targetUserId },
+      userType: 'guest',
+      passwordHash: null,
+      OR: [
+        ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }] : []),
+        ...(phone ? [{ phone }] : []),
+      ],
+    },
+    select: { id: true },
+  });
+
+  if (guestMatches.length === 0) return;
+
+  for (const guest of guestMatches) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.order.updateMany({ where: { userId: guest.id }, data: { userId: targetUserId } });
+        await tx.savedAddress.updateMany({ where: { userId: guest.id }, data: { userId: targetUserId, isDefault: false } });
+        await tx.paymentTransaction.updateMany({ where: { userId: guest.id }, data: { userId: targetUserId } }).catch(() => {});
+        // Release unique email/phone on the merged guest shell and deactivate it
+        await tx.user.update({
+          where: { id: guest.id },
+          data: { email: null, phone: null, accountStatus: 'suspended' },
+        });
+      });
+    } catch (err) {
+      console.warn('[authService] guest order merge skipped for', guest.id, err);
+    }
+  }
+}
+
 // ─── User upsert / login ──────────────────────────────────────────────────────
 
-export async function findOrCreateUserByEmail(email: string) {
-  let user = await prisma.user.findUnique({ where: { email } });
+export async function findOrCreateUserByEmail(rawEmail: string) {
+  const email = normalizeEmailAddress(rawEmail) || rawEmail.trim().toLowerCase();
+  let user = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: 'insensitive' } },
+  });
   if (!user) {
     user = await prisma.user.create({
-      data: { id: generateEntityId(), name: email.split('@')[0], email },
+      data: { id: generateEntityId(), name: email.split('@')[0], email, userType: 'retail' },
     });
     await ensureCustomerForUser(user.id);
   } else {
+    if (user.userType === 'guest') {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { userType: 'retail', email, emailVerified: true },
+      });
+    }
     await ensureCustomerForUser(user.id);
   }
+  await mergeGuestRecordsIntoUser(user.id, { email: user.email, phone: user.phone });
   return user;
 }
 
@@ -138,42 +208,94 @@ export async function registerUser(data: {
     throw Object.assign(new Error('Weak password: ' + pwCheck.errors.join(', ')), { status: 400 });
   }
 
-  if (!data.email && !data.phone) {
+  const normalizedEmail = normalizeEmailAddress(data.email);
+  const normalizedPhone = data.phone ? normalizePhoneTarget(data.phone) : undefined;
+
+  if (!normalizedEmail && !normalizedPhone) {
     throw Object.assign(new Error('Email or phone required'), { status: 400 });
   }
 
-  if (data.email) {
-    const exists = await prisma.user.findUnique({ where: { email: data.email } });
-    if (exists) throw Object.assign(new Error('Email already registered'), { status: 409 });
+  const byEmail = normalizedEmail
+    ? await prisma.user.findFirst({ where: { email: { equals: normalizedEmail, mode: 'insensitive' } } })
+    : null;
+  const byPhone = normalizedPhone
+    ? await prisma.user.findUnique({ where: { phone: normalizedPhone } })
+    : null;
+
+  const isGuestAccount = (u: { userType: string; passwordHash: string | null } | null) =>
+    Boolean(u && u.userType === 'guest' && !u.passwordHash);
+
+  if (byEmail && !isGuestAccount(byEmail)) {
+    throw Object.assign(new Error('Email already registered'), { status: 409 });
   }
-  if (data.phone) {
-    data.phone = normalizePhoneTarget(data.phone);
-    const exists = await prisma.user.findUnique({ where: { phone: data.phone } });
-    if (exists) throw Object.assign(new Error('Phone already registered'), { status: 409 });
+  if (byPhone && !isGuestAccount(byPhone)) {
+    throw Object.assign(new Error('Phone already registered'), { status: 409 });
   }
 
   const passwordHash = await bcrypt.hash(data.password, 12);
-  return prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({
-      data: {
-        id: generateEntityId(),
-        name: data.name,
-        email: data.email,
-        phone: data.phone,
-        passwordHash,
-        userType: data.userType || 'retail',
-      },
+  const targetType = data.userType || 'retail';
+
+  // Prefer upgrading the email-matched guest account in-place so all old & running orders stay attached immediately!
+  const guestToUpgrade = (byEmail && isGuestAccount(byEmail) ? byEmail : null)
+    || (byPhone && isGuestAccount(byPhone) ? byPhone : null);
+
+  let user;
+  if (guestToUpgrade) {
+    // If both email and phone matched DIFFERENT guest shells, free the second shell's phone/email first
+    const secondaryGuest =
+      byEmail && byPhone && byEmail.id !== byPhone.id
+        ? (guestToUpgrade.id === byEmail.id ? byPhone : byEmail)
+        : null;
+
+    user = await prisma.$transaction(async (tx) => {
+      if (secondaryGuest) {
+        await tx.order.updateMany({ where: { userId: secondaryGuest.id }, data: { userId: guestToUpgrade.id } });
+        await tx.savedAddress.updateMany({ where: { userId: secondaryGuest.id }, data: { userId: guestToUpgrade.id, isDefault: false } });
+        await tx.user.update({
+          where: { id: secondaryGuest.id },
+          data: { email: null, phone: null, accountStatus: 'suspended' },
+        });
+      }
+      const upgraded = await tx.user.update({
+        where: { id: guestToUpgrade.id },
+        data: {
+          name: data.name || guestToUpgrade.name,
+          ...(normalizedEmail ? { email: normalizedEmail } : {}),
+          ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+          passwordHash,
+          userType: targetType,
+          accountStatus: 'active',
+        },
+      });
+      return upgraded;
     });
-    await tx.customer.create({ data: { userId: user.id } });
-    return user;
-  });
+    await ensureCustomerForUser(user.id);
+  } else {
+    user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          id: generateEntityId(),
+          name: data.name,
+          email: normalizedEmail,
+          phone: normalizedPhone,
+          passwordHash,
+          userType: targetType,
+        },
+      });
+      await tx.customer.create({ data: { userId: created.id } });
+      return created;
+    });
+  }
+
+  await mergeGuestRecordsIntoUser(user.id, { email: normalizedEmail, phone: normalizedPhone });
+  return user;
 }
 
 export async function loginWithPassword(identifier: string, password: string) {
   const isEmail = identifier.includes('@');
-  const lookup = isEmail ? identifier : normalizePhoneTarget(identifier);
+  const lookup = isEmail ? identifier.trim().toLowerCase() : normalizePhoneTarget(identifier);
   const user = isEmail
-    ? await prisma.user.findUnique({ where: { email: lookup } })
+    ? await prisma.user.findFirst({ where: { email: { equals: lookup, mode: 'insensitive' } } })
     : await prisma.user.findUnique({ where: { phone: lookup } });
 
   if (!user || !user.passwordHash) {
@@ -256,9 +378,10 @@ export async function upsertSocialUser(profile: {
     return socialAccount.user;
   }
 
-  // Try to link to existing user by email
-  let user = profile.email
-    ? await prisma.user.findUnique({ where: { email: profile.email } })
+  // Try to link to existing user by email (including guest accounts)
+  const normalizedEmail = normalizeEmailAddress(profile.email);
+  let user = normalizedEmail
+    ? await prisma.user.findFirst({ where: { email: { equals: normalizedEmail, mode: 'insensitive' } } })
     : null;
 
   if (!user) {
@@ -266,13 +389,27 @@ export async function upsertSocialUser(profile: {
       data: {
         id: generateEntityId(),
         name: profile.name,
-        email: profile.email,
+        email: normalizedEmail,
+        userType: 'retail',
       },
     });
     await ensureCustomerForUser(user.id);
   } else {
+    if (user.userType === 'guest') {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          userType: 'retail',
+          name: user.name || profile.name,
+          email: normalizedEmail || user.email,
+          emailVerified: true,
+        },
+      });
+    }
     await ensureCustomerForUser(user.id);
   }
+
+  await mergeGuestRecordsIntoUser(user.id, { email: normalizedEmail || user.email, phone: user.phone });
 
   await prisma.socialAccount.create({
     data: {

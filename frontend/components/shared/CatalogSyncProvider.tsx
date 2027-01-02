@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { connectSocket, getSocket } from '@/lib/socket';
-import { getAccessToken } from '@/lib/auth';
+import { getAccessToken, isAccessTokenValid } from '@/lib/auth';
 
 /**
  * Catalog freshness via BFF Socket.IO (Java STOMP removed).
@@ -14,7 +14,7 @@ export default function CatalogSyncProvider() {
 
   useEffect(() => {
     const token = getAccessToken();
-    if (!token) return;
+    if (!token || !isAccessTokenValid(token)) return;
 
     const socket = connectSocket();
     socket.auth = { token };

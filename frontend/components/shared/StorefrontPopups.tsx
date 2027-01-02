@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { X } from 'lucide-react';
 import { useLocale } from 'next-intl';
 import { cn } from '@/lib/utils';
-import { storefrontApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 
 export type CrmStorefrontPopup = {
   id: string;
@@ -16,14 +16,42 @@ export type CrmStorefrontPopup = {
   body?: string;
   imageUrl?: string;
   buttonLabel?: string;
+  titleBn?: string;
+  bodyBn?: string;
+  buttonLabelBn?: string;
   buttonAction?: 'link' | 'close' | string;
   buttonUrl?: string;
   buttonCloseMessage?: string;
+  couponCode?: string;
+  startsAt?: string;
+  endsAt?: string;
   sortOrder?: number;
   showToLoggedIn?: boolean;
   dismissHours?: number;
   delayMs?: number;
 };
+
+function popupInWindow(p: CrmStorefrontPopup, now = Date.now()) {
+  if (p.startsAt) {
+    const start = Date.parse(p.startsAt);
+    if (Number.isFinite(start) && now < start) return false;
+  }
+  if (p.endsAt) {
+    const end = Date.parse(p.endsAt);
+    if (Number.isFinite(end) && now > end) return false;
+  }
+  return true;
+}
+
+function localizedPopup(p: CrmStorefrontPopup, locale: string): CrmStorefrontPopup {
+  if (locale !== 'bn') return p;
+  return {
+    ...p,
+    title: p.titleBn?.trim() || p.title,
+    body: p.bodyBn?.trim() || p.body,
+    buttonLabel: p.buttonLabelBn?.trim() || p.buttonLabel,
+  };
+}
 
 function dismissKey(id: string) {
   return `ob_popup_dismissed_${id}`;
@@ -40,8 +68,11 @@ function isDismissed(p: CrmStorefrontPopup) {
 export default function StorefrontPopups() {
   const locale = useLocale();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { settings } = useStorefrontSettings();
   const [queue, setQueue] = useState<CrmStorefrontPopup[]>([]);
   const [active, setActive] = useState<CrmStorefrontPopup | null>(null);
+
+  const rawPopups = (settings as { storefrontPopups?: CrmStorefrontPopup[] })?.storefrontPopups;
 
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_E2E_DISABLE_POPUPS === '1') return;
@@ -49,33 +80,24 @@ export default function StorefrontPopups() {
       return;
     }
 
-    let cancelled = false;
-    storefrontApi
-      .settings()
-      .then((r) => {
-        if (cancelled) return;
-        const raw = (r.data as { storefrontPopups?: CrmStorefrontPopup[] })?.storefrontPopups;
-        const list = Array.isArray(raw) ? raw : [];
-        const filtered = list
-          .filter((p) => p && p.enabled !== false && p.id)
-          .filter((p) => !isDismissed(p))
-          .filter((p) => {
-            if (!isAuthenticated) return true;
-            if (p.type === 'welcome') return false;
-            if (p.showToLoggedIn === false) return false;
-            return true;
-          })
-          .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-        setQueue(filtered);
+    const list = Array.isArray(rawPopups) ? rawPopups : [];
+    const filtered = list
+      .filter((p) => p && p.enabled !== false && p.id)
+      .filter((p) => popupInWindow(p))
+      .filter((p) => !isDismissed(p))
+      .filter((p) => {
+        if (!isAuthenticated) return true;
+        if (p.type === 'welcome') return false;
+        if (p.showToLoggedIn === false) return false;
+        return true;
       })
-      .catch(() => {
-        if (!cancelled) setQueue([]);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated]);
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    setQueue((prev) =>
+      prev.length === filtered.length && prev.every((item, idx) => item.id === filtered[idx].id)
+        ? prev
+        : filtered,
+    );
+  }, [isAuthenticated, rawPopups]);
 
   useEffect(() => {
     if (!queue.length) {
@@ -87,15 +109,17 @@ export default function StorefrontPopups() {
     return () => window.clearTimeout(t);
   }, [queue]);
 
+  const shown = active ? localizedPopup(active, locale) : null;
+
   const cta = useMemo(() => {
-    if (!active) return null;
-    const isLink = active.buttonAction === 'link';
+    if (!shown) return null;
+    const isLink = shown.buttonAction === 'link';
     const label = isLink
-      ? active.buttonLabel || 'Continue'
-      : active.buttonCloseMessage || active.buttonLabel || 'Close';
-    const href = active.buttonUrl || `/${locale}/products`;
+      ? shown.buttonLabel || 'Continue'
+      : shown.buttonCloseMessage || shown.buttonLabel || 'Close';
+    const href = shown.buttonUrl || `/${locale}/products`;
     return { isLink, label, href };
-  }, [active, locale]);
+  }, [shown, locale]);
 
   function dismiss() {
     if (!active) return;
@@ -105,7 +129,7 @@ export default function StorefrontPopups() {
     setQueue(rest);
   }
 
-  if (!active) return null;
+  if (!active || !shown) return null;
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-6">
@@ -118,7 +142,7 @@ export default function StorefrontPopups() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={active.title || 'Announcement'}
+        aria-label={shown.title || 'Announcement'}
         className={cn(
           'relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-primary/20 bg-background shadow-2xl',
         )}
@@ -132,18 +156,24 @@ export default function StorefrontPopups() {
           <X className="h-4 w-4" />
         </button>
 
-        {active.imageUrl ? (
+        {shown.imageUrl ? (
           <div className="relative bg-card">
-            <img src={active.imageUrl} alt={active.title || ''} className="h-auto max-h-[50vh] w-full object-contain" />
+            <img src={shown.imageUrl} alt={shown.title || ''} className="h-auto max-h-[50vh] w-full object-contain" />
           </div>
         ) : null}
 
         <div className="space-y-4 px-6 py-5">
-          {active.title ? (
-            <h2 className="font-display text-center text-xl font-bold text-foreground">{active.title}</h2>
+          {shown.title ? (
+            <h2 className="font-display text-center text-xl font-bold text-foreground">{shown.title}</h2>
           ) : null}
-          {active.body ? (
-            <p className="text-center text-sm text-muted-foreground whitespace-pre-line">{active.body}</p>
+          {shown.body ? (
+            <p className="text-center text-sm text-muted-foreground whitespace-pre-line">{shown.body}</p>
+          ) : null}
+          {shown.couponCode ? (
+            <p className="text-center text-sm">
+              <span className="text-muted-foreground">{locale === 'bn' ? 'কুপন ' : 'Code '}</span>
+              <span className="font-mono font-bold tracking-wide text-foreground">{shown.couponCode}</span>
+            </p>
           ) : null}
 
           {cta?.isLink ? (

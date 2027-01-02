@@ -4,10 +4,11 @@ import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
-  FacebookAuthProvider,
   RecaptchaVerifier,
   signInWithPhoneNumber,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut as fbSignOut,
   type Auth,
   type ConfirmationResult,
@@ -51,8 +52,7 @@ function getFirebaseApp(): FirebaseApp | null {
     if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development' && !warnedMissing) {
       warnedMissing = true;
       console.warn(
-        '[Blooming Buy] Firebase client env not configured (or still using .env.example placeholders). ' +
-          'Copy frontend/.env.example → .env.local and set NEXT_PUBLIC_FIREBASE_* . Social login stays disabled until then.'
+        '[Blooming Buy] Firebase client env not configured. Google Sign-In stays disabled until NEXT_PUBLIC_FIREBASE_* vars are set.',
       );
     }
     cachedApp = null;
@@ -77,31 +77,77 @@ function getFirebaseAuth(): Auth | null {
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-const facebookProvider = new FacebookAuthProvider();
-
 const missingConfigMessage =
-  'Firebase is not configured. Add NEXT_PUBLIC_FIREBASE_* to frontend/.env.local (see .env.example).';
+  'Google Sign-In is temporarily unavailable. Please sign in with Email or Password.';
 
-/**
- * Sign in with Google via Firebase popup and return the Firebase ID token.
- */
-export async function signInWithGoogle(): Promise<string> {
-  const auth = getFirebaseAuth();
-  if (!auth) throw new Error(missingConfigMessage);
-  const result = await signInWithPopup(auth, googleProvider);
-  const idToken = await result.user.getIdToken();
-  return idToken;
+/** Map Firebase client error codes to clean, customer-friendly messages. */
+export function formatFirebaseAuthError(err: unknown): string | null {
+  const code = (err as { code?: string })?.code;
+  if (!code) return null;
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return null;
+    case 'auth/popup-blocked':
+      return 'Popup was blocked by your browser. Redirecting to Google Sign-In…';
+    case 'auth/unauthorized-domain':
+      return 'Google Sign-In domain is still being authorized. Please try again shortly or use Email sign-in.';
+    case 'auth/operation-not-allowed':
+      return 'Google Sign-In is currently being enabled. Please use Email sign-in for now.';
+    case 'auth/network-request-failed':
+      return 'Network error while connecting to Google. Please check your internet and try again.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email. Please sign in with your original method.';
+    case 'auth/user-disabled':
+      return 'This account has been suspended. Please contact contact@bloomingbuy.shop.';
+    default:
+      return 'Google Sign-In could not be completed. Please try again.';
+  }
 }
 
 /**
- * Sign in with Facebook via Firebase popup and return the Firebase ID token.
+ * Sign in with Google via Firebase popup and return the Firebase ID token.
+ * Automatically falls back to redirect sign-in if the browser blocks popups (e.g. mobile in-app browsers).
+ * Returns null if redirect flow was initiated (browser will navigate away).
  */
-export async function signInWithFacebook(): Promise<string> {
+export async function signInWithGoogle(): Promise<string | null> {
   const auth = getFirebaseAuth();
   if (!auth) throw new Error(missingConfigMessage);
-  const result = await signInWithPopup(auth, facebookProvider);
-  const idToken = await result.user.getIdToken();
-  return idToken;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    const idToken = await result.user.getIdToken();
+    return idToken;
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'auth/popup-blocked') {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Complete any pending Google redirect sign-in on page load (fallback when popups were blocked).
+ */
+export async function consumeGoogleRedirectToken(): Promise<string | null> {
+  const auth = getFirebaseAuth();
+  if (!auth) return null;
+  try {
+    const result = await getRedirectResult(auth);
+    if (!result?.user) return null;
+    return await result.user.getIdToken();
+  } catch (err) {
+    console.warn('[Blooming Buy] Firebase redirect result error:', err);
+    return null;
+  }
+}
+
+/**
+ * Facebook sign-in is disabled for now ("Coming soon").
+ */
+export async function signInWithFacebook(): Promise<never> {
+  throw new Error('Facebook login is coming soon. Please continue with Google.');
 }
 
 /**

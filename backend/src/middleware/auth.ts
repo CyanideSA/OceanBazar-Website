@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import { getRedisClient } from '../cache/redisClient';
 
 export interface AuthPayload {
   userId: string;
@@ -10,6 +11,7 @@ export interface AuthPayload {
 export type AdminRoleName =
   | 'super_admin'
   | 'admin'
+  | 'moderator'
   | 'warehouse'
   | 'support'
   | 'finance'
@@ -19,6 +21,7 @@ export type AdminRoleName =
 export interface AdminAuthPayload {
   adminId: number;
   role: AdminRoleName;
+  iat?: number;
 }
 
 declare global {
@@ -49,6 +52,20 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   }
 }
 
+async function isAdminTokenRevoked(adminId: number, tokenIatSec?: number): Promise<boolean> {
+  if (!adminId) return false;
+  try {
+    const redis = await getRedisClient();
+    const raw = await redis.get(`admin:revoked:${adminId}`);
+    if (!raw) return false;
+    const revokedAtSec = Number(raw);
+    if (!Number.isFinite(revokedAtSec)) return true;
+    return !tokenIatSec || tokenIatSec <= revokedAtSec;
+  } catch {
+    return false;
+  }
+}
+
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
@@ -62,8 +79,20 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   try {
     const payload = jwt.verify(token, env.JWT_ACCESS_SECRET) as AdminAuthPayload & { iat: number; exp: number };
     if (payload.adminId) {
-      req.admin = { adminId: payload.adminId, role: payload.role };
-      return next();
+      isAdminTokenRevoked(payload.adminId, payload.iat)
+        .then((revoked) => {
+          if (revoked) {
+            res.status(401).json({ error: 'Admin session was revoked. Please sign in again.', code: 'SESSION_REVOKED' });
+            return;
+          }
+          req.admin = { adminId: payload.adminId, role: payload.role, iat: payload.iat };
+          next();
+        })
+        .catch(() => {
+          req.admin = { adminId: payload.adminId, role: payload.role, iat: payload.iat };
+          next();
+        });
+      return;
     }
   } catch { /* fall through to Java token check */ }
 
@@ -74,7 +103,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
     const javaAdminId = payload['admin_id'];
     const role = ((payload['role'] as string) || 'ADMIN').toLowerCase().replace('super_admin', 'super_admin') as AdminAuthPayload['role'];
     if (javaAdminId) {
-      req.admin = { adminId: Number(javaAdminId) || 0, role };
+      req.admin = { adminId: Number(javaAdminId) || 0, role, iat: payload.iat };
       return next();
     }
   } catch { /* fall through */ }

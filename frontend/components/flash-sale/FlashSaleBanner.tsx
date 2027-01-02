@@ -97,35 +97,42 @@ export default function FlashSaleBanner({ initialSale }: { initialSale?: FlashSa
         }}
       />
 
-      <div className="relative mx-auto flex w-full items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 lg:px-[0.5in]">
-        <p className="min-w-0 flex-1 truncate text-center text-[11px] font-bold uppercase tracking-[0.14em] text-white sm:text-left sm:text-xs sm:tracking-[0.2em]">
+      <div className="relative mx-auto grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-2 sm:px-6 lg:px-[0.5in]">
+        {/* Left slot: compact countdown on mobile so center title sits cleanly at exact 50% halfway mark */}
+        <div className="flex items-center justify-start">
+          <InlineCountdown time={time} compact />
+        </div>
+
+        {/* Center slot: aligned strictly halfway across the header/menu bar */}
+        <p className="truncate text-center text-[11px] font-extrabold uppercase tracking-[0.14em] text-white sm:text-xs sm:tracking-[0.2em]">
           <span aria-hidden>🔥</span> {t('title')}
-          <span className="mx-2 hidden text-white/25 sm:inline">·</span>
-          <span className="hidden font-semibold normal-case tracking-normal text-orange-100/90 sm:inline">
+          <span className="mx-2 hidden text-white/25 md:inline">·</span>
+          <span className="hidden font-semibold normal-case tracking-normal text-orange-100/90 md:inline">
             {urgencyVariant === 'B' ? '⚡ Limited units · selling fast' : `⏱ ${t('clockTicking')}`}
           </span>
         </p>
 
-        <InlineCountdown time={time} compact />
-        <InlineCountdown time={time} />
-
-        <Link
-          href={shopHref}
-          data-no-nav-loading="true"
-          className={cn(
-            'group relative shrink-0 overflow-hidden rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide sm:px-4 sm:py-2 sm:text-xs',
-            'text-white',
-          )}
-          style={{
-            backgroundImage: 'linear-gradient(90deg, #f97316, #dc2626)',
-            boxShadow: '0 0 12px rgba(249,115,22,0.45)',
-          }}
-        >
-          <span className="relative z-10 flex items-center gap-1">
-            {urgencyVariant === 'B' ? 'Claim deal' : t('shopNow')}
-            <ArrowRight className="h-3 w-3" />
-          </span>
-        </Link>
+        {/* Right slot: desktop countdown + Shop Now CTA */}
+        <div className="flex items-center justify-end gap-2 sm:gap-3">
+          <InlineCountdown time={time} />
+          <Link
+            href={shopHref}
+            data-no-nav-loading="true"
+            className={cn(
+              'group relative shrink-0 overflow-hidden rounded-full px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wide sm:px-4 sm:py-1.5 sm:text-xs',
+              'text-white transition-transform hover:brightness-110 active:scale-95',
+            )}
+            style={{
+              backgroundImage: 'linear-gradient(90deg, #f97316, #dc2626)',
+              boxShadow: '0 0 12px rgba(249,115,22,0.45)',
+            }}
+          >
+            <span className="relative z-10 flex items-center gap-1">
+              {urgencyVariant === 'B' ? 'Claim deal' : t('shopNow')}
+              <ArrowRight className="h-3 w-3" />
+            </span>
+          </Link>
+        </div>
       </div>
     </div>
   );

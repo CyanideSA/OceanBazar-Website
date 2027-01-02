@@ -3,6 +3,7 @@ import { FiZap, FiTrash2, FiCheck, FiClock, FiSave, FiSearch } from "react-icons
 import { api } from "../../lib/api";
 import { useToast } from "../ToastProvider";
 import DateTimeField from "../common/DateTimeField";
+import FlashBannerStudio, { DEFAULT_FLASH_BANNER_CONFIG } from "./FlashBannerStudio";
 
 const BASE = "/api";
 const MAX_UNITS = 15;
@@ -26,6 +27,7 @@ const emptyForm = () => ({
   ends_at: "",
   banner_text: "",
   banner_color: "#ef4444",
+  banner_config: { ...DEFAULT_FLASH_BANNER_CONFIG },
   items: [],
 });
 
@@ -113,6 +115,10 @@ export default function FlashSaleExplorer({ saleId, onSaved, onDeleted }) {
         ends_at: sale.ends_at ? sale.ends_at.slice(0, 16) : "",
         banner_text: sale.banner_text || "",
         banner_color: sale.banner_color || "#ef4444",
+        banner_config: {
+          ...DEFAULT_FLASH_BANNER_CONFIG,
+          ...(sale.banner_config && typeof sale.banner_config === "object" ? sale.banner_config : {}),
+        },
         items,
       });
       setCampaignStatus(sale.computed_status || sale.campaign_status || "draft");
@@ -153,6 +159,7 @@ export default function FlashSaleExplorer({ saleId, onSaved, onDeleted }) {
         ends_at: toIsoDatetime(f.ends_at) || new Date(Date.now() + 86400000 * 7).toISOString(),
         banner_text: f.banner_text,
         banner_color: f.banner_color,
+        banner_config: f.banner_config || DEFAULT_FLASH_BANNER_CONFIG,
         items: payloadItems(),
         save_as_draft: asDraft,
       };
@@ -193,8 +200,12 @@ export default function FlashSaleExplorer({ saleId, onSaved, onDeleted }) {
       return;
     }
     try {
-      const res = await api.get(`${BASE}/admin/products`, { params: { search: q, limit: 8, status: "active" } });
-      setSearchResults(res.data?.products || []);
+      const res = await api.get(`${BASE}/admin/products`, { params: { search: q, limit: 15, status: "all" } });
+      const rows = (res.data?.products || []).filter((p) => {
+        const st = String(p.status || "").toLowerCase();
+        return st === "active" || st === "published";
+      });
+      setSearchResults(rows);
     } catch {
       setSearchResults([]);
     }
@@ -397,22 +408,43 @@ export default function FlashSaleExplorer({ saleId, onSaved, onDeleted }) {
           </div>
         </div>
 
+        {/* Photoshop-grade Flash Banner Studio (Image, Blur/Transparency, Gradient Direction, Text & Timer Colors) */}
+        <FlashBannerStudio
+          config={form.banner_config}
+          campaignName={form.name}
+          bannerText={form.banner_text}
+          bannerColor={form.banner_color}
+          disabled={readOnly}
+          onChange={(nextCfg) => setForm((f) => ({ ...f, banner_config: nextCfg }))}
+        />
+
         {!readOnly && (
           <div>
             <label className="block text-xs font-semibold text-crm-text-dim mb-2">Add products</label>
             <input value={productSearch} onChange={(e) => setProductSearch(e.target.value)}
               className="crm-input w-full" placeholder="Search published products…" />
             {searchResults.length > 0 && (
-              <div className="mt-1 border border-crm-border rounded-xl max-h-40 overflow-y-auto bg-crm-surface">
+              <div className="mt-1 border border-crm-border rounded-xl max-h-56 overflow-y-auto bg-crm-surface divide-y divide-crm-border/40">
                 {searchResults.map((p) => {
                   const alreadyAdded = form.items.some((item) => item.product_id === p.id);
+                  const retail = retailPricing(p);
+                  const thumb = p.primaryImage || p.productAssets?.[0]?.url || p.images?.[0]?.url;
                   return (
                     <button key={p.id} type="button" onClick={() => addItem(p)} disabled={alreadyAdded}
-                      className="w-full text-left px-4 py-2 hover:bg-crm-border/30 text-sm disabled:opacity-55 disabled:cursor-not-allowed">
-                      {p.titleEn}{" "}
-                      <span className="text-crm-text-muted text-xs">
-                        {alreadyAdded ? "Already added" : `(${p.pricingMode === "tiered" ? "tiered" : "flat"} retail)`}
-                      </span>
+                      className="w-full flex items-center gap-3 text-left px-3 py-2 hover:bg-crm-border/30 text-sm disabled:opacity-55 disabled:cursor-not-allowed">
+                      {thumb ? (
+                        <img src={thumb} alt="" className="w-9 h-9 rounded-lg object-cover border border-crm-border shrink-0" />
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-crm-bg-hover border border-crm-border shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-crm-text-bright">{p.titleEn}</p>
+                        <p className="text-crm-text-muted text-xs">
+                          {alreadyAdded
+                            ? "Already added"
+                            : `৳${Number(retail?.price ?? 0).toLocaleString()} · ${p.pricingMode === "tiered" ? "tiered" : "flat"} retail`}
+                        </p>
+                      </div>
                     </button>
                   );
                 })}

@@ -10,6 +10,7 @@ import { routeParam } from '../utils/params';
 import { v4 as uuidv4 } from 'uuid';
 import { emitBroadcast } from '../lib/adminEvents';
 import { applyOrQueueChange } from '../lib/adminGovernance';
+import { invalidateStorefrontCatalogCache } from '../cache/cacheMiddleware';
 import {
   applySalePricing,
   buildActivePayload,
@@ -110,7 +111,7 @@ router.get('/status', async (_req: Request, res: Response) => {
 router.get('/active', async (req: Request, res: Response) => {
   const lang = String(req.query.lang || 'en');
   try {
-    res.json(await buildActivePayload(lang, 12));
+    res.json(await buildActivePayload(lang, 24));
   } catch (err) {
     handleFlashError(res, err, {
       hasActive: false,
@@ -243,6 +244,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     ends_at,
     banner_text,
     banner_color = '#ef4444',
+    banner_config = {},
     items = [],
     save_as_draft = false,
   } = req.body as {
@@ -253,6 +255,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     ends_at: string;
     banner_text?: string;
     banner_color?: string;
+    banner_config?: Record<string, unknown>;
     items: ItemInput[];
     save_as_draft?: boolean;
   };
@@ -279,19 +282,24 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 
   try {
     await ensureFlashSaleSchema();
+    const bannerConfigJson = JSON.stringify(
+      banner_config && typeof banner_config === 'object' ? banner_config : {},
+    );
     await prisma.$executeRaw`
       INSERT INTO flash_sales (
         id, name, discount_type, discount_value, starts_at, ends_at,
-        banner_text, banner_color, is_active, campaign_status, created_at
+        banner_text, banner_color, banner_config, is_active, campaign_status, created_at
       )
       VALUES (
         ${saleId}, ${safeName}, ${discount_type}, ${discount_value ?? null},
         ${startDate}, ${endDate}, ${banner_text ?? null}, ${banner_color},
+        ${bannerConfigJson}::jsonb,
         ${is_active}, ${campaign_status}, NOW()
       )
     `;
     if (items.length) await insertSaleItems(saleId, items, true);
     if (campaign_status === 'running') await applySalePricing(saleId);
+    void invalidateStorefrontCatalogCache();
     emitBroadcast('flash_sale:update', { saleId, status: campaign_status });
     res.status(201).json({ id: saleId, campaign_status, message: 'Flash campaign saved' });
   } catch (err: any) {
@@ -365,6 +373,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
     ends_at,
     banner_text,
     banner_color,
+    banner_config,
     items,
     save_as_draft,
   } = req.body as {
@@ -373,6 +382,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
     ends_at?: string;
     banner_text?: string;
     banner_color?: string;
+    banner_config?: Record<string, unknown>;
     items?: ItemInput[];
     save_as_draft?: boolean;
   };
@@ -407,6 +417,9 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
         ? { campaign_status: 'draft' as const, is_active: false }
         : resolveInitialStatus(false, startDate, endDate);
 
+    const bannerConfigJson =
+      banner_config && typeof banner_config === 'object' ? JSON.stringify(banner_config) : null;
+
     await prisma.$executeRaw`
       UPDATE flash_sales SET
         name = COALESCE(${name ?? null}, name),
@@ -414,6 +427,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
         ends_at = ${endDate},
         banner_text = COALESCE(${banner_text ?? null}, banner_text),
         banner_color = COALESCE(${banner_color ?? null}, banner_color),
+        banner_config = COALESCE(${bannerConfigJson}::jsonb, banner_config),
         is_active = ${is_active},
         campaign_status = ${campaign_status}
       WHERE id = ${id}
@@ -425,6 +439,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
     }
 
     if (campaign_status === 'running') await applySalePricing(id);
+    void invalidateStorefrontCatalogCache();
     emitBroadcast('flash_sale:update', { saleId: id, status: campaign_status });
     res.json({ ok: true, campaign_status });
   } catch (err: any) {
@@ -456,7 +471,11 @@ router.post('/:id/schedule', requireAdmin, async (req: Request, res: Response) =
       resourceLabel: label,
       summary: `Schedule flash campaign "${label}" for publication`,
       payload: { saleId: id },
-      apply: async () => scheduleFlashCampaign(id),
+      apply: async () => {
+        const scheduled = await scheduleFlashCampaign(id);
+        void invalidateStorefrontCatalogCache();
+        return scheduled;
+      },
     });
 
     if (result.pending) {
@@ -478,6 +497,7 @@ router.post('/:id/complete', requireAdmin, async (req: Request, res: Response) =
     await prisma.$executeRaw`
       UPDATE flash_sales SET campaign_status = 'completed', is_active = FALSE WHERE id = ${id}
     `;
+    void invalidateStorefrontCatalogCache();
     emitBroadcast('flash_sale:update', { saleId: id, status: 'completed' });
     res.json({ ok: true });
   } catch (err: any) {
@@ -508,6 +528,7 @@ router.patch('/:id/toggle', requireAdmin, async (req: Request, res: Response) =>
       `;
       if (st.campaign_status === 'running') await applySalePricing(id);
     }
+    void invalidateStorefrontCatalogCache();
     emitBroadcast('flash_sale:update', { saleId: id, active });
     res.json({ ok: true, active });
   } catch (err: any) {
@@ -521,6 +542,7 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
     await revertSalePricing(id);
     await prisma.$executeRaw`DELETE FROM flash_sale_items WHERE flash_sale_id = ${id}`;
     await prisma.$executeRaw`DELETE FROM flash_sales WHERE id = ${id}`;
+    void invalidateStorefrontCatalogCache();
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

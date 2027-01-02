@@ -5,16 +5,230 @@ import * as paperflyService from './paperflyService';
 import * as pathaoService from './pathaoService';
 import * as steadfastService from './steadfastService';
 import * as redxService from './redxService';
+import { emitAdminEvent, emitToUser } from '../lib/adminEvents';
 
 export type CourierProvider = 'paperfly' | 'pathao' | 'steadfast' | 'redx';
 
-/** Polls the booked courier when a tracking id exists. Safe to call for orders that are not booked yet. */
-export async function refreshLiveTrackingForOrder(orderId: string): Promise<void> {
-  const shipment = await prisma.shipment.findFirst({
-    where: { orderId },
-    orderBy: { createdAt: 'desc' },
-  }).catch(() => null);
-  if (!shipment?.trackingNumber) return;
+const liveTrackCooldown = new Map<string, number>();
+
+function mapInternalCourierToOrderStatus(internalStatus: string): string | null {
+  const map: Record<string, string> = {
+    pending: 'processing',
+    picked_up: 'shipped',
+    in_transit: 'shipped',
+    out_for_delivery: 'out_for_delivery',
+    delivered: 'delivered',
+    partial_delivery: 'delivered',
+    returned: 'returned',
+    cancelled: 'cancelled',
+  };
+  return map[internalStatus] || null;
+}
+
+/**
+ * Polls Steadfast live API for a booked order (90s cooldown unless force=true).
+ * Automatically advances order status from processing -> shipped -> out_for_delivery -> delivered/returned
+ * UNLESS an Admin manually overrode the order status in Admin CRM (unless clearManualOverride=true).
+ */
+export async function refreshLiveTrackingForOrder(
+  orderId: string,
+  opts?: { force?: boolean; clearManualOverride?: boolean },
+): Promise<{ synced: boolean; courierStatus?: string; orderStatus?: string; manualOverride?: boolean }> {
+  const force = Boolean(opts?.force);
+  const last = liveTrackCooldown.get(orderId) || 0;
+  if (!force && Date.now() - last < 90_000) return { synced: false };
+  liveTrackCooldown.set(orderId, Date.now());
+
+  const cs = await prisma.courier_shipments
+    .findFirst({ where: { order_id: orderId }, orderBy: { created_at: 'desc' } })
+    .catch(() => null);
+  if (!cs || cs.courier_provider !== 'steadfast' || !steadfastService.isSteadfastConfigured()) {
+    return { synced: false };
+  }
+
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, userId: true, orderNumber: true, status: true, onHold: true },
+    });
+    if (!order) return { synced: false };
+
+    const existingMeta =
+      cs.courier_response && typeof cs.courier_response === 'object' && !Array.isArray(cs.courier_response)
+        ? { ...(cs.courier_response as Record<string, any>) }
+        : {};
+    if (opts?.clearManualOverride && existingMeta.manualOverride) {
+      delete existingMeta.manualOverride;
+    }
+    const hasManualOverride = Boolean(existingMeta.manualOverride?.active);
+
+    const [statusRaw, timelineEvents] = await Promise.all([
+      cs.consignment_id
+        ? steadfastService.getStatusWithReturnStatusByCid(cs.consignment_id).catch(() => null)
+        : cs.tracking_code
+          ? steadfastService.getStatusByTrackingCode(cs.tracking_code).catch(() => null)
+          : steadfastService.getStatusByInvoice(order.orderNumber).catch(() => null),
+      steadfastService.getTrackingsByInvoice(order.orderNumber).catch(() => []),
+    ]);
+
+    const statusStr = typeof statusRaw === 'string' ? statusRaw : statusRaw?.delivery_status || statusRaw?.status;
+    if (!statusStr && (!timelineEvents || timelineEvents.length === 0)) {
+      if (opts?.clearManualOverride) {
+        await prisma.courier_shipments.update({
+          where: { id: cs.id },
+          data: { courier_response: existingMeta, updated_at: new Date() },
+        });
+      }
+      return { synced: false, manualOverride: hasManualOverride };
+    }
+
+    const internalStatus = statusStr ? steadfastService.mapSteadfastStatus(statusStr) : cs.internal_status;
+    await prisma.courier_shipments.update({
+      where: { id: cs.id },
+      data: {
+        ...(statusStr ? { courier_status: statusStr, internal_status: internalStatus } : {}),
+        ...(opts?.clearManualOverride ? { courier_response: existingMeta } : {}),
+        ...(timelineEvents.length
+          ? {
+              webhook_events: timelineEvents.map((e) => ({
+                eventType: `tracking_${e.tracking_type}`,
+                internalStatus,
+                message: e.text,
+                timestamp: e.created_at,
+              })),
+            }
+          : {}),
+        updated_at: new Date(),
+      },
+    });
+
+    const legacy = await prisma.shipment.findFirst({ where: { orderId }, orderBy: { createdAt: 'desc' } });
+    if (legacy) {
+      const shipmentStatusMap: Record<string, 'pending' | 'picked_up' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'returned'> = {
+        pending: 'pending',
+        picked_up: 'picked_up',
+        in_transit: 'in_transit',
+        out_for_delivery: 'out_for_delivery',
+        delivered: 'delivered',
+        partial_delivery: 'delivered',
+        returned: 'returned',
+        cancelled: 'returned',
+      };
+      await prisma.shipment.update({
+        where: { id: legacy.id },
+        data: {
+          status: shipmentStatusMap[internalStatus] || 'in_transit',
+          ...(timelineEvents.length
+            ? {
+                events: timelineEvents.map((e) => ({
+                  status: e.text,
+                  location: 'Steadfast Courier',
+                  timestamp: e.created_at,
+                })),
+              }
+            : {}),
+          updatedAt: new Date(),
+        },
+      });
+    }
+
+    if (hasManualOverride) {
+      return { synced: true, courierStatus: statusStr, orderStatus: order.status, manualOverride: true };
+    }
+
+    const mappedOrderStatus = mapInternalCourierToOrderStatus(internalStatus);
+    const isHoldEvent = internalStatus === 'on_hold';
+    let finalOrderStatus = order.status;
+
+    if ((mappedOrderStatus && mappedOrderStatus !== order.status) || (isHoldEvent && !order.onHold)) {
+      finalOrderStatus = mappedOrderStatus || order.status;
+      await prisma.order.update({
+        where: { id: orderId },
+        data: {
+          ...(mappedOrderStatus ? { status: mappedOrderStatus } : {}),
+          ...(isHoldEvent ? { onHold: true } : mappedOrderStatus === 'delivered' ? { onHold: false } : {}),
+          ...(mappedOrderStatus && ['shipped', 'out_for_delivery', 'delivered'].includes(mappedOrderStatus)
+            ? { fulfillmentStatus: 'packed' }
+            : {}),
+        },
+      });
+      await prisma.orderTimeline.create({
+        data: {
+          orderId,
+          status: finalOrderStatus,
+          note: `Steadfast live API auto-sync: ${statusStr || internalStatus}`,
+          actorType: 'system',
+        },
+      }).catch(() => {});
+
+      if (finalOrderStatus === 'delivered' || finalOrderStatus === 'returned' || finalOrderStatus === 'cancelled') {
+        const { syncOrderLifecycleEffects } = await import('./orderLifecycleService');
+        await syncOrderLifecycleEffects({
+          orderId,
+          previousStatus: order.status,
+          newStatus: finalOrderStatus,
+          reason: 'steadfast_live_sync',
+        });
+      }
+
+      try {
+        emitAdminEvent('admin:order:updated', {
+          orderId,
+          orderNumber: order.orderNumber,
+          status: finalOrderStatus,
+          source: 'steadfast_api',
+        });
+        emitToUser(order.userId, 'delivery:update', {
+          orderId,
+          orderNumber: order.orderNumber,
+          status: finalOrderStatus,
+          courier: 'Steadfast Courier',
+          trackingNumber: cs.tracking_code || cs.consignment_id || undefined,
+          timestamp: new Date().toISOString(),
+        });
+      } catch { /* non-fatal */ }
+    }
+
+    return { synced: true, courierStatus: statusStr, orderStatus: finalOrderStatus, manualOverride: false };
+  } catch {
+    return { synced: false };
+  }
+}
+
+/** Background sync pass for all active Steadfast-booked orders (after processing, until delivered/returned). */
+export async function syncAllActiveSteadfastOrders(): Promise<number> {
+  if (!steadfastService.isSteadfastConfigured()) return 0;
+  try {
+    const activeOrders = await prisma.order.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: ['processing', 'shipped', 'out_for_delivery'] },
+      },
+      select: { id: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 40,
+    });
+    let updated = 0;
+    for (const o of activeOrders) {
+      const res = await refreshLiveTrackingForOrder(o.id, { force: true });
+      if (res.synced) updated++;
+    }
+    return updated;
+  } catch {
+    return 0;
+  }
+}
+
+let steadfastCronStarted = false;
+export function startSteadfastAutoSyncCron(intervalMs = 5 * 60 * 1000) {
+  if (steadfastCronStarted) return;
+  steadfastCronStarted = true;
+  setTimeout(() => {
+    void syncAllActiveSteadfastOrders();
+  }, 45_000);
+  setInterval(() => {
+    void syncAllActiveSteadfastOrders();
+  }, intervalMs);
 }
 
 export interface AssignCourierInput {
@@ -127,6 +341,10 @@ export async function assignCourier(input: AssignCourierInput): Promise<AssignCo
           recipient_address: input.recipientAddress,
           cod_amount: input.codAmount,
           note: input.note,
+          recipient_email: order.user?.email || undefined,
+          item_description: order.items.map((i) => `${i.productTitle} x${i.quantity}`).join(', ').slice(0, 255),
+          total_lot: order.items.reduce((s, i) => s + (i.quantity || 1), 0) || 1,
+          delivery_type: 0,
         });
         if (!result.success) return { success: false, message: result.message };
         consignmentId = result.consignment_id;
@@ -251,8 +469,18 @@ export async function trackShipment(orderId: string): Promise<{
       }
       case 'steadfast': {
         if (!cs.consignment_id) return { success: false };
-        const info = await steadfastService.getStatusByCid(cs.consignment_id);
-        return { success: true, status: info?.status || info?.delivery_status, courierData: info };
+        const order = await prisma.order.findUnique({ where: { id: orderId }, select: { orderNumber: true } });
+        const [statusVal, events] = await Promise.all([
+          steadfastService.getStatusWithReturnStatusByCid(cs.consignment_id).catch(() => steadfastService.getStatusByCid(cs.consignment_id!)),
+          order?.orderNumber ? steadfastService.getTrackingsByInvoice(order.orderNumber).catch(() => []) : Promise.resolve([]),
+        ]);
+        const statusStr = typeof statusVal === 'string' ? statusVal : statusVal?.delivery_status || statusVal?.status;
+        return {
+          success: true,
+          status: statusStr,
+          events: events.map((e) => ({ status: e.text, timestamp: e.created_at, tracking_type: e.tracking_type })),
+          courierData: { delivery_status: statusStr, tracking: events },
+        };
       }
       case 'redx': {
         if (!cs.consignment_id) return { success: false };

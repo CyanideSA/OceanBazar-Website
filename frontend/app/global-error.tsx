@@ -5,12 +5,10 @@ import { reportClientError } from '@/lib/reportClientError';
 import { isChunkLoadError, reloadOnceForChunkError } from '@/lib/chunkLoadRecovery';
 
 /**
- * Catches errors in the root layout. Must define <html> and <body>.
- * @see https://nextjs.org/docs/app/building-your-application/routing/error-handling
+ * Catches errors in the root layout. Light Warm Ivory Blooming Buy theme only.
  */
 export default function GlobalError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
@@ -32,8 +30,8 @@ export default function GlobalError({
           margin: 0,
           minHeight: '100vh',
           fontFamily: 'system-ui, sans-serif',
-          background: 'linear-gradient(165deg, #020617 0%, #0f172a 45%, #020617 100%)',
-          color: '#f1f5f9',
+          background: '#FAF8F4',
+          color: '#381538',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -49,30 +47,24 @@ export default function GlobalError({
           height={94}
           style={{ height: 'auto', width: 'min(200px, 70vw)', objectFit: 'contain', marginBottom: '1.5rem' }}
         />
-        <h1 style={{ fontSize: '1.35rem', marginBottom: '0.5rem', fontWeight: 700 }}>Something went wrong</h1>
-        <p style={{ color: '#cbd5e1', maxWidth: '26rem', marginBottom: '0.35rem', lineHeight: 1.5 }}>
-          Something went wrong, please go back!
+        <h1 style={{ fontSize: '1.5rem', marginBottom: '0.5rem', fontWeight: 800, color: '#4B004B' }}>
+          Something went wrong
+        </h1>
+        <p style={{ color: '#5E4863', maxWidth: '26rem', marginBottom: '0.35rem', lineHeight: 1.5 }}>
+          Please try again or return to Blooming Buy Home.
         </p>
         <p
           lang="bn"
           style={{
             fontFamily: "'Noto Sans Bengali', system-ui, sans-serif",
-            color: '#bae6fd',
+            color: '#6B546B',
             maxWidth: '26rem',
-            marginBottom: '1rem',
-            lineHeight: 1.55,
+            marginBottom: '1.5rem',
+            lineHeight: 1.6,
           }}
         >
-          কিছু ভুল হয়েছে, দয়া করে ফিরে যান!
+          কিছু ভুল হয়েছে, অনুগ্রহ করে আবার চেষ্টা করুন বা হোমে ফিরে যান।
         </p>
-        <p style={{ color: '#94a3b8', maxWidth: '28rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          {error?.message || 'Blooming Buy hit an unexpected error. Please try again.'}
-        </p>
-        {error?.digest ? (
-          <p style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: '#64748b', marginBottom: '1.5rem' }}>
-            ID: {error.digest}
-          </p>
-        ) : null}
         <button
           type="button"
           onClick={() => {
@@ -81,25 +73,25 @@ export default function GlobalError({
             } catch {
               /* ignore */
             }
-            window.location.replace(`/bn?_obcb=${Date.now()}`);
+            window.location.replace(`/en?_obcb=${Date.now()}`);
           }}
           style={{
-            padding: '0.65rem 1.25rem',
-            borderRadius: '0.75rem',
-            border: 'none',
-            background: '#0ea5e9',
-            color: '#020617',
-            fontWeight: 700,
+            padding: '0.75rem 1.75rem',
+            borderRadius: '999px',
+            border: '1px solid #F2E4C6',
+            background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
+            color: '#FFFFFF',
+            fontWeight: 800,
             cursor: 'pointer',
           }}
         >
           Try again
         </button>
         {/* eslint-disable @next/next/no-html-link-for-pages */}
-        <a href="/en" style={{ marginTop: '1.25rem', color: '#7dd3fc', fontSize: '0.9rem' }}>
+        <a href="/en" style={{ marginTop: '1.25rem', color: '#830283', fontSize: '0.9rem', fontWeight: 700 }}>
           Back to home (EN)
         </a>
-        <a href="/bn" style={{ marginTop: '0.5rem', color: '#7dd3fc', fontSize: '0.9rem' }}>
+        <a href="/bn" style={{ marginTop: '0.5rem', color: '#830283', fontSize: '0.9rem', fontWeight: 700 }}>
           হোমে ফিরুন (BN)
         </a>
         {/* eslint-enable @next/next/no-html-link-for-pages */}

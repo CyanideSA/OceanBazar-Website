@@ -20,7 +20,7 @@
     "hero": {
       "eyebrow": "Quality & Integrity",
       "title": "Style That Blooms",
-      "subtitle": "Genuine personal and household goods, chosen with care. Nails, tops, and sheet masks — priced in Taka and delivered across Bangladesh.",
+      "subtitle": "Genuine skincare, sheet masks, press-on nails, ornaments & hair care — priced in Taka and delivered across Bangladesh with Cash on Delivery.",
       "shopNow": "Shop now",
       "messageUs": "Order now — message us",
       "wholesaleHub": "Wholesale Hub"
@@ -109,7 +109,7 @@
     "backHome": "Back to home"
   },
   "footer": {
-    "business": "Legal Notices & Blog",
+    "business": "Legal Notices & Support",
     "payWith": "We accept",
     "featured": "Featured Products",
     "topTrending": "Top Trending",
@@ -117,7 +117,7 @@
     "bestRated": "Best Rated",
     "latest": "Latest Products",
     "bestSeller": "Best Seller",
-    "tagline": "Personal and household goods, chosen with care. Quality & Integrity — delivered across Bangladesh.",
+    "tagline": "Curated skincare, press-on nails, hair care & ornaments — genuine quality delivered across Bangladesh.",
     "shopSection": "Shop",
     "allProducts": "All Products",
     "myAccount": "My Account",
@@ -127,6 +127,7 @@
     "returnsRefunds": "Returns & Refunds",
     "supportTickets": "Support Tickets",
     "whyOceanBazar": "Why Blooming Buy",
+    "bloomingBlog": "Blooming Blog",
     "businessInquiries": "Business Inquiries",
     "contactUs": "Contact Us"
   },
@@ -399,7 +400,7 @@
     "serviceWaived": "Service charge not charged",
     "lineVatHint": "Includes {pct}% VAT on taxable amount",
     "lineSavings": "Your savings",
-    "totalDue": "Total due",
+    "totalDue": "Total Amount",
     "deliveryEstimate": "Estimated delivery: 2–5 business days (outside Dhaka may take longer).",
     "couponBox": "Promo code",
     "couponPlaceholder": "ENTER CODE",

@@ -4,10 +4,15 @@ function mediaBase(): string {
   return resolvePublicApiBase();
 }
 
+/** Upgrade legacy http:// Cloudinary URLs to https:// to eliminate Mixed Content warnings. */
+function upgradeCloudinaryHttps(u: string): string {
+  return u.replace(/^http:\/\/res\.cloudinary\.com\//i, 'https://res.cloudinary.com/');
+}
+
 /** Normalize API/media URLs for `<img src>` (protocol-relative, BFF-relative, absolute). */
 export function resolvePublicMediaUrl(url: string | null | undefined): string {
   if (!url?.trim()) return '';
-  const u = url.trim();
+  const u = upgradeCloudinaryHttps(url.trim());
   if (u.startsWith('//')) return `https:${u}`;
   if (u.startsWith('http://') || u.startsWith('https://')) return u;
   return getMediaUrl(u);
@@ -15,8 +20,9 @@ export function resolvePublicMediaUrl(url: string | null | undefined): string {
 
 export function getMediaUrl(url: string | null | undefined): string {
   if (!url) return '';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  return `${mediaBase()}${url.startsWith('/') ? '' : '/'}${url}`;
+  const u = upgradeCloudinaryHttps(url);
+  if (u.startsWith('http://') || u.startsWith('https://')) return u;
+  return `${mediaBase()}${u.startsWith('/') ? '' : '/'}${u}`;
 }
 
 /**
@@ -29,6 +35,8 @@ export function cloudinaryUrl(
 ): string {
   const resolved = getMediaUrl(url);
   if (!resolved || !resolved.includes('res.cloudinary.com')) return resolved;
+  // Preserve animated GIFs untouched so animation frames are never frozen or stripped
+  if (/\.gif(\?|#|$)/i.test(resolved)) return resolved;
 
   const transforms: string[] = ['f_auto', 'q_auto'];
   if (opts?.width) transforms.push(`w_${opts.width}`);

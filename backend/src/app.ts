@@ -47,7 +47,10 @@ import clientErrorsRouter from './routes/client-errors';
 import contentIdRouter from './routes/contentId';
 import seoPublicRouter from './routes/seo';
 import trustBadgesPublicRouter from './routes/trustBadgesPublic';
+import blogPublicRouter from './routes/blogPublic';
+import mobileRouter from './routes/mobile';
 import trackingRouter from './routes/tracking';
+import growthOpsPublicRouter from './routes/growthOpsPublic';
 
 import { startCartAbandonmentCron } from './services/cartAbandonmentService';
 import { ensureAdminGovernanceSchema } from './lib/adminGovernance';
@@ -123,6 +126,7 @@ function corsOriginCheck(origin: string | undefined, cb: (err: Error | null, all
 }
 
 const app = express();
+app.set('json replacer', (_key: string, value: unknown) => (typeof value === 'bigint' ? Number(value) : value));
 
 const trustProxy = env.TRUST_PROXY?.trim();
 if (trustProxy === '1' || trustProxy?.toLowerCase() === 'true') {
@@ -297,7 +301,10 @@ app.use('/api/analytics', pwaAnalyticsRouter);
 app.use('/api/client-errors', clientErrorsRouter);
 app.use('/api/content-id', contentIdRouter);
 app.use('/api/trust-badges', trustBadgesPublicRouter);
+app.use('/api/blog', blogPublicRouter);
+app.use('/api/mobile', mobileRouter);
 app.use('/api/tracking', trackingRouter);
+app.use('/api', growthOpsPublicRouter);
 
 
 // ─── BFF-native admin routes (must come BEFORE coreApiProxy) ────────────────
@@ -332,9 +339,13 @@ io.on('connection', (socket) => {
   realtimeConnections.inc();
   socket.on('disconnect', () => realtimeConnections.dec());
 
+  const cookieHeader = socket.handshake.headers.cookie ?? '';
+  const cookieTokenMatch = cookieHeader.match(/(?:^|;\s*)(?:access_token|ob_access_token|admin_token)=([^;]+)/);
+  const cookieToken = cookieTokenMatch?.[1] ? decodeURIComponent(cookieTokenMatch[1]) : undefined;
   const identity = verifyRealtimeToken(
     (socket.handshake.auth?.token as string | undefined)
     || (socket.handshake.headers.authorization as string | undefined)
+    || cookieToken
   );
   const visitorIdentity = String(socket.handshake.auth?.visitorId || '').trim();
 
@@ -473,6 +484,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
     startCampaignJourneyCron();
     startFlashSaleLifecycleCron();
     startPaymentReconcileCron();
+    import('./services/courierService').then(({ startSteadfastAutoSyncCron }) => startSteadfastAutoSyncCron()).catch(() => {});
     if (process.env.ADS_CATALOG_SYNC_CRON !== 'false') startAdsCatalogBackfillCron();
     startDlqWorker();
     if (process.env.META_SCHEDULER !== 'false') startMetaScheduler();

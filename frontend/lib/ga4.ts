@@ -26,14 +26,25 @@ export function cartItemsToGa4(items: Line[] | null | undefined): Ga4Item[] {
 }
 
 function gtag(...args: unknown[]) {
-  const fn = (typeof window !== 'undefined' ? (window as unknown as { gtag?: (...a: unknown[]) => void }).gtag : undefined);
+  const fn =
+    typeof window !== 'undefined'
+      ? (window as unknown as { gtag?: (...a: unknown[]) => void }).gtag
+      : undefined;
   if (typeof fn === 'function') fn(...args);
 }
 
+export function trackGa4ViewItem(payload: Record<string, unknown>) {
+  gtag('event', 'view_item', { currency: 'BDT', ...payload });
+}
+
+export function trackGa4AddToCart(payload: Record<string, unknown>) {
+  gtag('event', 'add_to_cart', { currency: 'BDT', ...payload });
+}
+
 export function trackGa4BeginCheckout(payload: Record<string, unknown>) {
-  gtag('event', 'begin_checkout', payload);
+  gtag('event', 'begin_checkout', { currency: 'BDT', ...payload });
 }
 
 export function trackGa4Purchase(payload: Record<string, unknown>) {
-  gtag('event', 'purchase', payload);
+  gtag('event', 'purchase', { currency: 'BDT', ...payload });
 }

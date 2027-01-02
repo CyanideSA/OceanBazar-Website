@@ -9,6 +9,43 @@ export function flashDealsHomeAnchorPath(locale: string) {
   return `/${locale}#${FLASH_DEALS_ANCHOR}`;
 }
 
+export interface FlashBannerGradientStop {
+  id?: string;
+  position: number;
+  color: string;
+  opacity: number;
+}
+
+export interface FlashBannerConfig {
+  imageUrl?: string;
+  imageFit?: 'cover' | 'contain';
+  imageFocalX?: number;
+  imageFocalY?: number;
+  effectMode?: 'blur' | 'transparency';
+  effectType?: 'linear' | 'radial' | 'uniform';
+  direction?: 'to right' | 'to left' | 'to bottom' | 'to top' | '135deg' | '45deg' | 'custom';
+  angle?: number;
+  radialX?: number;
+  radialY?: number;
+  intensity?: number;
+  gradientStart?: number;
+  gradientEnd?: number;
+  tintColor?: string;
+  gradientStops?: FlashBannerGradientStop[];
+  badgeTextColor?: string;
+  badgeBgColor?: string;
+  badgeBorderColor?: string;
+  titleColor?: string;
+  subtitleColor?: string;
+  endsInLabelColor?: string;
+  timerStyle?: 'glass' | 'solid' | 'outline' | 'pill' | 'minimal' | 'gold';
+  timerBoxBg?: string;
+  timerBoxBorder?: string;
+  timerDigitColor?: string;
+  timerUnitColor?: string;
+  timerColonColor?: string;
+}
+
 export interface FlashSaleMeta {
   id: string;
   name: string;
@@ -16,6 +53,7 @@ export interface FlashSaleMeta {
   starts_at?: string;
   banner_text?: string;
   banner_color?: string;
+  banner_config?: FlashBannerConfig | null;
 }
 
 export interface FlashCampaign {

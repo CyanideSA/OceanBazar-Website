@@ -1,65 +1,35 @@
 {
-  "name": "Blooming Buy — বাংলাদেশের সেরা অনলাইন শপ",
+  "name": "Blooming Buy — Style That Blooms",
   "short_name": "Blooming Buy",
-  "description": "Genuine personal and household goods in Bangladesh. Quality & Integrity.",
+  "description": "Genuine skincare, press-on nails, hair care, ornaments & lifestyle essentials in Bangladesh.",
   "start_url": "/en",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#fbf7fb",
-  "theme_color": "#6d28a8",
+  "background_color": "#FAF8F4",
+  "theme_color": "#4B004B",
   "lang": "en",
   "dir": "ltr",
-  "categories": ["shopping", "lifestyle"],
+  "categories": ["shopping", "lifestyle", "beauty"],
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/icons/icon-72x72.png",
-      "sizes": "72x72",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-96x96.png",
-      "sizes": "96x96",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-128x128.png",
-      "sizes": "128x128",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-144x144.png",
-      "sizes": "144x144",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-152x152.png",
-      "sizes": "152x152",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-192x192.png",
+      "src": "/brand/storefront-app-icon.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-384x384.png",
-      "sizes": "384x384",
-      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512x512.png",
+      "src": "/brand/storefront-app-icon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/brand/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
     }
   ],
   "screenshots": [],
@@ -69,21 +39,21 @@
       "short_name": "Products",
       "description": "Browse all products",
       "url": "/en/products",
-      "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }]
+      "icons": [{ "src": "/brand/storefront-app-icon.png", "sizes": "192x192" }]
     },
     {
       "name": "My Orders",
       "short_name": "Orders",
       "description": "Track your orders",
       "url": "/en/account/orders",
-      "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }]
+      "icons": [{ "src": "/brand/storefront-app-icon.png", "sizes": "192x192" }]
     },
     {
-      "name": "Cart",
-      "short_name": "Cart",
-      "description": "View your cart",
-      "url": "/en/cart",
-      "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }]
+      "name": "Download App",
+      "short_name": "Get App",
+      "description": "Download the Blooming Buy mobile app",
+      "url": "/en/download",
+      "icons": [{ "src": "/brand/storefront-app-icon.png", "sizes": "192x192" }]
     }
   ],
   "related_applications": [],

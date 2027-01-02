@@ -1,9 +1,10 @@
 import crypto from 'crypto';
 import axios from 'axios';
+import { getGrowthOpsConfig } from '../growthOpsConfigService';
 
-const GRAPH = 'https://graph.facebook.com/v19.0';
+const GRAPH = 'https://graph.facebook.com/v21.0';
 
-function pixelId(): string {
+function envPixelId(): string {
   return (
     process.env.META_PIXEL_ID?.trim() ||
     process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim() ||
@@ -11,7 +12,7 @@ function pixelId(): string {
   );
 }
 
-function accessToken(): string {
+function envAccessToken(): string {
   return (
     process.env.META_CAPI_ACCESS_TOKEN?.trim() ||
     process.env.META_PAGE_ACCESS_TOKEN?.trim() ||
@@ -19,8 +20,23 @@ function accessToken(): string {
   );
 }
 
+async function resolveCapiCredentials(): Promise<{ pid: string; token: string }> {
+  let pid = envPixelId();
+  let token = envAccessToken();
+  if (!pid || !token) {
+    try {
+      const cfg = await getGrowthOpsConfig();
+      if (!pid && cfg.pixels?.metaPixelId) pid = cfg.pixels.metaPixelId.trim();
+      if (!token && cfg.pixels?.metaCapiToken) token = cfg.pixels.metaCapiToken.trim();
+    } catch {
+      /* non-fatal */
+    }
+  }
+  return { pid, token };
+}
+
 export function isMetaCapiConfigured(): boolean {
-  return Boolean(pixelId() && accessToken());
+  return Boolean(envPixelId() && envAccessToken());
 }
 
 function sha256(value: string): string {
@@ -68,8 +84,7 @@ export async function sendMetaCapiEvent(opts: {
   customData?: Record<string, unknown>;
   userData?: MetaCapiUserData;
 }): Promise<{ ok: boolean; error?: string }> {
-  const pid = pixelId();
-  const token = accessToken();
+  const { pid, token } = await resolveCapiCredentials();
   if (!pid || !token) return { ok: false, error: 'not_configured' };
 
   const user_data: Record<string, unknown> = {};

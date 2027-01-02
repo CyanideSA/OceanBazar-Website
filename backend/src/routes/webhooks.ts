@@ -4,10 +4,11 @@ import { prisma } from '../lib/prisma';
 import { mapPaperflyStatus } from '../services/paperflyService';
 import { mapSteadfastStatus } from '../services/steadfastService';
 import { sendShippingUpdate } from '../services/emailService';
-import { sendShippingUpdateSms, sendShippingUpdateWhatsApp } from '../services/smsService';
+import { sendShippingUpdateSms } from '../services/smsService';
 import { notifyCustomer } from '../services/customerNotify';
+import { syncOrderLifecycleEffects } from '../services/orderLifecycleService';
 import crypto from 'crypto';
-import { emitToUser, emitToRoom } from '../lib/adminEvents';
+import { emitToUser, emitToRoom, emitAdminEvent } from '../lib/adminEvents';
 
 const router = Router();
 type CourierProvider = 'paperfly' | 'steadfast' | 'pathao' | 'redx';
@@ -19,8 +20,9 @@ function mapToOrderStatus(internalStatus: string): string | null {
     pending: 'processing',
     picked_up: 'shipped',
     in_transit: 'shipped',
-    out_for_delivery: 'shipped',
+    out_for_delivery: 'out_for_delivery',
     delivered: 'delivered',
+    partial_delivery: 'delivered',
     returned: 'returned',
     cancelled: 'cancelled',
   };
@@ -92,21 +94,66 @@ async function processWebhookEvent(
     });
   }
 
-  // Update order status
+  // Update order status & sync COD revenue / Bloom Points lifecycle
+  // Respect explicit Admin CRM manual override if admin edited the status after courier booking
+  const courierMeta =
+    cs.courier_response && typeof cs.courier_response === 'object' && !Array.isArray(cs.courier_response)
+      ? (cs.courier_response as Record<string, any>)
+      : {};
+  const hasManualOverride = Boolean(courierMeta.manualOverride?.active);
+
   const orderStatus = mapToOrderStatus(internalStatus);
-  if (orderStatus) {
+  const isHoldEvent = internalStatus === 'on_hold';
+  if (!hasManualOverride && (orderStatus || isHoldEvent)) {
+    const prevOrder = await prisma.order.findUnique({
+      where: { id: cs.order_id },
+      select: { status: true, onHold: true },
+    });
+    const nextStatus = orderStatus || prevOrder?.status || 'processing';
+    const nextHold = isHoldEvent ? true : nextStatus === 'delivered' ? false : prevOrder?.onHold;
+
     await prisma.order.update({
       where: { id: cs.order_id },
-      data: { status: orderStatus },
+      data: {
+        ...(orderStatus ? { status: orderStatus } : {}),
+        ...(isHoldEvent || nextStatus === 'delivered' ? { onHold: Boolean(nextHold) } : {}),
+        ...(orderStatus && ['shipped', 'out_for_delivery', 'delivered'].includes(orderStatus)
+          ? { fulfillmentStatus: 'packed' }
+          : {}),
+      },
     });
     await prisma.orderTimeline.create({
       data: {
         orderId: cs.order_id,
-        status: orderStatus,
-        note: `${courierProvider}: ${eventType} → ${internalStatus}`,
+        status: nextStatus,
+        note: `${courierProvider} auto-sync: ${eventType} → ${internalStatus.replace(/_/g, ' ')}`,
         actorType: 'system',
       },
     });
+    if (orderStatus === 'delivered' || orderStatus === 'returned' || orderStatus === 'cancelled') {
+      await syncOrderLifecycleEffects({
+        orderId: cs.order_id,
+        previousStatus: prevOrder?.status,
+        newStatus: orderStatus,
+        reason: `courier_webhook_${courierProvider}`,
+      });
+    }
+    try {
+      emitAdminEvent('admin:order:updated', {
+        orderId: cs.order_id,
+        status: nextStatus,
+        source: `courier_${courierProvider}`,
+      });
+    } catch { /* non-fatal */ }
+  } else if (hasManualOverride && orderStatus) {
+    await prisma.orderTimeline.create({
+      data: {
+        orderId: cs.order_id,
+        status: orderStatus,
+        note: `${courierProvider} reported "${eventType}" (kept manual Admin status override)`,
+        actorType: 'system',
+      },
+    }).catch(() => {});
   }
 
   // Send notifications to customer
@@ -122,8 +169,6 @@ async function processWebhookEvent(
     if (order.user.phone) {
       sendShippingUpdateSms(order.user.phone, order.orderNumber, internalStatus, cs.tracking_code || undefined)
         .catch(e => console.error('[webhook] SMS notify error:', e.message));
-      sendShippingUpdateWhatsApp(order.user.phone, order.orderNumber, internalStatus, cs.tracking_code || undefined)
-        .catch(e => console.error('[webhook] WhatsApp notify error:', e.message));
     }
   }
 
@@ -197,14 +242,16 @@ async function handlePaperflyWebhook(req: Request, res: Response) {
 }
 
 async function handleSteadfastWebhook(req: Request, res: Response) {
-  const configuredToken = process.env.STEADFAST_WEBHOOK_TOKEN;
+  const configuredToken = process.env.STEADFAST_WEBHOOK_TOKEN?.trim();
   if (!configuredToken) {
     res.status(503).json({ status: 'error', message: 'Steadfast webhook authentication is not configured.' });
     return;
   }
 
   const authorization = req.header('authorization') || '';
-  const suppliedToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  const suppliedToken = authorization.startsWith('Bearer ')
+    ? authorization.slice(7).trim()
+    : String(req.header('x-webhook-token') || '').trim();
   const expected = Buffer.from(configuredToken);
   const supplied = Buffer.from(suppliedToken);
   if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
@@ -213,31 +260,30 @@ async function handleSteadfastWebhook(req: Request, res: Response) {
   }
 
   try {
-    const {
-      consignment_id,
-      tracking_code,
-      invoice,
-      status,
-    } = req.body as {
-      consignment_id?: string;
-      tracking_code?: string;
-      status?: string;
-      invoice?: string;
-    };
+    const body = (req.body || {}) as Record<string, any>;
+    const notificationType = String(body.notification_type || '').toLowerCase();
+    const consignmentId = body.consignment_id != null ? String(body.consignment_id) : '';
+    const trackingCode = body.tracking_code ? String(body.tracking_code) : '';
+    const invoice = body.invoice ? String(body.invoice) : '';
+    const status = body.status ? String(body.status) : '';
+    const trackingMessage = body.tracking_message ? String(body.tracking_message) : '';
+    const deliveryCharge = body.delivery_charge != null ? Number(body.delivery_charge) : null;
 
-    const identifier = consignment_id || tracking_code || invoice;
-    if (!identifier || !status) {
-      res.status(400).json({ status: 'error', message: 'Invalid consignment ID or status.' });
+    // Handle Steadfast return/payout/test notifications cleanly with 200 OK
+    const identifier = consignmentId || trackingCode || invoice;
+    if (!identifier) {
+      res.status(200).json({ status: 'success', message: 'Webhook received successfully.' });
       return;
     }
 
-    const internalStatus = mapSteadfastStatus(status);
-    let cs = await prisma.courier_shipments.findFirst({
-      where: { consignment_id: String(identifier), courier_provider: 'steadfast' },
-    });
-    if (!cs && tracking_code) {
+    let cs = consignmentId
+      ? await prisma.courier_shipments.findFirst({
+          where: { consignment_id: consignmentId, courier_provider: 'steadfast' },
+        })
+      : null;
+    if (!cs && trackingCode) {
       cs = await prisma.courier_shipments.findFirst({
-        where: { tracking_code, courier_provider: 'steadfast' },
+        where: { tracking_code: trackingCode, courier_provider: 'steadfast' },
       });
     }
     if (!cs && invoice) {
@@ -249,12 +295,56 @@ async function handleSteadfastWebhook(req: Request, res: Response) {
       }
     }
 
+    // If Steadfast sends a test ping or an external consignment, acknowledge 200 so webhook stays active
     if (!cs) {
-      res.status(400).json({ status: 'error', message: 'Invalid consignment ID.' });
+      console.warn(`[webhook/steadfast] Unmatched consignment (${notificationType || 'event'}): ${identifier}`);
+      res.status(200).json({ status: 'success', message: 'Webhook received successfully.' });
       return;
     }
 
-    await processWebhookEvent('steadfast', cs.consignment_id || String(identifier), status, internalStatus, req.body);
+    // Update exact Steadfast delivery_charge if supplied by webhook
+    if (deliveryCharge != null && Number.isFinite(deliveryCharge) && deliveryCharge >= 0) {
+      await prisma.courier_shipments
+        .update({
+          where: { id: cs.id },
+          data: { delivery_fee: deliveryCharge, updated_at: new Date() },
+        })
+        .catch(() => {});
+    }
+
+    if (notificationType === 'tracking_update' && !status && trackingMessage) {
+      const existingEvents = Array.isArray(cs.webhook_events) ? cs.webhook_events : [];
+      await prisma.courier_shipments.update({
+        where: { id: cs.id },
+        data: {
+          webhook_events: [
+            ...(existingEvents as object[]),
+            {
+              eventType: 'tracking_update',
+              internalStatus: cs.internal_status,
+              message: trackingMessage,
+              timestamp: body.updated_at || new Date().toISOString(),
+              raw: body,
+            },
+          ],
+          updated_at: new Date(),
+        },
+      });
+      res.status(200).json({ status: 'success', message: 'Webhook received successfully.' });
+      return;
+    }
+
+    if (status) {
+      const internalStatus = mapSteadfastStatus(status);
+      await processWebhookEvent(
+        'steadfast',
+        cs.consignment_id || identifier,
+        trackingMessage ? `${status}: ${trackingMessage}` : status,
+        internalStatus,
+        body,
+      );
+    }
+
     res.status(200).json({ status: 'success', message: 'Webhook received successfully.' });
   } catch (err: any) {
     console.error('[webhook/steadfast] Error:', err.message);

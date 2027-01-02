@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import multer from 'multer';
 import { prisma } from '../lib/prisma';
 
 import { routeParam } from '../utils/params';
@@ -6,10 +7,27 @@ import { requireAuth } from '../middleware/auth';
 import { generateEntityId } from '../utils/hexId';
 import { emitToRoom, emitToUser } from '../lib/adminEvents';
 import { decorateTicket, decorateTickets, userAvatarMap } from '../lib/profileAvatars';
+import { uploadImage } from '../services/cloudinaryService';
 
 const router = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.use(requireAuth);
+
+// POST /api/tickets/upload — customer attachment upload for Tickets & Live Chat
+router.post('/upload', upload.single('file'), async (req: Request, res: Response) => {
+  try {
+    if (!req.file?.buffer) {
+      res.status(400).json({ error: 'No file uploaded' });
+      return;
+    }
+    const result = await uploadImage(req.file.buffer, 'bloomingbuy/support');
+    res.json({ url: result.secureUrl || result.url, secureUrl: result.secureUrl || result.url });
+  } catch (err: any) {
+    console.error('[tickets/upload]', err);
+    res.status(500).json({ error: 'Failed to upload attachment' });
+  }
+});
 
 // POST /api/tickets
 router.post('/', async (req: Request, res: Response) => {

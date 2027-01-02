@@ -7,7 +7,17 @@ export function isRecaptchaConfigured(): boolean {
 export async function verifyRecaptchaToken(
   token: string,
   expectedAction?: string,
+  opts?: { isMobile?: boolean; deviceId?: string },
 ): Promise<{ ok: boolean; score?: number; reason?: string }> {
+  // Native Android/iOS Blooming Buy apps cannot execute browser-only reCAPTCHA DOM widgets.
+  // When X-Client-Platform: mobile + X-Device-Id is present (and no browser token is supplied),
+  // allow native mobile auth cleanly unless RECAPTCHA_REQUIRE_NATIVE_TOKEN=true is explicitly set.
+  if (opts?.isMobile && !token && process.env.RECAPTCHA_REQUIRE_NATIVE_TOKEN !== 'true') {
+    if ((opts.deviceId || '').trim().length >= 8) {
+      return { ok: true, score: 1, reason: 'native_mobile_client' };
+    }
+  }
+
   // Check configuration first — missing browser tokens must not block local/dev
   // when Enterprise keys are absent.
   if (!isRecaptchaConfigured()) {

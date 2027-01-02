@@ -4,6 +4,7 @@ export const CUSTOMER_ORDER_STATUSES = [
   'confirmed',
   'processing',
   'shipped',
+  'out_for_delivery',
   'delivered',
   'cancelled',
   'returned',
@@ -13,10 +14,11 @@ export type CustomerOrderStatus = (typeof CUSTOMER_ORDER_STATUSES)[number];
 
 /** Soft transition hints (mirror Java). CRM still allows any allowlisted status to avoid UI regressions. */
 export const ORDER_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
-  pending: ['confirmed', 'cancelled'],
-  confirmed: ['processing', 'cancelled'],
-  processing: ['shipped', 'cancelled'],
-  shipped: ['delivered'],
+  pending: ['confirmed', 'processing', 'cancelled'],
+  confirmed: ['processing', 'shipped', 'cancelled'],
+  processing: ['shipped', 'out_for_delivery', 'cancelled'],
+  shipped: ['out_for_delivery', 'delivered', 'returned'],
+  out_for_delivery: ['delivered', 'returned'],
   delivered: ['returned'],
   returned: [],
   cancelled: [],

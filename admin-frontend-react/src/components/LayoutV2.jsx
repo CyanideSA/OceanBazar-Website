@@ -8,11 +8,12 @@ import {
   FiChevronRight, FiSearch, FiVolume2, FiVolumeX, FiLogOut,
   FiActivity, FiStar, FiFileText, FiHelpCircle, FiImage,
   FiChevronDown, FiCommand, FiClock, FiCheck, FiSun, FiMoon, FiLock,
-  FiMail, FiTrendingUp, FiZap, FiTarget, FiCpu, FiLink
+  FiMail, FiTrendingUp, FiZap, FiTarget, FiCpu, FiLink, FiAward, FiBookOpen, FiEdit2, FiUser
 } from "react-icons/fi";
 import { getAccessibleModules } from "../auth/permissionMatrix";
 import { adminApi } from "../lib/api";
 import AdminProfileAvatar from "./AdminProfileAvatar";
+import AdminAccountModal from "./AdminAccountModal";
 
 /* ─── NAV definition ─── */
 const NAV_GROUPS = [
@@ -24,15 +25,22 @@ const NAV_GROUPS = [
   { title: "Catalog", items: [
     { key: "products", label: "Products", icon: FiBox, badgeKey: "products" },
     { key: "catalog", label: "Explorer", icon: FiFolder },
+    { key: "brands", label: "Brands", icon: FiAward },
     { key: "tags", label: "Tags", icon: FiTag },
+    { key: "trustBadges", label: "Trust Badges", icon: FiShield },
+    { key: "blog", label: "Blooming Blog", icon: FiBookOpen },
     { key: "searchAnalytics", label: "Search Analytics", icon: FiSearch },
   ]},
   { title: "Commerce", items: [
     { key: "orders", label: "Orders", icon: FiFileText, badgeKey: "orders" },
+    { key: "orderOps", label: "Order Pipeline & Fraud", icon: FiZap },
+    { key: "incompleteOrders", label: "Incomplete Orders", icon: FiClock },
     { key: "delivery", label: "Delivery", icon: FiTruck },
     { key: "returns", label: "Returns", icon: FiCornerUpLeft },
     { key: "payments", label: "Payments", icon: FiCreditCard },
     { key: "financeVat", label: "Finance & VAT", icon: FiBarChart2 },
+    { key: "netPnl", label: "Net P&L & Expenses", icon: FiTrendingUp },
+    { key: "stockForecast", label: "Predictive Stock", icon: FiBox },
     { key: "coupons", label: "Coupons", icon: FiTag },
     { key: "obPoints", label: "Bloom Points", icon: FiStar },
     { key: "flashSales", label: "Flash Sales", icon: FiActivity },
@@ -55,6 +63,8 @@ const NAV_GROUPS = [
     { key: "engagement", label: "Engagement", icon: FiImage },
   ]},
   { title: "Intelligence", items: [
+    { key: "landingPages", label: "Landing Pages (/lp)", icon: FiFilePlus },
+    { key: "adsPages", label: "Ads Pages (/ads)", icon: FiTarget },
     { key: "crmIntelligence", label: "CRM Intelligence", icon: FiCpu },
     { key: "analyticsAi", label: "AI Analytics", icon: FiTrendingUp },
     { key: "aiMarketing", label: "AI Marketing", icon: FiZap },
@@ -65,20 +75,22 @@ const NAV_GROUPS = [
     { key: "applications", label: "Applications", icon: FiBriefcase },
   ]},
   { title: "Admin", items: [
+    { key: "growthOps", label: "Telegram, SMS & Fraud", icon: FiBell },
     { key: "adminUsers", label: "Team", icon: FiShield },
     { key: "pendingApprovals", label: "Verification", icon: FiCheck },
     { key: "rolePermissions", label: "Permissions", icon: FiShield },
     { key: "audit", label: "Audit Logs", icon: FiActivity },
     { key: "security", label: "Security Center", icon: FiLock },
     { key: "settings", label: "Settings", icon: FiSettings },
+    { key: "helpGuide", label: "Help Guide", icon: FiHelpCircle },
   ]},
 ];
 
 const MOBILE_TABS = [
   { key: "dashboard", label: "Home", icon: FiHome },
+  { key: "products", label: "Products", icon: FiBox },
+  { key: "catalog", label: "Explorer", icon: FiFolder },
   { key: "orders", label: "Orders", icon: FiFileText },
-  { key: "chat", label: "Chat", icon: FiMessageSquare },
-  { key: "notifications", label: "Alerts", icon: FiBell },
 ];
 
 function BrandLockup({ compact = false }) {
@@ -243,6 +255,7 @@ export default function Layout({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const notifRef = useRef(null);
 
   const accessibleNavKeys = useMemo(() => new Set(getAccessibleModules(admin?.role)), [admin?.role]);
@@ -297,7 +310,7 @@ export default function Layout({
       >
         <div className={`flex p-3 mb-1 ${collapsed ? "flex-col items-center gap-2" : "items-center justify-between"}`}>
           <BrandLockup compact={collapsed} />
-          <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-xl hover:bg-crm-bg-hover text-crm-primary hover:text-crm-primary-hover transition-colors" title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          <button type="button" onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-xl hover:bg-crm-bg-hover text-crm-primary hover:text-crm-primary-hover transition-colors" title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {collapsed ? <FiChevronRight size={18} /> : <FiChevronLeft size={18} />}
           </button>
         </div>
@@ -314,7 +327,7 @@ export default function Layout({
         <nav className="flex-1 px-3 space-y-5 custom-scrollbar overflow-y-auto pb-2">
           {visibleGroups.map((group, idx) => (
             <div key={idx} className="space-y-0.5">
-              {!collapsed && <h3 className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</h3>}
+              {!collapsed && <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</p>}
               {group.items.map(item => {
                 const isActive = active === item.key;
                 const badgeVal = item.badgeKey ? liveCounters[item.badgeKey] : null;
@@ -347,18 +360,36 @@ export default function Layout({
         </nav>
 
         <div className="p-3 border-t border-crm-border mt-auto">
-          <div className={`flex items-center ${collapsed ? "justify-center" : "gap-3"}`}>
+          <div className={`flex items-center ${collapsed ? "justify-center" : "gap-2.5"}`}>
             <AdminProfileAvatar admin={admin} collapsed={collapsed} onUpdated={onAdminUpdate} />
             {!collapsed && (
-              <div className="flex-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => setAccountOpen(true)}
+                title="Edit my account & username"
+                className="flex-1 min-w-0 text-left rounded-lg px-1.5 py-1 hover:bg-crm-bg-hover transition-colors"
+              >
                 <p className="text-sm font-semibold truncate text-crm-text-bright">{admin?.name}</p>
-                <p className="text-[10px] text-crm-text-dim uppercase tracking-wider">{admin?.roleLabel || admin?.role}</p>
-              </div>
+                <p className="text-[10px] text-crm-text-dim truncate">
+                  @{admin?.username || "account"} · <span className="uppercase tracking-wider">{admin?.roleLabel || admin?.role}</span>
+                </p>
+              </button>
             )}
             {!collapsed && (
-              <button onClick={onLogout} className="p-1.5 rounded-md text-crm-text-dim hover:text-crm-danger hover:bg-crm-danger-dim transition-colors" title="Logout">
-                <FiLogOut size={16} />
-              </button>
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAccountOpen(true)}
+                  className="p-1.5 rounded-md text-crm-primary hover:bg-crm-bg-hover transition-colors"
+                  title="Edit my account & username"
+                  aria-label="Edit my account & username"
+                >
+                  <FiEdit2 size={15} />
+                </button>
+                <button type="button" onClick={onLogout} className="p-1.5 rounded-md text-crm-text-dim hover:text-crm-danger hover:bg-crm-danger-dim transition-colors" title="Logout" aria-label="Logout">
+                  <FiLogOut size={16} />
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -374,12 +405,12 @@ export default function Layout({
             >
               <div className="flex items-center justify-between p-4">
                 <BrandLockup />
-                <button onClick={() => setMobileNavOpen(false)} className="p-1.5 text-crm-primary hover:text-crm-primary-hover"><FiX size={20} /></button>
+                <button type="button" onClick={() => setMobileNavOpen(false)} aria-label="Close sidebar" className="p-1.5 text-crm-primary hover:text-crm-primary-hover"><FiX size={20} /></button>
               </div>
               <nav className="flex-1 px-3 space-y-5 overflow-y-auto pb-4">
                 {visibleGroups.map((group, idx) => (
                   <div key={idx} className="space-y-0.5">
-                    <h3 className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</h3>
+                    <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</p>
                     {group.items.map(item => (
                       <button key={item.key} onClick={() => onSelectAndClose(item.key)}
                         className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all font-semibold ${active === item.key ? "bg-crm-primary text-white" : "text-crm-text-bright hover:bg-crm-bg-hover"}`}
@@ -391,13 +422,26 @@ export default function Layout({
                 ))}
               </nav>
               <div className="p-4 border-t border-crm-border">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                   <AdminProfileAvatar admin={admin} onUpdated={onAdminUpdate} />
-                  <div className="flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => { setMobileNavOpen(false); setAccountOpen(true); }}
+                    className="flex-1 min-w-0 text-left"
+                  >
                     <p className="text-sm font-semibold truncate text-crm-text-bright">{admin?.name}</p>
-                    <p className="text-[10px] text-crm-text-dim uppercase tracking-wider">{admin?.roleLabel || admin?.role}</p>
-                  </div>
-                  <button onClick={onLogout} className="p-1.5 text-crm-primary hover:text-crm-danger"><FiLogOut size={16} /></button>
+                    <p className="text-[10px] text-crm-text-dim truncate">@{admin?.username} · Edit Account</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMobileNavOpen(false); setAccountOpen(true); }}
+                    className="p-1.5 text-crm-primary"
+                    title="Edit My Account"
+                    aria-label="Edit My Account"
+                  >
+                    <FiEdit2 size={16} />
+                  </button>
+                  <button type="button" onClick={onLogout} aria-label="Logout" title="Logout" className="p-1.5 text-crm-primary hover:text-crm-danger"><FiLogOut size={16} /></button>
                 </div>
               </div>
             </motion.aside>
@@ -409,14 +453,14 @@ export default function Layout({
       <div className="crm-main">
         {/* Topbar */}
         <header className="crm-topbar">
-          <div className="flex items-center gap-3">
-            <button className="lg:hidden p-2 rounded-md text-crm-primary hover:bg-crm-bg-hover" onClick={() => setMobileNavOpen(true)}>
-              <FiMenu size={22} />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button className="lg:hidden p-2 rounded-xl bg-crm-bg border border-crm-border text-crm-primary hover:bg-crm-bg-hover shrink-0" onClick={() => setMobileNavOpen(true)} aria-label="Open menu">
+              <FiMenu size={20} />
             </button>
-            <div className="hidden sm:flex items-center gap-1.5 text-sm">
-              <span className="text-crm-text-dim font-semibold">Blooming Buy</span>
-              <FiChevronRight size={12} className="text-crm-primary" />
-              <span className="text-crm-text-bright font-bold">{currentModuleLabel}</span>
+            <div className="flex items-center gap-1.5 text-sm min-w-0">
+              <span className="hidden sm:inline text-crm-text-dim font-semibold shrink-0">Blooming Buy</span>
+              <FiChevronRight size={12} className="hidden sm:inline text-crm-primary shrink-0" />
+              <span className="text-crm-text-bright font-extrabold truncate">{currentModuleLabel}</span>
             </div>
           </div>
 
@@ -427,7 +471,17 @@ export default function Layout({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            {/* Mobile Quick Search button */}
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="md:hidden p-2 rounded-xl text-crm-primary hover:bg-crm-bg-hover transition-colors"
+              title="Quick Search"
+              aria-label="Quick Search"
+            >
+              <FiSearch size={18} />
+            </button>
             {/* Live counters - desktop only */}
             <div className="hidden xl:flex items-center gap-3 px-3 border-r border-crm-border mr-1">
               <div className="flex flex-col items-end">
@@ -440,27 +494,48 @@ export default function Layout({
               </div>
             </div>
 
+            {/* Quick My Account button in Topbar (visible to ALL members) */}
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors"
+              title="My Account & Username"
+              aria-label="My Account & Username"
+            >
+              <FiUser size={18} />
+            </button>
+
             {/* Sound toggle */}
-            <button onClick={onToggleSound}
+            <button type="button" onClick={onToggleSound}
               className={`p-2 rounded-lg transition-colors ${soundEnabled ? "text-crm-primary bg-crm-primary-dim" : "text-crm-text-dim hover:bg-crm-bg-hover"}`}
               title={soundEnabled ? "Mute" : "Unmute"}
+              aria-label={soundEnabled ? "Mute alert sound" : "Unmute alert sound"}
             >
               {soundEnabled ? <FiVolume2 size={18} /> : <FiVolumeX size={18} />}
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 onToggleTheme?.();
               }}
               className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors"
               title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             >
               {theme === "dark" ? <FiSun size={18} /> : <FiMoon size={18} />}
             </button>
 
             {/* Notification bell + dropdown */}
             <div className="relative" ref={notifRef}>
-              <button onClick={() => setNotifOpen(o => !o)} className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen(o => !o)}
+                aria-label="Notifications"
+                title="Notifications"
+                aria-expanded={notifOpen}
+                className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors relative"
+              >
                 <FiBell size={18} />
                 {adminUnreadCount > 0 && (
                   <span className="absolute top-1 right-1 h-4 min-w-[1rem] px-1 bg-crm-danger text-[10px] font-bold text-white rounded-full flex items-center justify-center">
@@ -499,24 +574,27 @@ export default function Layout({
         </main>
 
         {/* Mobile Bottom Tabs */}
-        <nav className="lg:hidden flex items-center justify-around border-t border-crm-border bg-crm-bg-alt px-1 py-1 shrink-0" style={{ paddingBottom: "max(0.25rem, env(safe-area-inset-bottom))" }}>
+        <nav className="lg:hidden flex items-center justify-around border-t border-crm-border bg-crm-bg-alt/95 backdrop-blur-md px-1.5 py-1.5 shrink-0 shadow-[0_-8px_24px_-12px_rgba(75,0,75,0.18)]" style={{ paddingBottom: "max(0.35rem, env(safe-area-inset-bottom))" }}>
           {MOBILE_TABS.map(tab => {
             const isActive = active === tab.key;
-            const badgeVal = tab.key === "chat" ? liveCounters.messages : tab.key === "notifications" ? adminUnreadCount : 0;
+            const badgeVal = tab.key === "orders" ? liveCounters.orders : tab.key === "chat" ? liveCounters.messages : tab.key === "notifications" ? adminUnreadCount : 0;
             return (
               <button key={tab.key} onClick={() => onSelect(tab.key)}
-                className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg transition-colors relative font-semibold ${isActive ? "text-crm-primary" : "text-crm-text-bright"}`}
+                className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all relative font-bold ${isActive ? "bg-crm-primary text-white shadow-sm" : "text-crm-text-bright hover:bg-crm-bg-hover"}`}
               >
-                <tab.icon size={20} className="text-crm-primary" />
+                <tab.icon size={19} className={isActive ? "text-white" : "text-crm-primary"} />
                 <span className="text-[10px] font-bold">{tab.label}</span>
                 {badgeVal > 0 && (
-                  <span className="absolute -top-0.5 right-1 h-4 min-w-[1rem] px-1 bg-crm-danger text-[9px] font-bold text-white rounded-full flex items-center justify-center">{badgeVal > 9 ? "9+" : badgeVal}</span>
+                  <span className="absolute -top-0.5 right-0.5 h-4 min-w-[1rem] px-1 bg-crm-danger text-[9px] font-bold text-white rounded-full flex items-center justify-center">{badgeVal > 99 ? "99+" : badgeVal}</span>
                 )}
               </button>
             );
           })}
-          <button onClick={() => setMobileNavOpen(true)} className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-crm-text">
-            <FiMenu size={20} className="text-crm-primary" /><span className="text-[10px] font-bold">More</span>
+          <button onClick={() => setMobileNavOpen(true)} className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-crm-text-bright hover:bg-crm-bg-hover relative">
+            <FiMenu size={19} className="text-crm-primary" /><span className="text-[10px] font-bold">More</span>
+            {adminUnreadCount > 0 && (
+              <span className="absolute -top-0.5 right-1 h-2.5 w-2.5 bg-crm-danger rounded-full" />
+            )}
           </button>
         </nav>
       </div>
@@ -525,6 +603,14 @@ export default function Layout({
       <AnimatePresence>
         {cmdOpen && <CommandPalette isOpen={cmdOpen} onClose={() => setCmdOpen(false)} onSelect={onSelectAndClose} allItems={allNavItems} />}
       </AnimatePresence>
+
+      {/* ── My Account & Profile Edit Modal ── */}
+      <AdminAccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        admin={admin}
+        onAdminUpdate={onAdminUpdate}
+      />
     </div>
   );
 }

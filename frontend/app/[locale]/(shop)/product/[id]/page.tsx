@@ -6,6 +6,8 @@ import { redirect } from 'next/navigation';
 import { shouldSkipLoopbackBffDuringBuild } from '@/lib/shouldSkipLoopbackBffDuringBuild';
 import { fetchProductPathsForStaticExport } from '@/lib/staticExportProductPaths';
 import { fetchSeoMeta } from '@/lib/seoMeta';
+import { fetchStorefrontSettings, STOREFRONT_API_URL } from '@/lib/fetchStorefrontCatalog';
+import { buildBilingualMetadata } from '@/lib/seoMetadata';
 
 function stripHtml(html: string | null | undefined): string {
   if (!html) return '';
@@ -20,8 +22,8 @@ interface Props {
   params: Promise<{ id: string; locale: string }>;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://oceanbazar.com';
+const API_URL = STOREFRONT_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://bloomingbuy.shop').replace(/\/$/, '');
 
 async function getProduct(id: string, locale: string) {
   if (shouldSkipLoopbackBffDuringBuild()) return null;
@@ -44,6 +46,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
   const price = product.pricing?.retail?.price;
   const image = product.primaryImage;
+  const canonicalKey = product.slug || params.id;
+  const stock = Number(product.stock ?? product.stockQuantity ?? 1);
 
   // Admin/AI-managed SEO metadata takes precedence when present.
   const seo = await fetchSeoMeta('product', params.id, params.locale);
@@ -51,37 +55,38 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const description =
     seo?.metaDescription ?? product.seoDescription ?? (stripHtml(product.description).slice(0, 160) || product.title);
 
-  return {
-    title,
-    description,
-    ...(seo?.keywords?.length ? { keywords: seo.keywords } : {}),
-    ...(seo?.canonicalUrl ? { alternates: { canonical: seo.canonicalUrl } } : {}),
-    openGraph: {
-      type: 'website',
-      title: seo?.ogTitle || title,
-      description: seo?.ogDescription || stripHtml(product.description).slice(0, 200) || product.title,
-      url: seo?.canonicalUrl || `${SITE_URL}/${params.locale}/product/${params.id}`,
-      images: (seo?.ogImage || image) ? [{ url: (seo?.ogImage || image) as string, width: 800, height: 800, alt: title }] : [],
-      siteName: 'Blooming Buy',
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: product.title,
-      description: stripHtml(product.description).slice(0, 200) || product.title,
-      images: image ? [image] : [],
-    },
-    ...(price !== undefined && {
-      other: {
-        'product:price:amount': String(price),
-        'product:price:currency': 'BDT',
-      },
-    }),
-  };
+  const other: Record<string, string> = {};
+  if (price !== undefined) {
+    other['product:price:amount'] = String(price);
+    other['product:price:currency'] = 'BDT';
+  }
+  other['product:availability'] = stock > 0 ? 'in stock' : 'out of stock';
+  if (product.brand) other['product:brand'] = String(product.brand);
+
+  const baseMeta = buildBilingualMetadata({
+    locale: params.locale,
+    path: `/product/${canonicalKey}`,
+    title: seo?.ogTitle || title,
+    description: seo?.ogDescription || description,
+    image: (seo?.ogImage || image) as string | undefined,
+    imageAlt: title,
+    keywords: seo?.keywords?.length ? seo.keywords : undefined,
+    other,
+  });
+
+  if (seo?.canonicalUrl && baseMeta.alternates) {
+    baseMeta.alternates.canonical = seo.canonicalUrl;
+  }
+
+  return baseMeta;
 }
 
 export default async function ProductPage(props: Props) {
   const params = await props.params;
-  const product = await getProduct(params.id, params.locale);
+  const [product, settings] = await Promise.all([
+    getProduct(params.id, params.locale),
+    fetchStorefrontSettings().catch(() => ({ showProductReviews: false })),
+  ]);
   if (product?.slug && product.slug !== params.id) {
     redirect(`/${params.locale}/product/${product.slug}`);
   }
@@ -95,7 +100,13 @@ export default async function ProductPage(props: Props) {
   return (
     <>
       {/* JSON-LD structured data for Google rich snippets */}
-      {product && <ProductJsonLd product={product} locale={params.locale} />}
+      {product && (
+        <ProductJsonLd
+          product={product}
+          locale={params.locale}
+          includeReviews={Boolean((settings as { showProductReviews?: boolean })?.showProductReviews)}
+        />
+      )}
       <BreadcrumbJsonLd items={breadcrumbs} />
 
       <ProductDetailClient

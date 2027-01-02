@@ -6,7 +6,7 @@
 export const GTM_CONTAINER_ID = resolveGtmId();
 
 function resolveGtmId(): string {
-  const raw = (process.env.NEXT_PUBLIC_GTM_ID || 'GTM-WVRDDZ8N').trim();
+  const raw = (process.env.NEXT_PUBLIC_GTM_ID || '').trim();
   return /^GTM-[A-Z0-9]+$/.test(raw) ? raw : '';
 }
 

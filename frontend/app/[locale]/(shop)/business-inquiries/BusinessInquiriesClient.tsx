@@ -2,18 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   Globe, BadgePercent, ShieldCheck, HeadphonesIcon, Lock, Settings2,
   Building2, Users, MapPin, Clock, CheckCircle2, Send, Mail, MessageCircle,
 } from 'lucide-react';
-import { storefrontApi } from '@/lib/api';
 import type { StorefrontPublicSettings } from '@/lib/fetchStorefrontCatalog';
-import {
-  STOREFRONT_SETTINGS_QUERY_KEY,
-  coalesceStorefrontSettings,
-} from '@/lib/storefrontSettings';
+import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
+import { api } from '@/lib/api';
 
 const FEATURES = [
   { icon: Globe,           color: 'text-primary',                           bg: 'bg-primary/10',     titleKey: 'feat1Title', bodyKey: 'feat1Body' },
@@ -44,23 +40,39 @@ export default function BusinessInquiriesClient({
   const locale = useLocale();
   const t = useTranslations('business');
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitErr, setSubmitErr] = useState('');
 
-  const { data: remoteSettings } = useQuery({
-    queryKey: STOREFRONT_SETTINGS_QUERY_KEY,
-    queryFn: () => storefrontApi.settings().then((r) => r.data),
-    staleTime: 5 * 60 * 1000,
-    initialData: initialSettings,
-  });
-
-  const settings = coalesceStorefrontSettings(remoteSettings, initialSettings);
-  const businessEmail = String(settings?.businessInquiryEmail || '').trim();
+  const { settings } = useStorefrontSettings(initialSettings);
+  const rawBizEmail = String(settings?.businessInquiryEmail || '').trim();
+  const businessEmail =
+    rawBizEmail && !rawBizEmail.toLowerCase().includes('oceanbazar')
+      ? rawBizEmail
+      : 'admin@bloomingbuy.shop';
 
   useEffect(() => {
   }, [businessEmail]);
 
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setSent(true);
+    setSubmitting(true);
+    setSubmitErr('');
+    try {
+      const fd = new FormData(e.currentTarget);
+      await api.post('/storefront/business-inquiries', {
+        fullName: String(fd.get('name') || '').trim(),
+        email: String(fd.get('email') || '').trim(),
+        businessName: String(fd.get('company') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+        businessType: String(fd.get('businessType') || 'partnership').trim(),
+        message: String(fd.get('message') || '').trim(),
+      });
+      setSent(true);
+    } catch (err: any) {
+      setSubmitErr(err?.response?.data?.error || 'Could not submit inquiry. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -205,12 +217,18 @@ export default function BusinessInquiriesClient({
                       className={`${inputCls} resize-none`}
                     />
                   </div>
+                  {submitErr ? (
+                    <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                      {submitErr}
+                    </p>
+                  ) : null}
                   <button
                     type="submit"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 font-bold text-primary-foreground shadow-soft transition-all hover:brightness-110 hover:shadow-glow-primary active:scale-[0.98]"
+                    disabled={submitting}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 font-bold text-primary-foreground shadow-soft transition-all hover:brightness-110 hover:shadow-glow-primary active:scale-[0.98] disabled:opacity-60"
                   >
                     <Send className="h-4 w-4" />
-                    {t('submit')}
+                    {submitting ? 'Sending…' : t('submit')}
                   </button>
                 </form>
               )}

@@ -4,24 +4,24 @@ export const dynamic = 'force-static';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Blooming Buy — Quality & Integrity',
+    name: 'Blooming Buy — Style That Blooms',
     short_name: 'Blooming Buy',
-    description: 'Genuine personal and household goods in Bangladesh',
-    start_url: '/bn',
+    description: 'Genuine skincare, beauty, ornaments & lifestyle essentials in Bangladesh',
+    start_url: '/en',
     display: 'standalone',
-    background_color: '#fbf7fb',
-    theme_color: '#6d28a8',
+    background_color: '#FAF8F4',
+    theme_color: '#4B004B',
     orientation: 'portrait',
-    categories: ['shopping', 'lifestyle'],
+    categories: ['shopping', 'lifestyle', 'beauty'],
     icons: [
-      { src: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
-      { src: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
-      { src: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: '/brand/storefront-app-icon.png', sizes: '192x192', type: 'image/png' },
+      { src: '/brand/storefront-app-icon.png', sizes: '512x512', type: 'image/png' },
+      { src: '/brand/storefront-app-icon.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
     shortcuts: [
-      { name: 'Products', url: '/bn/products', icons: [{ src: '/icons/icon-96x96.png', sizes: '96x96' }] },
-      { name: 'My Orders', url: '/bn/account/orders', icons: [{ src: '/icons/icon-96x96.png', sizes: '96x96' }] },
-      { name: 'Cart', url: '/bn/cart', icons: [{ src: '/icons/icon-96x96.png', sizes: '96x96' }] },
+      { name: 'Products', url: '/en/products', icons: [{ src: '/brand/storefront-app-icon.png', sizes: '192x192' }] },
+      { name: 'My Orders', url: '/en/account/orders', icons: [{ src: '/brand/storefront-app-icon.png', sizes: '192x192' }] },
+      { name: 'Get App', url: '/en/download', icons: [{ src: '/brand/storefront-app-icon.png', sizes: '192x192' }] },
     ],
   };
 }

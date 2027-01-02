@@ -2,7 +2,7 @@ export type Locale = 'en' | 'bn';
 export type UserType = 'retail' | 'wholesale';
 export type OBTier = 'Bronze' | 'Silver' | 'Gold';
 export type ProductStatus = 'active' | 'draft' | 'archived';
-export type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
+export type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'returned';
 export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'rocket' | 'upay' | 'sslcommerz' | 'installment';
 
 export interface User {
@@ -57,6 +57,7 @@ export interface Category {
   parentId: string | null;
   icon: string | null;
   imageUrl?: string | null;
+  sortOrder?: number;
   isLeaf?: boolean;
   count?: number;
   children?: Category[];
@@ -77,18 +78,26 @@ export interface Product {
   flashDeal?: boolean;
   flashFreeDelivery?: boolean;
   flashSaleId?: string;
+  flashSaleName?: string | null;
+  flashEndsAt?: string | null;
   flashAvailable?: number;
   status: ProductStatus;
   moq: number;
   stock: number;
   tags: string[];
   trustBadges?: Array<{
-    id: number;
+    id: string | number;
     slug: string;
     nameEn: string;
-    nameBn: string;
-    icon?: string;
-    description?: string;
+    nameBn?: string;
+    icon?: string | null;
+    iconKey?: string | null;
+    iconUrl?: string | null;
+    iconType?: string | null;
+    color?: string | null;
+    description?: string | null;
+    descriptionEn?: string | null;
+    descriptionBn?: string | null;
   }>;
   primaryImage: string | null;
   images: ProductImage[];
@@ -103,12 +112,38 @@ export interface Product {
   reviewCount?: number;
 }
 
+export type ProductOptionKind = 'color' | 'text' | 'image';
+
+export interface ProductOptionValue {
+  id: string;
+  valueEn: string;
+  valueBn?: string | null;
+  label?: string;
+  hex?: string | null;
+  assetIds?: Array<string | number> | null;
+  sortOrder?: number;
+}
+
+export interface ProductOptionGroup {
+  id: string;
+  nameEn: string;
+  nameBn?: string | null;
+  name?: string;
+  kind: ProductOptionKind;
+  sortOrder?: number;
+  values: ProductOptionValue[];
+}
+
 export interface ProductVariant {
   id: string;
   name: string;
   sku: string | null;
   stock: number;
   priceOverride: number | null;
+  compareAtPrice?: number | null;
+  optionValueIds?: string[] | null;
+  assetIds?: Array<string | number> | null;
+  isActive?: boolean;
   attributes: Record<string, string>;
 }
 
@@ -141,6 +176,8 @@ export type ProductDetail = Product & {
   weightUnit?: string | null;
   category?: { id: string; nameEn: string; nameBn: string; icon: string | null } | null;
   variants?: ProductVariant[];
+  /** Option groups (Color, Size, …). Empty when the product still uses legacy variant attributes. */
+  options?: ProductOptionGroup[];
   orderCount?: number;
   /** Raw attribute key→value pairs from product_attributes table */
   attributes?: Record<string, string> | null;
@@ -216,6 +253,7 @@ export interface Order {
   gst: number;
   shippingFee: number;
   serviceFee: number;
+  codFee?: number;
   obPointsUsed: number;
   obDiscount: number;
   total: number;
@@ -231,6 +269,7 @@ export interface OrderLineItem {
   variantId: string | null;
   variantLabel?: string | null;
   productTitle: string;
+  productImage?: string | null;
   unitPrice: number;
   quantity: number;
   lineTotal: number;
@@ -267,6 +306,16 @@ export interface OrderDetail extends Order {
   shippingAddress: SavedAddress | null;
   notes: string | null;
   updatedAt: string;
+  couponCode?: string | null;
+  fulfillmentStatus?: string | null;
+  onHold?: boolean;
+  isBackorder?: boolean;
+  taxIncluded?: boolean;
+  customer?: {
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  } | null;
 }
 
 export interface OBPointsInfo {

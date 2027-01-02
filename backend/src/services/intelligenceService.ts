@@ -88,8 +88,8 @@ export async function getCohorts() {
   }>>`
     SELECT to_char(date_trunc('month', u.created_at), 'YYYY-MM') AS cohort,
            COUNT(DISTINCT u.id) AS customers,
-           COUNT(DISTINCT o.user_id) FILTER (WHERE o.payment_status = 'paid') AS purchasers,
-           COALESCE(SUM(o.total) FILTER (WHERE o.payment_status = 'paid'), 0) AS revenue
+           COUNT(DISTINCT o.user_id) FILTER (WHERE (o.status = 'delivered' OR o.payment_status = 'paid') AND o.status NOT IN ('cancelled', 'returned') AND o.payment_status <> 'refunded') AS purchasers,
+           COALESCE(SUM(o.total) FILTER (WHERE (o.status = 'delivered' OR o.payment_status = 'paid') AND o.status NOT IN ('cancelled', 'returned') AND o.payment_status <> 'refunded'), 0) AS revenue
     FROM users u
     LEFT JOIN orders o ON o.user_id = u.id
     GROUP BY 1
@@ -117,7 +117,10 @@ async function localForecast(horizon: number): Promise<ForecastResponse> {
   const rows = await prisma.$queryRaw<Array<{ ds: Date; y: Prisma.Decimal }>>`
     SELECT DATE(created_at) AS ds, COALESCE(SUM(total), 0) AS y
     FROM orders
-    WHERE payment_status = 'paid' AND created_at >= NOW() - INTERVAL '90 days'
+    WHERE (status = 'delivered' OR payment_status = 'paid')
+      AND status NOT IN ('cancelled', 'returned')
+      AND payment_status <> 'refunded'
+      AND created_at >= NOW() - INTERVAL '90 days'
     GROUP BY DATE(created_at)
     ORDER BY ds
   `;

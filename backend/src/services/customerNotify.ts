@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { emitToUser } from '../lib/adminEvents';
 import { sendMail, renderEmailTemplate, emailWrapper } from './emailService';
 import { sendSms } from './smsService';
+import { sendMobilePushToUser } from './fcmPushService';
 
 export type NotifyEvent =
   | 'payment_verification'
@@ -131,6 +132,13 @@ export async function notifyCustomer(opts: NotifyOptions): Promise<void> {
         status: vars.status,
         trackingNumber: vars.trackingNumber,
       });
+      void sendMobilePushToUser(user.id, {
+        title,
+        body: message,
+        channelId: 'orders',
+        screen: opts.event.startsWith('return') || opts.event.startsWith('refund') ? 'returns' : 'track',
+        entityId: opts.entityId || vars.orderNumber || vars.orderId || undefined,
+      }).catch(() => {});
     } catch (err) {
       console.warn('[customerNotify] in-app failed:', (err as Error)?.message);
     }

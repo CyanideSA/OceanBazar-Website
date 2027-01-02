@@ -128,12 +128,15 @@ function withVariantBase(p: ProductPricing, override: number | null | undefined)
 
 export function calculatePrice(
   userType: 'retail' | 'wholesale',
-  pricing: { retail: ProductPricing | null; wholesale: ProductPricing | null },
+  pricing: { retail?: ProductPricing | null; wholesale?: ProductPricing | null } | null | undefined,
   qty: number,
   moq: number,
   variantPriceOverride?: number | null
 ): PricingResult {
-  if (!pricing.retail) return { unitPrice: 0, discountPct: 0, lineTotal: 0, tierApplied: 0 };
+  if (!pricing || !pricing.retail) {
+    const fallbackUnit = variantPriceOverride != null && Number.isFinite(variantPriceOverride) ? variantPriceOverride : 0;
+    return { unitPrice: fallbackUnit, discountPct: 0, lineTotal: round2(fallbackUnit * qty), tierApplied: 0 };
+  }
   const retail = withVariantBase(pricing.retail, variantPriceOverride);
   const wholesale = pricing.wholesale ? withVariantBase(pricing.wholesale, variantPriceOverride) : null;
   // Only apply wholesale bands when caller explicitly selects wholesale mode.
@@ -149,8 +152,9 @@ export const COD_LIMIT = 5000;
 export const GST_RATE = 0.075;
 /** Customers pay merchandise (VAT-inclusive) + shipping only — no service fee. */
 export const BASE_SERVICE_FEE = 0;
-export const BASE_SHIPPING_FEE = 25;
-export const FREE_FEES_THRESHOLD = 5000;
+/** Default delivery fee matches Inside Dhaka (Steadfast Metro) and auto-recalculates once address is updated. */
+export const BASE_SHIPPING_FEE = 70;
+export const FREE_FEES_THRESHOLD = 1500;
 
 // Legacy aliases for backward compatibility
 export const SERVICE_FEE = BASE_SERVICE_FEE;
