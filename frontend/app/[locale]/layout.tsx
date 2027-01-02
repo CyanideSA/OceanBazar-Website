@@ -138,11 +138,12 @@ export default async function LocaleLayout(
       <WebSiteJsonLd />
 
       <NextIntlClientProvider messages={messages}>
-        <Providers>{children}</Providers>
+        <Providers>
+          {children}
+          {/* Smart mobile app download prompt — shown after 5s on first visit */}
+          <PwaInstallPrompt />
+        </Providers>
       </NextIntlClientProvider>
-
-      {/* PWA install prompt — shown after 5s on first visit */}
-      <PwaInstallPrompt />
     </>
   );
 }
