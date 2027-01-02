@@ -376,23 +376,7 @@ export default function GuestCheckoutPanel({ cart }: Props) {
   const helperLine = 'mb-1.5 mt-0.5 block text-xs leading-relaxed text-[#6E5A7A]';
 
   return (
-    <div
-      className="relative min-h-screen overflow-hidden pb-32 pt-4 sm:pb-16 sm:pt-7"
-      style={{
-        background: 'linear-gradient(155deg, #FFFDF8 0%, #FFF1F7 38%, #FEF5E4 72%, #F7ECFF 100%)',
-      }}
-    >
-      {/* Subtle Blooming Buy Butterfly Luxury Backdrop */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.06]"
-        style={{
-          backgroundImage: 'url(/brand/butterfly-wallpaper-bg.png)',
-          backgroundRepeat: 'repeat',
-          backgroundSize: '420px auto',
-        }}
-      />
-
+    <div className="relative min-h-screen bg-[#FAF8F4] pb-28 pt-5 sm:pb-16 sm:pt-8">
       {sslGatewayUrl && (
         <SslCommerzPopup
           gatewayUrl={sslGatewayUrl}
@@ -402,39 +386,30 @@ export default function GuestCheckoutPanel({ cart }: Props) {
       )}
 
       <div className="container-tight relative z-10">
-        {/* ═══ CHEERFUL COLORFUL SIGN-IN BENEFITS BANNER ═══ */}
-        <div
-          className="relative overflow-hidden rounded-[28px] p-5 text-white shadow-[0_22px_50px_-18px_rgba(131,2,131,0.42)] sm:p-6"
-          style={{
-            background: 'linear-gradient(120deg, #4B004B 0%, #830283 45%, #D9266E 80%, #F59E0B 100%)',
-          }}
-        >
-          <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/15 blur-2xl" />
+        {/* ═══ CLEAN MEMBER SIGN-IN BENEFITS BANNER ═══ */}
+        <div className="relative overflow-hidden rounded-2xl bg-[#4B004B] p-5 text-white shadow-sm sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-2.5">
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold tracking-wide text-[#FFF7D6] backdrop-blur-sm">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/brand/blooming-butterfly.png" alt="" className="h-4 w-4 object-contain" />
-                <Sparkles className="h-3.5 w-3.5 text-[#FDE047]" />
-                {isBn ? 'ব্লুমিং বাই মেম্বার রিওয়ার্ডস · ফ্রি!' : 'Blooming Buy Member Perks · Free!'}
-              </div>
-              <h2 className="text-xl font-black leading-snug tracking-tight text-white sm:text-2xl">
+            <div className="space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#E6C27A]">
+                {isBn ? 'ব্লুমিং বাই মেম্বার সুবিধা · ফ্রি' : 'Blooming Buy Member Perks · Free'}
+              </p>
+              <h2 className="font-serif text-xl font-bold leading-snug text-white sm:text-2xl">
                 {isBn
                   ? 'সাইন ইন করলেই পাবেন ব্লুম পয়েন্ট ও দ্রুত চেকআউট!'
-                  : 'Sign In & Unlock Bloom Points + 1-Tap Checkout!'}
+                  : 'Sign In & Unlock Bloom Points + 1-Tap Checkout'}
               </h2>
-              <div className="flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm">
-                  <Gift className="h-3.5 w-3.5 text-[#FDE047]" />
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-medium text-white/85">
+                <span className="inline-flex items-center gap-1.5">
+                  <Gift className="h-3.5 w-3.5 text-[#E6C27A]" />
                   {isBn ? 'প্রতি অর্ডারে ক্যাশব্যাক পয়েন্ট' : 'Earn Bloom Points'}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm">
-                  <MapPin className="h-3.5 w-3.5 text-[#FDE047]" />
-                  {isBn ? '১ ক্লিকে সেভড ঠিকানা' : '1-Tap Saved Address'}
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-[#E6C27A]" />
+                  {isBn ? '১ ক্লিকে সেভড ঠিকানা' : 'Saved Addresses'}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm">
-                  <Package className="h-3.5 w-3.5 text-[#FDE047]" />
-                  {isBn ? 'লাইভ অর্ডার ট্র্যাকিং' : 'All Orders in 1 Place'}
+                <span className="inline-flex items-center gap-1.5">
+                  <Package className="h-3.5 w-3.5 text-[#E6C27A]" />
+                  {isBn ? 'লাইভ অর্ডার ট্র্যাকিং' : 'Order History'}
                 </span>
               </div>
             </div>
@@ -442,40 +417,40 @@ export default function GuestCheckoutPanel({ cart }: Props) {
             <button
               type="button"
               onClick={() => setLoginDialogOpen(true)}
-              className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-7 py-3 text-base font-black text-[#4B004B] shadow-xl transition hover:scale-[1.02] hover:bg-[#FFF9E6] active:scale-[0.98]"
+              className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-2.5 text-sm font-bold text-[#4B004B] transition hover:bg-[#FAF8F4] active:scale-[0.99]"
             >
-              <LogIn className="h-5 w-5 text-[#D9266E]" />
+              <LogIn className="h-4 w-4 text-[#830283]" />
               {isBn ? 'সাইন ইন' : 'Sign In'}
             </button>
           </div>
         </div>
 
-        {/* ═══ BIG PROMINENT "Or," DIVIDER ═══ */}
+        {/* ═══ CLEAN "Or," DIVIDER ═══ */}
         <div className="my-5 flex items-center justify-center gap-4 sm:my-6">
-          <div className="h-[2px] flex-1 rounded-full bg-gradient-to-r from-transparent via-[#D9C4A1] to-[#830283]/40" />
-          <span className="inline-flex items-center rounded-full border-2 border-[#E7D3B0] bg-white px-6 py-1.5 font-serif text-2xl font-black tracking-tight text-[#4B004B] shadow-sm sm:text-3xl">
+          <div className="h-px flex-1 bg-[#E5D5BC]" />
+          <span className="font-serif text-xl font-bold text-[#4B004B] sm:text-2xl">
             {isBn ? 'অথবা,' : 'Or,'}
           </span>
-          <div className="h-[2px] flex-1 rounded-full bg-gradient-to-l from-transparent via-[#D9C4A1] to-[#830283]/40" />
+          <div className="h-px flex-1 bg-[#E5D5BC]" />
         </div>
 
         {/* ═══ EXPRESS GUEST CHECKOUT HEADER ═══ */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-[#EFE1C6] bg-white/90 px-5 py-4 shadow-sm backdrop-blur-sm">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-[#EADBC0] pb-4">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[#D9266E]">
-              {isBn ? 'দ্রুত গেস্ট অর্ডার · অ্যাকাউন্ট লাগবে না' : 'Fast Express Checkout · No Account Needed'}
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9A742A]">
+              {isBn ? 'দ্রুত গেস্ট অর্ডার · অ্যাকাউন্ট লাগবে না' : 'Express Checkout · No Account Needed'}
             </p>
-            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-[#4B004B] sm:text-3xl">
+            <h1 className="mt-0.5 font-serif text-2xl font-bold tracking-tight text-[#4B004B] sm:text-3xl">
               {isBn ? 'গেস্ট চেকআউট (১ মিনিটে অর্ডার)' : 'Guest Checkout'}
             </h1>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-extrabold text-emerald-800">
-              <Truck className="h-4 w-4 text-emerald-600" />
+          <div className="flex flex-wrap gap-3 text-xs font-semibold text-[#5E4863]">
+            <span className="inline-flex items-center gap-1.5">
+              <Truck className="h-4 w-4 text-emerald-700" />
               {isBn ? 'ক্যাশ অন ডেলিভারি' : 'Cash on Delivery'}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3.5 py-1.5 text-xs font-extrabold text-[#4B004B]">
-              <ShieldCheck className="h-4 w-4 text-[#830283]" />
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-[#4B004B]" />
               {isBn ? '১০০% আসল পণ্য' : '100% Authentic'}
             </span>
           </div>
@@ -740,8 +715,11 @@ export default function GuestCheckoutPanel({ cart }: Props) {
                   <ShoppingBag className="h-5 w-5 text-[#D9266E]" />
                   {t('orderSummary')}
                 </h2>
-                <span className="rounded-full bg-[#FAF5FF] px-3 py-1 text-xs font-extrabold text-[#4B004B] border border-[#E9D5FF]">
-                  {cart.itemCount ?? cart.items.length} {isBn ? 'টি পণ্য' : 'items'}
+                <span className="rounded-lg bg-[#FAF8F4] px-2.5 py-1 text-xs font-semibold text-[#4B004B] border border-[#EADBC0]">
+                  {(() => {
+                    const count = cart.itemCount ?? cart.items.length;
+                    return isBn ? `${count}টি পণ্য` : `${count} ${count === 1 ? 'item' : 'items'}`;
+                  })()}
                 </span>
               </div>
 

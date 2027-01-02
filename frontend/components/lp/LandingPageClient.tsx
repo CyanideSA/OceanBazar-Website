@@ -681,7 +681,7 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
               <span className="h-px w-10 bg-gradient-to-l from-transparent via-[#C9A86A] to-[#C9A86A] sm:w-16" />
             </div>
 
-            <h1 className="bg-gradient-to-r from-[#3A003A] via-[#7A096C] via-60% to-[#C8237D] bg-clip-text font-serif text-3xl font-black tracking-tight text-transparent drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)] sm:text-5xl sm:leading-[1.12]">
+            <h1 className="font-serif text-3xl font-bold tracking-tight text-[#4B004B] sm:text-5xl sm:leading-[1.12]">
               {heroProductTitle}
             </h1>
 
@@ -808,7 +808,7 @@ export default function LandingPageClient({ locale, data }: LandingPageProps) {
 
               {/* Price Row */}
               <div className="mt-2 flex flex-wrap items-baseline gap-3">
-                <span className="bg-gradient-to-r from-[#4B004B] to-[#C8237D] bg-clip-text text-4xl font-black text-transparent">
+                <span className="text-4xl font-black text-[#4B004B]">
                   ৳{unitPrice.toLocaleString('en-BD')}
                 </span>
                 {product.compareAt && product.compareAt > unitPrice && (

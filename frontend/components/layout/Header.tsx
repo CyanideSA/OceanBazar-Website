@@ -234,20 +234,15 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
       <div ref={headerWrapRef} className="fixed inset-x-0 top-0 z-50 w-full print:hidden">
         <FlashSaleBanner initialSale={initialFlashSale} />
 
-        {/* Colorful Blooming Buy Luxury Top Hairline */}
-        <div
-          className="h-[2.5px] w-full"
-          style={{
-            background: 'linear-gradient(90deg, #4B004B 0%, #D9266E 34%, #F59E0B 66%, #830283 100%)',
-          }}
-        />
+        {/* Clean Blooming Buy Brand Hairline */}
+        <div className="h-[2px] w-full bg-[#4B004B]" />
 
         <header
           className={cn(
-            'w-full border-b border-[#E5D3B3] bg-[#FAF8F4]/95 backdrop-blur-md transition-shadow duration-300',
+            'w-full border-b border-[#E5D3B3] bg-[#FAF8F4] transition-shadow duration-200',
             scrolled
-              ? 'shadow-[0_10px_30px_-10px_rgba(75,0,75,0.22)]'
-              : 'shadow-[0_4px_18px_-10px_rgba(75,0,75,0.12)]',
+              ? 'shadow-[0_6px_20px_-8px_rgba(75,0,75,0.16)]'
+              : 'shadow-none',
           )}
           data-ob-header="fixed"
         >
@@ -266,12 +261,12 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-gradient-to-b from-white to-[#FAF2E6] text-[#4B004B] shadow-sm transition active:scale-95"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition active:scale-95"
                   aria-label={isBn ? 'মেনু খুলুন' : 'Open menu'}
                   aria-expanded={mobileMenuOpen}
                   data-ob-menu-trigger="mobile"
                 >
-                  <Menu className="h-5 w-5" strokeWidth={2.3} />
+                  <Menu className="h-5 w-5" strokeWidth={2.2} />
                 </button>
 
                 <Link
@@ -295,25 +290,25 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 <button
                   type="button"
                   onClick={handleToggleLanguage}
-                  className="inline-flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#DFC79E] bg-gradient-to-r from-[#FFF7ED] via-white to-[#FDF2F8] px-2 text-[11px] font-extrabold leading-none text-[#4B004B] shadow-sm transition hover:border-[#830283] active:scale-95 min-[390px]:px-2.5"
+                  className="inline-flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#DFC79E] bg-white px-2 text-[11px] font-bold leading-none text-[#4B004B] transition hover:border-[#830283] active:scale-95 min-[390px]:px-2.5"
                   aria-label={isBn ? 'Switch to English' : 'বাংলায় দেখুন'}
                   title={isBn ? 'Switch to English' : 'বাংলায় দেখুন'}
                   data-ob-lang-toggle="mobile"
                 >
-                  <Globe className="h-3.5 w-3.5 shrink-0 text-[#D9266E]" />
+                  <Globe className="h-3.5 w-3.5 shrink-0 text-[#830283]" />
                   <span>{isBn ? 'English' : 'বাংলা'}</span>
                 </button>
 
                 {isAuthenticated && (
                   <Link
                     href={`/${locale}/account/notifications`}
-                    className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-gradient-to-b from-white to-[#FFF7ED] text-[#4B004B] shadow-sm transition active:scale-95 min-[390px]:h-10 min-[390px]:w-10"
+                    className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition active:scale-95 min-[390px]:h-10 min-[390px]:w-10"
                     aria-label={isBn ? 'নোটিফিকেশন' : 'Notifications'}
                     data-ob-notif-btn="mobile"
                   >
-                    <Bell className="h-[18px] w-[18px] text-[#830283]" strokeWidth={2.2} />
+                    <Bell className="h-[18px] w-[18px] text-[#4B004B]" strokeWidth={2} />
                     {unreadCount > 0 && (
-                      <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-gradient-to-r from-[#E11D48] to-[#D9266E] px-1 text-[10px] font-extrabold text-white shadow ring-2 ring-[#FAF8F4]">
+                      <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#BE123C] px-1 text-[10px] font-bold text-white ring-2 ring-[#FAF8F4]">
                         {unreadCount > 9 ? '9+' : unreadCount}
                       </span>
                     )}
@@ -323,7 +318,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 {isAuthenticated ? (
                   <Link
                     href={`/${locale}/account`}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#C9A86A] bg-white p-0.5 shadow-sm transition active:scale-95 min-[390px]:h-10 min-[390px]:w-10"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#C9A86A] bg-white p-0.5 transition active:scale-95 min-[390px]:h-10 min-[390px]:w-10"
                     aria-label={t('account')}
                     data-ob-account-btn="mobile"
                   >
@@ -333,15 +328,12 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                   <button
                     type="button"
                     onClick={() => setLoginDialogOpen(true)}
-                    className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F2E4C6] text-white shadow-[0_8px_18px_-5px_rgba(217,38,110,0.58)] transition hover:brightness-110 active:scale-95"
-                    style={{
-                      background: 'linear-gradient(135deg, #4B004B 0%, #830283 45%, #E11D74 100%)',
-                    }}
+                    className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#4B004B] text-white transition hover:bg-[#830283] active:scale-95"
                     aria-label={signInLabel}
                     title={signInLabel}
                     data-ob-signin-btn="mobile"
                   >
-                    <User className="h-5 w-5 text-[#FDE047] drop-shadow-sm" strokeWidth={2.4} />
+                    <User className="h-5 w-5 text-[#E6C27A]" strokeWidth={2.2} />
                   </button>
                 )}
               </div>
@@ -366,13 +358,13 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-gradient-to-b from-white to-[#FAF2E6] text-[#4B004B] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#830283] hover:bg-[#FAF0FF] hover:shadow-md active:scale-95"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#FAF5FF] active:scale-95"
                   aria-label={isBn ? 'মেনু খুলুন' : 'Open menu'}
                   aria-expanded={mobileMenuOpen}
                   title={isBn ? 'মেনু' : 'Menu'}
                   data-ob-menu-trigger="desktop"
                 >
-                  <Menu className="h-5 w-5" strokeWidth={2.3} />
+                  <Menu className="h-5 w-5" strokeWidth={2.2} />
                 </button>
 
                 <Link
@@ -402,28 +394,26 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 <button
                   type="button"
                   onClick={handleToggleLanguage}
-                  className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#DFC79E] bg-gradient-to-r from-[#FFF7ED] via-white to-[#FDF2F8] px-3.5 text-xs font-extrabold text-[#4B004B] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#830283] hover:shadow-md active:scale-95"
+                  className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFC79E] bg-white px-3 text-xs font-bold text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#FAF5FF] active:scale-95"
                   aria-label={isBn ? 'Switch to English' : 'বাংলায় পরিবর্তন করুন'}
                   title={isBn ? 'Switch to English' : 'বাংলায় পরিবর্তন করুন'}
                   data-ob-lang-toggle="desktop"
                 >
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-[#4B004B] to-[#D9266E] text-white">
-                    <Globe className="h-3 w-3" />
-                  </span>
+                  <Globe className="h-3.5 w-3.5 text-[#830283]" />
                   <span>{isBn ? 'English' : 'বাংলা'}</span>
                 </button>
 
                 {isAuthenticated ? (
                   <Link
                     href={`/${locale}/account/notifications`}
-                    className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#DFC79E] bg-gradient-to-b from-white to-[#FFF7ED] text-[#4B004B] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#830283] hover:bg-[#FAF0FF] hover:shadow-md"
+                    className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#FAF5FF]"
                     aria-label={isBn ? 'নোটিফিকেশন' : 'Notifications'}
                     title={isBn ? 'নোটিফিকেশন' : 'Notifications'}
                     data-ob-notif-btn="desktop-auth"
                   >
-                    <Bell className="h-[18px] w-[18px] text-[#830283]" strokeWidth={2.2} />
+                    <Bell className="h-[18px] w-[18px] text-[#4B004B]" strokeWidth={2} />
                     {unreadCount > 0 && (
-                      <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-gradient-to-r from-[#E11D48] to-[#D9266E] px-1 text-[10px] font-extrabold text-white shadow ring-2 ring-[#FAF8F4]">
+                      <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[#BE123C] px-1 text-[10px] font-bold text-white ring-2 ring-[#FAF8F4]">
                         {unreadCount > 9 ? '9+' : unreadCount}
                       </span>
                     )}
@@ -434,36 +424,27 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                       type="button"
                       onClick={() => setGuestNotifOpen((v) => !v)}
                       className={cn(
-                        'relative flex h-10 w-10 items-center justify-center rounded-full border shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md',
+                        'relative flex h-10 w-10 items-center justify-center rounded-xl border transition-colors',
                         guestNotifOpen
-                          ? 'border-[#830283] bg-[#4B004B] text-[#FDE047]'
-                          : 'border-[#DFC79E] bg-gradient-to-b from-white to-[#FFF7ED] text-[#830283] hover:border-[#830283]',
+                          ? 'border-[#4B004B] bg-[#4B004B] text-[#E6C27A]'
+                          : 'border-[#DFC79E] bg-white text-[#4B004B] hover:border-[#830283] hover:bg-[#FAF5FF]',
                       )}
                       aria-label={isBn ? 'নোটিফিকেশন' : 'Notifications'}
                       aria-expanded={guestNotifOpen}
                       aria-haspopup="dialog"
                       data-ob-notif-btn="desktop-guest"
                     >
-                      <Bell className="h-[18px] w-[18px]" strokeWidth={2.2} />
-                      <span
-                        aria-hidden="true"
-                        className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-gradient-to-r from-[#F59E0B] to-[#E11D48] ring-2 ring-white"
-                      />
+                      <Bell className="h-[18px] w-[18px]" strokeWidth={2} />
                     </button>
 
                     {guestNotifOpen && (
                       <div
                         role="dialog"
                         aria-label={isBn ? 'সাইন ইন করুন' : 'Sign in for notifications'}
-                        className="absolute right-0 top-full z-[70] mt-2.5 w-80 overflow-hidden rounded-2xl border border-[#DFC79E] bg-white shadow-[0_22px_50px_-12px_rgba(75,0,75,0.34)] animate-scale-in"
+                        className="absolute right-0 top-full z-[70] mt-2.5 w-80 overflow-hidden rounded-2xl border border-[#DFC79E] bg-white shadow-[0_18px_40px_-14px_rgba(38,14,48,0.28)] animate-scale-in"
                         data-ob-guest-notif-popover="1"
                       >
-                        <div
-                          className="flex items-center justify-between px-4 py-3 text-white"
-                          style={{
-                            background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
-                          }}
-                        >
+                        <div className="flex items-center justify-between bg-[#4B004B] px-4 py-3 text-white">
                           <div className="flex items-center gap-2">
                             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[#FDE047]">
                               <Bell className="h-4 w-4" />
@@ -503,12 +484,9 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                               setGuestNotifOpen(false);
                               setLoginDialogOpen(true);
                             }}
-                            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#F2E4C6]/60 px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_10px_22px_-8px_rgba(131,2,131,0.55)] transition hover:brightness-110 active:scale-[0.98]"
-                            style={{
-                              background: 'linear-gradient(100deg, #4B004B 0%, #830283 52%, #D9266E 100%)',
-                            }}
+                            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#4B004B] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#830283] active:scale-[0.98]"
                           >
-                            <LogIn className="h-4 w-4 text-[#FDE047]" />
+                            <LogIn className="h-4 w-4 text-[#E6C27A]" />
                             <span>{isBn ? 'সাইন ইন করুন' : 'Sign In Now'}</span>
                           </button>
                         </div>
@@ -520,10 +498,10 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 {isAuthenticated ? (
                   <Link
                     href={`/${locale}/account`}
-                    className="flex h-10 items-center gap-2 rounded-full border border-[#DFC79E] bg-white pl-1.5 pr-3.5 text-[#201428] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#830283] hover:bg-[#FAF5FF] hover:shadow-md"
+                    className="flex h-10 items-center gap-2 rounded-xl border border-[#DFC79E] bg-white pl-1.5 pr-3.5 text-[#201428] transition-colors hover:border-[#830283] hover:bg-[#FAF5FF]"
                     data-ob-account-btn="desktop"
                   >
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full ring-2 ring-[#C9A86A]">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full ring-1 ring-[#C9A86A]">
                       <UserAvatar src={user?.profileImage} className="h-7 w-7" iconClassName="h-4 w-4 text-[#4B004B]" />
                     </div>
                     <span className="hidden max-w-[9rem] truncate text-xs font-bold text-[#4B004B] lg:inline">
@@ -534,13 +512,10 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                   <button
                     type="button"
                     onClick={() => setLoginDialogOpen(true)}
-                    className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F2E4C6]/70 px-4 text-xs font-extrabold text-white shadow-[0_8px_20px_-6px_rgba(131,2,131,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98] lg:px-5"
-                    style={{
-                      background: 'linear-gradient(100deg, #4B004B 0%, #830283 52%, #D9266E 100%)',
-                    }}
+                    className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#4B004B] px-4 text-xs font-bold text-white transition-colors hover:bg-[#830283] active:scale-[0.98] lg:px-5"
                     data-ob-signin-btn="desktop"
                   >
-                    <User className="h-3.5 w-3.5 text-[#FDE047]" />
+                    <User className="h-3.5 w-3.5 text-[#E6C27A]" />
                     <span>{signInLabel}</span>
                   </button>
                 )}
@@ -550,7 +525,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
             {/* Row 2: Centered Sub-Navigation Bar — Home | Products | Best Rated | Top Trending | (Orders) | Live Chat */}
             <nav
               aria-label="Primary sections"
-              className="flex flex-wrap items-center justify-center gap-1.5 border-t border-[#EFE1C6]/75 py-1.5"
+              className="flex flex-wrap items-center justify-center gap-1 border-t border-[#EFE1C6]/80 py-1.5"
               data-ob-subnav="1"
             >
               {subNavLinks.map((link) => {
@@ -563,13 +538,13 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                     key={link.href}
                     href={link.href}
                     className={cn(
-                      'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-all duration-200',
+                      'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors',
                       isActive
-                        ? 'bg-gradient-to-r from-[#4B004B] to-[#830283] text-white shadow-[0_6px_14px_-6px_rgba(75,0,75,0.55)]'
-                        : 'text-[#3d2a48] hover:bg-[#F5EBF8] hover:text-[#4B004B]',
+                        ? 'bg-[#4B004B] text-white'
+                        : 'text-[#3d2a48] hover:bg-[#F3EBF5] hover:text-[#4B004B]',
                     )}
                   >
-                    <link.Icon className={cn('h-3.5 w-3.5', isActive ? 'text-[#FDE047]' : link.accent)} />
+                    <link.Icon className={cn('h-3.5 w-3.5', isActive ? 'text-[#E6C27A]' : 'text-[#830283]')} />
                     <span>{link.label}</span>
                   </Link>
                 );
@@ -577,12 +552,9 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
 
               <LiveChatLink
                 href={`/${locale}/chat`}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F0B9D6] bg-gradient-to-r from-[#FDF2F8] via-[#FAF5FF] to-[#FFF7ED] px-3.5 py-1.5 text-xs font-extrabold text-[#830283] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#D9266E] hover:bg-[#830283] hover:text-white"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5D3B3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#4B004B] transition-colors hover:border-[#830283] hover:bg-[#4B004B] hover:text-white"
               >
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                </span>
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 <MessageCircle className="h-3.5 w-3.5" />
                 <span>{t('chat')}</span>
               </LiveChatLink>

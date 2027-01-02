@@ -9,8 +9,8 @@ import { resolvePublicApiBase } from '@/lib/api';
 import { flashDealsHomeAnchorPath, flashDealsPagePath } from '@/lib/flashDeals';
 
 const OTHER_BANNERS = [
-  { id: '2', gradient: 'from-violet-600 to-indigo-500', href: 'top-trending' },
-  { id: '3', gradient: 'from-emerald-500 to-teal-600', href: 'most-sold' },
+  { id: '2', surface: 'bg-[#4B004B]', href: 'top-trending' },
+  { id: '3', surface: 'bg-[#2C3E35]', href: 'most-sold' },
 ] as const;
 
 function FlashDealsPromoBanner() {
@@ -81,9 +81,9 @@ export default function ProductBanners() {
               key={b.id}
               href={`/${locale}/products/${b.href}`}
               className={cn(
-                'group relative isolate overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-white sm:p-7',
-                'shadow-soft-md transition-all duration-300 hover:-translate-y-0.5 hover:shadow-soft-lg',
-                b.gradient,
+                'group relative isolate overflow-hidden rounded-2xl p-5 text-white sm:p-7',
+                'shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md',
+                b.surface,
               )}
             >
               <div className="relative z-10 flex items-center justify-between gap-3 sm:block">

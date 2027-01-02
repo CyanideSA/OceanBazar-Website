@@ -169,7 +169,7 @@ export default function ProductDetailTabs({ product, tab, onTab, reviews, showRe
               )}
             </div>
           )}
-          <div className="prose prose-sm dark:prose-invert max-w-none text-muted-foreground [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_img]:my-3 [&_a]:text-primary [&_a]:underline">
+          <div className="prose prose-sm dark:prose-invert max-w-3xl leading-relaxed text-[#4C3A57] [&_p]:mb-3 [&_li]:my-1 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_a]:text-[#830283] [&_a]:underline">
             {product.description ? (
               <div dangerouslySetInnerHTML={{ __html: product.description }} />
             ) : (

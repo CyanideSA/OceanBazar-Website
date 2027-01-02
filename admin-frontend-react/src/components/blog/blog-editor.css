@@ -25,7 +25,7 @@
   color: #1f1621;
   font-size: 16px;
   line-height: 1.75;
-  font-family: "Plus Jakarta Sans", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  font-family: "Poppins", "Hind Siliguri", system-ui, -apple-system, sans-serif;
   word-break: break-word;
 }
 
@@ -132,11 +132,11 @@
 }
 
 .bb-prose blockquote {
-  border-left: 4px solid #c9a86a;
+  border: 1px solid #e5d5bc;
   background: #faf8f4;
-  padding: 0.85rem 1.25rem;
+  padding: 0.9rem 1.25rem;
   margin: 1.25rem 0;
-  border-radius: 0 10px 10px 0;
+  border-radius: 10px;
   font-style: italic;
   color: #4b004b;
   clear: both;

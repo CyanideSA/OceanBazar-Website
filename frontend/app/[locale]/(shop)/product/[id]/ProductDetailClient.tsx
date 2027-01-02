@@ -385,17 +385,38 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
 
   return (
     <>
-    {/* Category / Subcategory Auto-Sliding Banner right at the top after header */}
-    <CategoryProductBannerSlider product={product} />
-    <div className="container-tight pb-44 pt-4 sm:pb-6 sm:pt-6 lg:pb-10 lg:pt-10">
+    <div className="container-tight pb-44 pt-4 sm:pb-6 sm:pt-6 lg:pb-10 lg:pt-8">
+      {/* Clean Editorial Breadcrumbs */}
+      <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#6B546B]">
+        <Link href={`/${locale}`} className="transition-colors hover:text-[#4B004B]">
+          {locale === 'bn' ? 'হোম' : 'Home'}
+        </Link>
+        <span aria-hidden className="text-[#C9A86A]">/</span>
+        <Link href={`/${locale}/products`} className="transition-colors hover:text-[#4B004B]">
+          {locale === 'bn' ? 'পণ্য' : 'Products'}
+        </Link>
+        {product.category?.name && (
+          <>
+            <span aria-hidden className="text-[#C9A86A]">/</span>
+            <Link
+              href={`/${locale}/products?category=${encodeURIComponent(product.category.slug || product.categoryId || '')}`}
+              className="transition-colors hover:text-[#4B004B]"
+            >
+              {product.category.name}
+            </Link>
+          </>
+        )}
+        <span aria-hidden className="text-[#C9A86A]">/</span>
+        <span className="truncate max-w-[220px] sm:max-w-xs font-semibold text-[#4B004B]">{product.title}</span>
+      </nav>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-12">
         <div className="relative">
           {pdpDiscountPct > 0 && (
             <span
-              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center rounded-full px-3 py-1 text-xs font-extrabold text-white shadow-md"
-              style={{ background: 'linear-gradient(100deg, #E11D74 0%, #F97316 100%)' }}
+              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center rounded-md bg-[#4B004B] px-2.5 py-1 text-xs font-bold tracking-wide text-white shadow-sm"
             >
-              -{pdpDiscountPct}% OFF
+              −{pdpDiscountPct}%
             </span>
           )}
           <ProductZoomGallery
@@ -412,16 +433,16 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
           <div>
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
               {brandLogo ? (
-                <Image src={brandLogo} alt="" width={32} height={32} className="rounded object-contain" unoptimized />
+                <Image src={brandLogo} alt="" width={28} height={28} className="rounded object-contain" unoptimized />
               ) : null}
-              {product.brand && <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{product.brand}</p>}
-              {tag && (
-                <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">
-                  {tag}
+              {product.brand && <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#9A742A]">{product.brand}</p>}
+              {!product.brand && tag && (
+                <span className="text-xs font-semibold uppercase tracking-wide text-[#830283]">
+                  {tag.replace(/-/g, ' ')}
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-bold leading-tight text-foreground sm:text-3xl">{product.title}</h1>
+            <h1 className="font-serif text-2xl font-bold leading-tight text-[#4B004B] sm:text-3xl">{product.title}</h1>
             {(matchedVariant?.sku || product.sku) && (
               <p className="mt-1 text-xs text-muted-foreground">
                 {t('sku')}: <span className="font-medium">{matchedVariant?.sku || product.sku}</span>
@@ -639,6 +660,11 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
           <ProductBannerCarousel banners={product.banners} />
         </div>
       )}
+
+      {/* Category / Subcategory Banner moved cleanly below the product buy-box so product stays above the fold */}
+      <div className="mt-8">
+        <CategoryProductBannerSlider product={product} />
+      </div>
 
       <ProductDetailTabs
         product={product}

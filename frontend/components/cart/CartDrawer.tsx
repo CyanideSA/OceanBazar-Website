@@ -56,6 +56,15 @@ export default function CartDrawer() {
 
   useEffect(() => {
     if (!mounted || !panelOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mounted, panelOpen, setOpen]);
+
+  useEffect(() => {
+    if (!mounted || !panelOpen) return;
     if (isIosWebKit()) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -150,13 +159,8 @@ export default function CartDrawer() {
         data-ob-cart-drawer="1"
         data-ob-cart-open={panelOpen ? '1' : '0'}
       >
-        {/* Luxury Plum-Magenta Header */}
-        <div
-          className="flex items-center justify-between border-b border-[#F2E4C6]/40 px-4 py-3.5 text-white sm:px-5 sm:py-4"
-          style={{
-            background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
-          }}
-        >
+        {/* Clean Luxury Deep Plum Header */}
+        <div className="flex items-center justify-between border-b border-[#C9A86A]/35 bg-[#4B004B] px-4 py-3.5 text-white sm:px-5 sm:py-4">
           <h2 id="cart-drawer-title" className="flex items-center gap-2.5 text-base font-extrabold tracking-tight sm:text-lg">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#F2E4C6]/40 bg-white/15">
               <ShoppingBag className="h-4.5 w-4.5 text-[#FDE047]" />

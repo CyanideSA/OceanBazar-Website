@@ -582,10 +582,8 @@
 
 .entity-pedestal-monogram {
   font-size: 26px;
-  font-weight: 900;
-  background: linear-gradient(135deg, #4B004B 0%, #830283 60%, #9A742A 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-weight: 800;
+  color: #4B004B;
 }
 
 .entity-pedestal-sm .entity-pedestal-monogram {

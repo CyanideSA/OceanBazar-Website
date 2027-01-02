@@ -247,18 +247,18 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
     isFlashLive && discountPct > 0 ? (
       <span
         className={cn(
-          'inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#E11D74] to-[#D9266E] font-extrabold text-white shadow-sm',
-          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2.5 py-1 text-[11px]',
+          'inline-flex items-center gap-0.5 rounded-md bg-[#BE123C] font-bold text-white',
+          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]',
         )}
       >
         <Zap className={cn('fill-[#FDE047] text-[#FDE047]', compact ? 'h-2.5 w-2.5' : 'h-3 w-3')} />
-        {isBn ? `-${discountPct}%` : `Deal -${discountPct}%`}
+        {isBn ? `-${discountPct}%` : `-${discountPct}%`}
       </span>
     ) : isFlashLive ? (
       <span
         className={cn(
-          'inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#E11D74] to-[#D9266E] font-extrabold text-white shadow-sm',
-          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2.5 py-1 text-[11px]',
+          'inline-flex items-center gap-0.5 rounded-md bg-[#BE123C] font-bold text-white',
+          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]',
         )}
       >
         <Zap className={cn('fill-[#FDE047] text-[#FDE047]', compact ? 'h-2.5 w-2.5' : 'h-3 w-3')} />
@@ -267,8 +267,8 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
     ) : hasDiscount && discountPct > 0 ? (
       <span
         className={cn(
-          'inline-flex items-center rounded-full bg-[#E11D74] font-extrabold text-white shadow-sm',
-          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2.5 py-1 text-[11px]',
+          'inline-flex items-center rounded-md bg-[#4B004B] font-bold text-white',
+          compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]',
         )}
       >
         -{discountPct}%
@@ -281,11 +281,11 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
       onClick={handleWishlistClick}
       aria-label={isBn ? 'উইশলিস্ট' : 'Add to wishlist'}
       className={cn(
-        'flex items-center justify-center rounded-full border shadow-sm transition-all active:scale-90',
+        'flex items-center justify-center rounded-full border transition-all active:scale-90',
         compact ? 'h-6 w-6' : 'h-8 w-8',
         wishHas
-          ? 'border-[#E11D74]/40 bg-[#FDF2F8] text-[#E11D74]'
-          : 'border-[#EFE1C6] bg-white/95 text-[#6E5A7A] hover:border-[#E11D74]/40 hover:text-[#E11D74]',
+          ? 'border-[#BE123C]/40 bg-[#FFF1F2] text-[#BE123C]'
+          : 'border-[#EADBC0] bg-white/95 text-[#6E5A7A] hover:border-[#830283]/40 hover:text-[#830283]',
       )}
     >
       <Heart className={cn(compact ? 'h-3 w-3' : 'h-4 w-4', wishHas && 'fill-current')} />
@@ -303,11 +303,11 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
       aria-pressed={isInCart}
       data-ob-in-cart={isInCart ? '1' : '0'}
       className={cn(
-        'flex w-full items-center justify-center gap-1.5 rounded-xl font-extrabold transition-all duration-200',
-        compact ? 'min-h-[34px] px-2 py-1.5 text-[11px]' : 'min-h-[42px] px-3 py-2 text-xs sm:text-sm',
+        'flex w-full items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors duration-200',
+        compact ? 'min-h-[34px] px-2 py-1.5 text-[11px]' : 'min-h-[40px] px-3 py-2 text-xs sm:text-sm',
         isInCart
-          ? 'cursor-not-allowed border-2 border-[#4B004B] bg-[#FAF5FF] text-[#4B004B] shadow-inner'
-          : 'bg-[#2B0F3A] text-white shadow-sm hover:bg-gradient-to-r hover:from-[#4B004B] hover:via-[#830283] hover:to-[#D9266E] hover:shadow-[0_8px_20px_-6px_rgba(131,2,131,0.50)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45',
+          ? 'cursor-not-allowed border border-[#4B004B] bg-[#FAF5FF] text-[#4B004B]'
+          : 'bg-[#4B004B] text-white hover:bg-[#830283] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45',
       )}
     >
       {addMutation.isPending ? (
@@ -361,8 +361,8 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
     return (
       <div
         className={cn(
-          'group relative flex flex-row items-stretch gap-3 overflow-hidden rounded-[22px] border bg-[#FAF8F4]/70 p-2.5 shadow-[0_8px_24px_-14px_rgba(75,0,75,0.16)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:shadow-[0_18px_36px_-14px_rgba(75,0,75,0.24)] sm:gap-4 sm:p-3.5',
-          isInCart ? 'border-[#830283]/60 ring-2 ring-[#830283]/20 bg-white' : 'border-[#EFE1C6] hover:border-[#C9A86A]',
+          'group relative flex flex-row items-stretch gap-3 overflow-hidden rounded-2xl border bg-white p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:gap-4 sm:p-3.5',
+          isInCart ? 'border-[#830283] ring-1 ring-[#830283]/20' : 'border-[#EADBC0] hover:border-[#C9A86A]',
         )}
         data-ob-card-variant="horizontal"
       >
@@ -372,7 +372,7 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
           data-no-nav-loading="true"
           onMouseEnter={() => { if (!isIosWebKit()) router.prefetch(productHref); }}
           onClick={goToProduct}
-          className="relative flex aspect-square w-[124px] shrink-0 items-center justify-center overflow-hidden rounded-[18px] bg-white ring-1 ring-[#F2E4C6]/60 sm:w-[154px]"
+          className="relative flex aspect-square w-[124px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white sm:w-[154px]"
         >
           {renderCrossfadeImages()}
 
@@ -403,7 +403,7 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
             </Link>
 
             <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
-              <span className="text-base font-black tabular-nums text-[#E11D74] sm:text-lg">
+              <span className="text-base font-extrabold tabular-nums text-[#4B004B] sm:text-lg">
                 {tc('taka')}{priceResult.unitPrice.toLocaleString()}
               </span>
               {hasDiscount && (
@@ -440,19 +440,19 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
   return (
     <div
       className={cn(
-        'group relative flex h-full flex-col overflow-hidden border bg-[#FAF8F4]/70 shadow-[0_8px_24px_-14px_rgba(75,0,75,0.16)] transition-all duration-300 hover:-translate-y-1 hover:bg-white hover:shadow-[0_18px_38px_-14px_rgba(75,0,75,0.24)]',
-        compact ? 'rounded-[16px] p-1.5 sm:rounded-[20px] sm:p-2' : 'rounded-[22px] p-2 sm:p-2.5',
-        isInCart ? 'border-[#830283]/60 ring-2 ring-[#830283]/20 bg-white' : 'border-[#EFE1C6] hover:border-[#C9A86A]',
+        'group relative flex h-full flex-col overflow-hidden border bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md',
+        compact ? 'rounded-2xl p-1.5 sm:p-2' : 'rounded-2xl p-2 sm:p-2.5',
+        isInCart ? 'border-[#830283] ring-1 ring-[#830283]/20' : 'border-[#EADBC0] hover:border-[#C9A86A]',
       )}
       data-ob-card-variant="vertical"
     >
-      {/* Pure White Rounded Product Stage — 7s Fade-In/Out Raster Photos Only */}
+      {/* Pure White Seamless Product Stage — zero double-border nesting */}
       <Link
         href={productHref}
         prefetch={false}
         className={cn(
-          'relative flex aspect-square items-center justify-center overflow-hidden bg-white ring-1 ring-[#F2E4C6]/60',
-          compact ? 'rounded-[12px] sm:rounded-[16px]' : 'rounded-[18px]',
+          'relative flex aspect-square items-center justify-center overflow-hidden bg-white',
+          compact ? 'rounded-xl' : 'rounded-xl',
         )}
         data-no-nav-loading="true"
         onMouseEnter={() => {
@@ -504,7 +504,7 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
 
         <div className={cn('flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5', compact ? 'mt-1' : 'mt-2')}>
           <div className="flex flex-wrap items-baseline gap-1">
-            <span className={cn('font-black tabular-nums text-[#E11D74]', compact ? 'text-xs sm:text-sm' : 'text-[15px] sm:text-base')}>
+            <span className={cn('font-extrabold tabular-nums text-[#4B004B]', compact ? 'text-xs sm:text-sm' : 'text-[15px] sm:text-base')}>
               {tc('taka')}{priceResult.unitPrice.toLocaleString()}
             </span>
             {hasDiscount && (

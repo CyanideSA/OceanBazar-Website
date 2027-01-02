@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Sparkles, Star, Flame } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { productsApi } from '@/lib/api';
 import ProductCard from '@/components/product/ProductCard';
 import { shuffleArray } from '@/lib/shuffle';
@@ -164,14 +164,12 @@ export default function ProductSection({
 
   if (!showSkeleton && displayed.length < 1) return null;
 
-  const SectionIcon =
-    titleKey === 'featured' ? Sparkles : titleKey === 'bestRated' ? Star : Flame;
-  const eyebrow =
+  const subtitle =
     titleKey === 'featured'
-      ? isBn ? 'আমাদের বাছাইকৃত কালেকশন' : 'Handpicked By Blooming Buy'
+      ? isBn ? 'আমাদের বাছাইকৃত কালেকশন' : 'Handpicked for everyday care'
       : titleKey === 'bestRated'
-        ? isBn ? 'ক্রেতাদের সর্বোচ্চ রেটিং প্রাপ্ত' : 'Highest Rated By Shoppers'
-        : isBn ? 'সর্বাধিক জনপ্রিয় ও আলোচিত' : 'Most Clicked & Most Engaged';
+        ? isBn ? 'ক্রেতাদের সর্বোচ্চ রেটিং প্রাপ্ত' : 'Most loved by verified shoppers'
+        : isBn ? 'সর্বাধিক জনপ্রিয় ও আলোচিত' : 'Popular picks across Bangladesh';
 
   const isHorizontal = cardVariant === 'horizontal';
   const showMoreLabel = isBn ? 'আরও দেখুন' : 'Show More';
@@ -183,21 +181,23 @@ export default function ProductSection({
       data-ob-product-count={String(displayed.length)}
     >
       <div className="container-tight">
-        {/* Section Header */}
-        <div className="mb-5 flex items-end justify-between gap-3 sm:mb-7">
+        {/* Clean Editorial Section Header — no rainbow underline bar or Sparkles kicker */}
+        <div className="mb-5 flex items-end justify-between gap-4 border-b border-[#EADBC0]/80 pb-3.5 sm:mb-7">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#9A742A]">
-              <SectionIcon className="h-3.5 w-3.5 text-[#D9266E]" />
-              {eyebrow}
-            </span>
-            <h2 className="mt-1 font-serif text-xl font-extrabold tracking-tight text-[#4B004B] sm:text-3xl">
+            <h2 className="font-serif text-xl font-bold tracking-tight text-[#4B004B] sm:text-3xl">
               {title}
             </h2>
-            <div
-              className="mt-2 h-1 w-14 rounded-full"
-              style={{ background: 'linear-gradient(90deg, #4B004B 0%, #D9266E 65%, #F59E0B 100%)' }}
-            />
+            <p className="mt-0.5 text-xs text-[#6B5A76] sm:text-sm">
+              {subtitle}
+            </p>
           </div>
+          <Link
+            href={allHref}
+            className="hidden shrink-0 items-center gap-1 text-xs font-semibold text-[#830283] transition-colors hover:text-[#4B004B] sm:inline-flex"
+          >
+            <span>{showMoreLabel}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
 
         {/* Exact Responsive Product Grid */}
@@ -219,18 +219,15 @@ export default function ProductSection({
           </div>
         )}
 
-        {/* Single Prominent "Show More" Button */}
+        {/* Single Clean "Show More" Button */}
         {!showSkeleton && (
           <div className="mt-7 flex justify-center sm:mt-9">
             <Link
               href={allHref}
-              className="group inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#F2E4C6] px-8 py-2.5 text-sm font-extrabold text-white shadow-[0_12px_28px_-10px_rgba(131,2,131,0.55)] transition-all hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98]"
-              style={{
-                background: 'linear-gradient(100deg, #4B004B 0%, #830283 52%, #D9266E 100%)',
-              }}
+              className="group inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#4B004B] bg-[#4B004B] px-7 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#830283] hover:border-[#830283] active:scale-[0.99]"
             >
               <span>{showMoreLabel}</span>
-              <ArrowRight className="h-4 w-4 text-[#FDE047] transition-transform group-hover:translate-x-0.5" />
+              <ArrowRight className="h-4 w-4 text-[#E6C27A] transition-transform group-hover:translate-x-0.5" />
             </Link>
           </div>
         )}

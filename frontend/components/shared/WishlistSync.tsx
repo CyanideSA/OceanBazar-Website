@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { useWishlistStore } from '@/stores/wishlistStore';
 import { wishlistApi } from '@/lib/api';
+import { isAccessTokenValid } from '@/lib/auth';
 
 /**
  * WishlistSync — mounts globally and syncs the local wishlist store with the backend.
@@ -16,8 +17,7 @@ export default function WishlistSync() {
   const syncedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
-    if (typeof window !== 'undefined' && !localStorage.getItem('ob_access_token')) return;
+    if (!isAuthenticated || !user?.id || !isAccessTokenValid()) return;
     if (syncedRef.current === user.id) return;
     syncedRef.current = user.id;
 

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { X, Download, Share2, Sparkles } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { X, Download, Share2 } from 'lucide-react';
 import { useLocale } from 'next-intl';
 import { trackPwaEvent } from '@/lib/pwaAnalytics';
 import { useResolvedStorefrontAppLinks } from '@/components/shared/AppStoreBadges';
@@ -15,8 +16,13 @@ import { useResolvedStorefrontAppLinks } from '@/components/shared/AppStoreBadge
  */
 export default function PwaInstallPrompt() {
   const locale = useLocale();
+  const pathname = usePathname() || '';
   const isBn = locale === 'bn';
   const { cleanAndroid, cleanIos, androidIsApk, apkFilename } = useResolvedStorefrontAppLinks();
+
+  // Never interrupt conversion-critical checkout, auth, or pages already dedicated to app download
+  const suppressedRoute =
+    /\/(checkout|auth\/login|auth\/register|download)(\/|$)/i.test(pathname);
 
   const [show, setShow] = useState(false);
   const [isIos, setIsIos] = useState(false);
@@ -72,7 +78,7 @@ export default function PwaInstallPrompt() {
     setShow(false);
   }, [isIos, cleanIos, cleanAndroid]);
 
-  if (!show || dismissed) return null;
+  if (!show || dismissed || suppressedRoute) return null;
 
   const hasIosLink = Boolean(cleanIos);
   const primaryHref = isIos ? cleanIos : cleanAndroid;
@@ -80,20 +86,14 @@ export default function PwaInstallPrompt() {
 
   return (
     <div
-      className="fixed bottom-[86px] left-1/2 z-[60] w-[calc(100%-1.5rem)] max-w-[390px] -translate-x-1/2 overflow-hidden rounded-[22px] border border-[#E5D3B3] bg-gradient-to-br from-[#FFFDF9] via-white to-[#FDF4FF] shadow-[0_24px_54px_-16px_rgba(75,0,75,0.42)] backdrop-blur-md animate-in slide-in-from-bottom-4 duration-300 md:bottom-5 md:left-auto md:right-5 md:translate-x-0 print:hidden"
+      className="fixed bottom-[76px] left-3 right-3 z-[48] overflow-hidden rounded-2xl border border-[#E5D3B3] bg-white/98 shadow-[0_14px_34px_-12px_rgba(75,0,75,0.28)] backdrop-blur-md animate-in slide-in-from-bottom-4 duration-300 md:bottom-5 md:left-5 md:right-auto md:w-[360px] print:hidden"
       role="dialog"
       aria-label={isBn ? 'ব্লুমিং বাই অ্যাপ ডাউনলোড করুন' : 'Download Blooming Buy App'}
       data-bb-app-install-prompt="1"
     >
-      {/* Top Plum-Gold Accent Bar */}
-      <div
-        className="h-1 w-full"
-        style={{ background: 'linear-gradient(90deg, #4B004B 0%, #830283 48%, #D9266E 78%, #C9A86A 100%)' }}
-      />
-
-      <div className="flex items-start gap-3 p-3.5 sm:p-4">
+      <div className="flex items-center gap-2.5 p-2.5 sm:p-3.5">
         {/* Authentic Blooming Buy App Icon */}
-        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-[14px] border-2 border-[#E5D3B3] bg-[#FAF8F4] shadow-[0_8px_18px_-6px_rgba(75,0,75,0.38)] ring-2 ring-white">
+        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[#E5D3B3] bg-[#FAF8F4] sm:h-11 sm:w-11">
           <img
             src="/brand/storefront-app-icon.png"
             alt="Blooming Buy App Icon"
@@ -103,70 +103,53 @@ export default function PwaInstallPrompt() {
 
         {/* Copy */}
         <div className="min-w-0 flex-1">
-          <p className="inline-flex items-center gap-1 text-sm font-extrabold text-[#4B004B]">
-            <span>{isBn ? 'ব্লুমিং বাই অ্যাপ ডাউনলোড করুন' : 'Download Blooming Buy App'}</span>
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D9A74A]" />
+          <p className="truncate text-xs font-bold text-[#4B004B] sm:text-sm">
+            {isBn ? 'ব্লুমিং বাই মোবাইল অ্যাপ' : 'Blooming Buy Mobile App'}
           </p>
           {isIos && !hasIosLink ? (
-            <p className="mt-0.5 text-xs leading-relaxed text-[#5E4863]">
+            <p className="mt-0.5 text-[11px] leading-snug text-[#5E4863]">
               {isBn ? (
                 <>
-                  আইফোনে দ্রুত ব্যবহারের জন্য <Share2 className="mx-0.5 inline h-3 w-3 text-[#830283]" /> চাপুন ও{' '}
-                  <strong>&ldquo;Add to Home Screen&rdquo;</strong> দিন। iOS অ্যাপ শীঘ্রই আসছে!
+                  <Share2 className="mx-0.5 inline h-3 w-3 text-[#830283]" /> থেকে <strong>Add to Home Screen</strong> দিন
                 </>
               ) : (
                 <>
-                  Tap <Share2 className="mx-0.5 inline h-3 w-3 text-[#830283]" /> then{' '}
-                  <strong>&ldquo;Add to Home Screen&rdquo;</strong> for instant access. App Store release coming soon!
+                  Tap <Share2 className="mx-0.5 inline h-3 w-3 text-[#830283]" /> → <strong>Add to Home Screen</strong>
                 </>
               )}
             </p>
           ) : (
-            <p className="mt-0.5 text-xs font-medium leading-snug text-[#5E4863]">
-              {isBn
-                ? 'আরও দ্রুত চেকআউট, লাইভ অর্ডার ট্র্যাকিং ও এক্সক্লুসিভ অ্যাপ অফার পান।'
-                : 'Faster checkout, live order tracking, flash sale alerts & auto in-app updates.'}
+            <p className="mt-0.5 truncate text-[11px] text-[#5E4863]">
+              {isBn ? 'দ্রুত চেকআউট ও লাইভ অর্ডার ট্র্যাকিং' : 'Faster checkout & live order alerts'}
             </p>
           )}
         </div>
 
-        {/* Close */}
-        <button
-          type="button"
-          onClick={handleDismiss}
-          className="shrink-0 rounded-full p-1 text-[#7D6883] transition-colors hover:bg-[#F5EBF8] hover:text-[#4B004B]"
-          aria-label={isBn ? 'বন্ধ করুন' : 'Dismiss'}
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Action Buttons */}
-      {(!isIos || hasIosLink) && (
-        <div className="flex items-center gap-2 border-t border-[#EFE1C6]/80 bg-[#FAF8F4]/70 px-3.5 py-2.5 sm:px-4">
-          <button
-            type="button"
-            onClick={handleDismiss}
-            className="flex-1 rounded-xl border border-[#DFC79E] bg-white py-2.5 text-xs font-bold text-[#5E4863] transition-colors hover:border-[#830283]/40 hover:text-[#4B004B]"
-          >
-            {isBn ? 'পরে দেখব' : 'Not now'}
-          </button>
+        {/* Compact Primary Download CTA */}
+        {(!isIos || hasIosLink) && (
           <a
             href={primaryHref}
             download={primaryIsApk ? apkFilename : undefined}
             target={primaryIsApk ? undefined : '_blank'}
             rel={primaryIsApk ? undefined : 'noopener noreferrer'}
             onClick={handleDownloadClick}
-            className="flex flex-[1.35] items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-extrabold text-white shadow-[0_10px_22px_-8px_rgba(131,2,131,0.55)] transition-all hover:brightness-110 active:scale-[0.98]"
-            style={{
-              background: 'linear-gradient(100deg, #4B004B 0%, #830283 54%, #D9266E 100%)',
-            }}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#4B004B] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#830283] active:scale-[0.98]"
           >
-            <Download className="h-3.5 w-3.5 text-[#FDE047]" />
-            <span>{isBn ? 'অ্যাপ ডাউনলোড করুন' : 'Download App'}</span>
+            <Download className="h-3.5 w-3.5" />
+            <span>{isBn ? 'ডাউনলোড' : 'Get App'}</span>
           </a>
-        </div>
-      )}
+        )}
+
+        {/* Close */}
+        <button
+          type="button"
+          onClick={handleDismiss}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#7D6883] transition-colors hover:bg-[#FAF5EE] hover:text-[#4B004B]"
+          aria-label={isBn ? 'বন্ধ করুন' : 'Dismiss'}
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }

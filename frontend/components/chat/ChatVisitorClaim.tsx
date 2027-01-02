@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
+import { isAccessTokenValid } from '@/lib/auth';
 import { getVisitorId } from '@/lib/visitorId';
 
 /**
@@ -13,8 +14,7 @@ export default function ChatVisitorClaim() {
   const claimedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
-    if (typeof window !== 'undefined' && !localStorage.getItem('ob_access_token')) return;
+    if (!isAuthenticated || !user?.id || !isAccessTokenValid()) return;
     if (claimedFor.current === user.id) return;
     claimedFor.current = user.id;
 

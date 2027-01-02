@@ -155,7 +155,7 @@ function legacyOverlays(slide: HeroSlide): HeroOverlay[] {
  */
 function overlayScale(frameWidth: number): number {
   const w = frameWidth || 375;
-  return Math.min(1, Math.max(0.55, w / 900));
+  return Math.min(1, Math.max(0.72, w / 900));
 }
 
 function anchorTransform(anchor?: string): string | undefined {
@@ -746,30 +746,33 @@ export default function HeroSection({
 
         {slides.length > 1 && (
           <>
-            <button
-              type="button"
-              onClick={prev}
-              className="absolute left-2 top-1/2 z-20 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white sm:left-5 sm:h-12 sm:w-12"
-              aria-label="Previous slide"
-              style={{ position: 'absolute', zIndex: 20 }}
-            >
-              <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={next}
-              className="absolute right-2 top-1/2 z-20 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white sm:right-5 sm:h-12 sm:w-12"
-              aria-label="Next slide"
-              style={{ position: 'absolute', zIndex: 20 }}
-            >
-              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
-            </button>
             <div
-              className="absolute bottom-2 left-1/2 z-20 flex -translate-x-1/2 gap-2 sm:bottom-6"
+              className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5 sm:bottom-4 sm:right-5 sm:gap-2"
+              style={{ position: 'absolute', zIndex: 20 }}
+            >
+              <button
+                type="button"
+                onClick={prev}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#1B071C]/65 text-white backdrop-blur-sm transition hover:bg-[#4B004B] sm:h-10 sm:w-10"
+                aria-label="Previous slide"
+              >
+                <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={next}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#1B071C]/65 text-white backdrop-blur-sm transition hover:bg-[#4B004B] sm:h-10 sm:w-10"
+                aria-label="Next slide"
+              >
+                <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+              </button>
+            </div>
+            <div
+              className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-2 sm:bottom-5"
               style={{
                 position: 'absolute',
                 zIndex: 20,
-                bottom: frameWidth < 640 ? 8 : 16,
+                bottom: frameWidth < 640 ? 10 : 18,
                 left: '50%',
                 transform: 'translateX(-50%)',
                 display: 'flex',

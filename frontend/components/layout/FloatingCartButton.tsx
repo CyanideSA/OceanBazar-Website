@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { ShoppingCart } from 'lucide-react';
 import { useCartStore } from '@/stores/cartStore';
 import { useNormalizedCart } from '@/hooks/useNormalizedCart';
@@ -14,6 +15,7 @@ import { cn } from '@/lib/utils';
  * - Luxury plum-magenta-rose gradient with Champagne Gold accent border
  */
 export default function FloatingCartButton() {
+  const pathname = usePathname() || '';
   const { setOpen, isOpen } = useCartStore();
   const safeCart = useNormalizedCart();
   const count = safeCart?.itemCount ?? 0;
@@ -31,7 +33,8 @@ export default function FloatingCartButton() {
     prevCount.current = count;
   }, [count]);
 
-  if (isOpen) return null;
+  // Never overlap Checkout Order Summary or Cart page itself
+  if (isOpen || /\/(checkout|cart)(\/|$)/i.test(pathname)) return null;
 
   return (
     <button
@@ -39,16 +42,13 @@ export default function FloatingCartButton() {
       onClick={() => setOpen(true)}
       className={cn(
         'bb-cart-jump fixed right-0 top-1/2 z-[45] print:hidden',
-        'flex flex-col items-center gap-1 rounded-l-2xl px-3 py-3.5 text-white',
-        'border-2 border-r-0 border-[#F2E4C6]/80',
-        'shadow-[0_14px_34px_-4px_rgba(75,0,75,0.65),0_6px_16px_rgba(217,38,110,0.42)]',
-        'transition-[padding,box-shadow,filter] duration-200 hover:pr-5 hover:brightness-110 active:scale-95',
+        'flex flex-col items-center gap-1 rounded-l-xl bg-[#4B004B] px-2.5 py-3 text-white',
+        'border border-r-0 border-[#C9A86A]/70',
+        'shadow-[0_12px_28px_-6px_rgba(75,0,75,0.45)]',
+        'transition-[padding,background-color] duration-200 hover:bg-[#830283] hover:pr-3.5 active:scale-95',
         'focus-ring',
-        pulseBoost && 'ring-4 ring-[#FDE047]/60',
+        pulseBoost && 'ring-2 ring-[#C9A86A]',
       )}
-      style={{
-        background: 'linear-gradient(155deg, #4B004B 0%, #830283 55%, #D9266E 100%)',
-      }}
       aria-label="Open cart"
     >
       <span className="relative inline-flex">

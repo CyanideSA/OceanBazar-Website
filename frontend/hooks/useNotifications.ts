@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useNotificationsStore } from '@/stores/notificationsStore';
 import { notificationsApi } from '@/lib/api';
 import { getSocket, connectSocket } from '@/lib/socket';
+import { isAccessTokenValid } from '@/lib/auth';
 
 /**
  * Connects to the server notifications API and Socket.io for live updates.
@@ -16,7 +17,7 @@ export function useNotifications() {
   const fetchedRef = useRef(false);
 
   const fetchFromServer = useCallback(async () => {
-    if (!user?.id) return;
+    if (!user?.id || !isAccessTokenValid()) return;
     try {
       const { data } = await notificationsApi.list();
       const serverItems: Array<{ id: string; title?: string; body?: string; message?: string }> = data?.notifications || [];
@@ -31,7 +32,7 @@ export function useNotifications() {
   }, [user?.id, hasServerId, add]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
+    if (!isAuthenticated || !user?.id || !isAccessTokenValid()) return;
 
     // Fetch once on mount
     if (!fetchedRef.current) {

@@ -83,7 +83,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
         style: { background: 'linear-gradient(135deg, #4B004B 0%, #830283 55%, #D9266E 100%)', color: '#FDE047', borderColor: '#E5D3B3' },
       });
     }
-    return items.filter((s) => s.href && s.href !== '#');
+    return items.filter((s) => s.href && s.href !== '#' && !/oceanbazar/i.test(s.href));
   }, [siteSettings, supportEmail]);
 
   return (
@@ -207,9 +207,8 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                 <li className="pt-1.5">
                   <Link
                     href={`/${locale}/blog`}
-                    className="bb-blog-glow-pill inline-flex items-center gap-1.5 rounded-full border border-[#D9A74A] bg-gradient-to-r from-[#4B004B] via-[#830283] to-[#C2185B] px-3.5 py-1.5 text-xs font-extrabold text-white transition hover:scale-[1.03]"
+                    className="inline-flex items-center gap-1.5 font-bold text-[#830283] underline-offset-4 transition hover:text-[#4B004B] hover:underline"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-[#FDE047]" />
                     <span>{t('bloomingBlog')}</span>
                   </Link>
                 </li>

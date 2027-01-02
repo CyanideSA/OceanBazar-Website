@@ -214,9 +214,9 @@ function TypingIndicator({ name }: { name: string }) {
       <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3">
         <p className="text-[11px] text-muted-foreground mb-1">{name} is typing…</p>
         <div className="flex gap-1">
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:0ms]" />
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:150ms]" />
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:0ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:150ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:300ms]" />
         </div>
       </div>
     </div>

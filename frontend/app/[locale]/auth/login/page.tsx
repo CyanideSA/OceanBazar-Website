@@ -185,69 +185,33 @@ export default function LoginPage() {
   }
 
   return (
-    <div
-      className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10 sm:py-14"
-      style={{
-        background:
-          'radial-gradient(ellipse 75% 45% at 8% 0%, rgba(217,38,110,0.16) 0%, transparent 56%), ' +
-          'radial-gradient(ellipse 70% 45% at 92% 6%, rgba(201,168,106,0.28) 0%, transparent 58%), ' +
-          'radial-gradient(ellipse 65% 45% at 50% 95%, rgba(131,2,131,0.12) 0%, transparent 65%), ' +
-          'linear-gradient(180deg, #FFF7FB 0%, #FAF8F4 48%, #F6EFE5 100%)',
-      }}
-    >
-      <ButterflyWatermark className="pointer-events-none absolute left-[5%] top-12 h-16 w-20 -rotate-12 opacity-20" color="#D9266E" />
-      <ButterflyWatermark className="pointer-events-none absolute right-[7%] top-20 h-20 w-24 rotate-12 opacity-25" color="#C9A86A" />
-      <ButterflyWatermark className="pointer-events-none absolute bottom-14 left-[12%] h-14 w-16 rotate-6 opacity-15" color="#830283" />
-      <ButterflyWatermark className="pointer-events-none absolute bottom-16 right-[10%] h-16 w-20 -rotate-12 opacity-20" color="#D9266E" />
-
-      <div className="relative z-10 w-full max-w-[460px]">
-        <div className="overflow-hidden rounded-[30px] border-2 border-[#E8D5B7] bg-white/95 shadow-[0_28px_70px_-22px_rgba(75,0,75,0.28)] backdrop-blur-sm">
-          {/* Luxury top shimmer bar */}
-          <div
-            className="h-1.5 w-full"
-            style={{ background: 'linear-gradient(90deg, #4B004B 0%, #830283 40%, #D9266E 75%, #C9A86A 100%)' }}
-          />
-
-          {/* Brand Hero Header */}
-          <div
-            className="relative overflow-hidden border-b border-[#EFE3CE] px-6 pb-5 pt-6 text-center"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 0%, rgba(217,38,110,0.08) 0%, transparent 65%), linear-gradient(180deg, #FFFDF9 0%, #FAF5EE 100%)',
-            }}
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#FAF8F4] px-4 py-10 sm:py-14">
+      <div className="relative z-10 w-full max-w-[440px]">
+        <div className="mb-4 flex items-center justify-between">
+          <Link
+            href={`/${locale}`}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5E4863] transition-colors hover:text-[#4B004B]"
           >
-            <Link href={`/${locale}`} className="inline-flex items-center justify-center transition-transform hover:scale-[1.02]">
-              <Logo width={240} priority interaction="brand" />
+            <span aria-hidden="true">←</span>
+            <span>{isBn ? 'স্টোরে ফিরে যান' : 'Back to Store'}</span>
+          </Link>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-[#EADBC0] bg-white shadow-sm">
+          {/* Clean Brand Header */}
+          <div className="border-b border-[#EFE3CE] bg-white px-6 pb-5 pt-6 text-center">
+            <Link href={`/${locale}`} className="inline-flex items-center justify-center">
+              <Logo width={210} priority interaction="brand" />
             </Link>
 
-            <div className="mt-3 flex justify-center">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D3B3] bg-white px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#830283] shadow-sm">
-                <Sparkles className="h-3.5 w-3.5 text-[#D9266E]" />
-                {isBn ? 'স্বাগতম · মেম্বার সাইন ইন' : 'Welcome Back · Member Sign In'}
-              </span>
-            </div>
-
-            <p className="mt-2 text-xs font-medium text-[#5E4863]">
+            <h1 className="mt-3 font-serif text-2xl font-bold text-[#4B004B]">
+              {isBn ? 'সাইন ইন করুন' : 'Welcome back'}
+            </h1>
+            <p className="mt-1 text-xs text-[#6B5A76]">
               {isBn
-                ? 'সাইন ইন করুন এবং ব্লুম পয়েন্টস, কুপন ও ফাস্ট অর্ডার ট্র্যাকিং উপভোগ করুন'
-                : 'Sign in to unlock Bloom Points, exclusive member coupons & live order tracking'}
+                ? 'ব্লুম পয়েন্টস, মেম্বার কুপন ও অর্ডার ট্র্যাকিং দেখতে সাইন ইন করুন'
+                : 'Sign in for Bloom Points, member coupons, and order tracking'}
             </p>
-
-            {/* Quick Visual Perks */}
-            <div className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#EAD4F5] bg-[#FAF5FF] px-2.5 py-1 text-[10px] font-bold text-[#4B004B]">
-                <Coins className="h-3 w-3 text-[#D97706]" />
-                {isBn ? 'ব্লুম পয়েন্টস' : 'Bloom Points'}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#FBCFE8] bg-[#FFF1F7] px-2.5 py-1 text-[10px] font-bold text-[#9D174D]">
-                <Gift className="h-3 w-3 text-[#D9266E]" />
-                {isBn ? 'মেম্বার কুপন' : 'Member Coupons'}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
-                <Truck className="h-3 w-3 text-emerald-600" />
-                {isBn ? '৳১,৫০০+ ফ্রি ডেলিভারি' : 'Free Ship ৳1,500+'}
-              </span>
-            </div>
           </div>
 
           <div className="p-6 sm:p-7">

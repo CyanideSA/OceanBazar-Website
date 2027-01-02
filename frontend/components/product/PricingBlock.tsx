@@ -125,40 +125,36 @@ function ActivePricingPanel({
   return (
     <div
       className={cn(
-        'rounded-xl border p-4',
-        'transition-all duration-300 ease-in-out',
+        'rounded-2xl border bg-white p-4 sm:p-5 transition-colors duration-200',
         isWholesale
-          ? 'border-amber-500/40 bg-amber-500/5 ring-1 ring-amber-500/20'
-          : 'border-primary/30 bg-primary/5 ring-1 ring-primary/20',
+          ? 'border-[#C9A86A]'
+          : 'border-[#E6DDD0]',
       )}
     >
-      {/* Mode badge */}
-      <div className="mb-3 flex items-center gap-2">
-        <span
-          className={cn(
-            'rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide',
-            isWholesale
-              ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
-              : 'bg-primary/15 text-primary',
+      {/* Mode badge — only shown for wholesale accounts or active volume tier */}
+      {(isWholesale || pricingResult.discountPct > 0) && (
+        <div className="mb-2.5 flex items-center gap-2">
+          {isWholesale && (
+            <span className="rounded-md bg-[#FAF3E6] px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-[#9A742A]">
+              {tp('wholesale')}
+            </span>
           )}
-        >
-          {isWholesale ? tp('wholesale') : tp('retail')}
-        </span>
-        {pricingResult.discountPct > 0 && (
-          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-            -{pricingResult.discountPct}% {td('volumeTier').toLowerCase()}
-          </span>
-        )}
-      </div>
+          {pricingResult.discountPct > 0 && (
+            <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+              −{pricingResult.discountPct}% {td('volumeTier').toLowerCase()}
+            </span>
+          )}
+        </div>
+      )}
 
-      {/* Current vs previous price + Discount % Badge (matching Product Card) */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <span className="text-3xl font-black tracking-tight text-[#4B004B]">
+      {/* Current vs previous price + clean single-line savings */}
+      <div className="flex flex-wrap items-baseline gap-2.5">
+        <span className="text-3xl font-extrabold tracking-tight text-[#4B004B] tabular-nums">
           {tc('taka')}
           {money(pricingResult.unitPrice)}
         </span>
         {previousPrice != null && previousPrice > pricingResult.unitPrice && (
-          <span className="text-base font-medium text-[#8B758B] line-through">
+          <span className="text-base font-medium text-[#8B758B] line-through tabular-nums">
             {tc('taka')}
             {money(previousPrice)}
           </span>
@@ -173,40 +169,33 @@ function ActivePricingPanel({
           if (badgePct <= 0) return null;
           return (
             <span
-              className="inline-flex items-center rounded-full px-3 py-1 text-xs font-extrabold text-white shadow-sm"
-              style={{ background: 'linear-gradient(100deg, #E11D74 0%, #F97316 100%)' }}
+              className="inline-flex items-center rounded-md bg-[#F6EAF6] px-2 py-0.5 text-xs font-bold text-[#830283]"
               data-ob-pdp-discount-pct={String(badgePct)}
             >
-              -{badgePct}% OFF
+              {td('youSave')} {tc('taka')}{money(savings > 0 ? savings : (previousPrice! - pricingResult.unitPrice))} ({badgePct}%)
             </span>
           );
         })()}
       </div>
 
-      {/* Total price */}
-      <div className="mt-3 rounded-lg border border-primary/20 bg-gradient-to-r from-primary/10 via-background/70 to-background px-3 py-2.5 shadow-sm">
-        <div className="mb-2 h-px w-full bg-gradient-to-r from-primary/35 via-primary/15 to-transparent" />
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-sm font-semibold text-muted-foreground">
-            {tp('total')}
+      {/* Show clean total line only when qty > 1 so Qty 1 never repeats itself in a nested box */}
+      {qty > 1 && (
+        <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-[#EFE6D8] pt-3">
+          <span className="text-sm font-semibold text-[#5E4863]">
+            {tp('total')} ({qty})
           </span>
-          <div className="text-right">
-            <div className="text-xl font-extrabold text-foreground">
+          <div className="flex items-baseline gap-2">
+            <span className="text-lg font-extrabold text-[#4B004B] tabular-nums">
               {tc('taka')}{money(currentTotal)}
-            </div>
+            </span>
+            {previousTotal != null && previousTotal > currentTotal && (
+              <span className="text-xs text-[#8B758B] line-through tabular-nums">
+                {tc('taka')}{money(previousTotal)}
+              </span>
+            )}
           </div>
         </div>
-        {savings > 0 && previousTotal != null && previousTotal > currentTotal && (
-          <div className="mt-2 flex items-center justify-between gap-3 text-sm">
-            <p className="font-semibold text-emerald-600 dark:text-emerald-400">
-              {td('youSave')} {tc('taka')}{money(savings)}
-            </p>
-            <div className="text-xs text-muted-foreground line-through">
-              {tc('taka')}{money(previousTotal || 0)}
-            </div>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Tier table */}
       {tiers.length > 0 && (

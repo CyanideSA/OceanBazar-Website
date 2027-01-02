@@ -456,7 +456,7 @@ export default function AdsPageClient({ locale, adsPage, flashSale, products, sh
                   </Link>
 
                   <div className="mt-3 flex flex-wrap items-baseline gap-2">
-                    <span className="bg-gradient-to-r from-[#4B004B] to-[#C8237D] bg-clip-text text-xl font-black text-transparent">
+                    <span className="text-xl font-black text-[#4B004B]">
                       ৳{Number(p.price || 0).toLocaleString('en-BD')}
                     </span>
                     {p.compareAt && p.compareAt > p.price && (

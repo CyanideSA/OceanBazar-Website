@@ -86,17 +86,17 @@ export default function CategoryMegaMenu({
       <button
         type="button"
         className={cn(
-          'hidden h-11 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-bold shadow-sm transition-all duration-200 md:inline-flex',
+          'hidden h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-sm font-semibold transition-colors md:inline-flex',
           desktopOpen
-            ? 'border-[#F2E4C6] bg-gradient-to-r from-[#4B004B] via-[#830283] to-[#C2185B] text-white shadow-[0_8px_20px_-6px_rgba(131,2,131,0.55)]'
-            : 'border-[#E5C5E8] bg-gradient-to-r from-[#FDF2F8] via-[#FAF5FF] to-[#FFFBEB] text-[#4B004B] hover:-translate-y-0.5 hover:border-[#830283] hover:shadow-md',
+            ? 'border-[#4B004B] bg-[#4B004B] text-white'
+            : 'border-[#DFC79E] bg-white text-[#4B004B] hover:border-[#830283] hover:bg-[#FAF5FF]',
         )}
         onClick={() => onDesktopOpenChange(!desktopOpen)}
         onMouseEnter={() => onDesktopOpenChange(true)}
         aria-expanded={desktopOpen}
         aria-haspopup="true"
       >
-        <LayoutGrid className={cn('h-4 w-4', desktopOpen ? 'text-[#FDE047]' : 'text-[#830283]')} />
+        <LayoutGrid className={cn('h-4 w-4', desktopOpen ? 'text-[#E6C27A]' : 'text-[#830283]')} />
         <span>{t('categories')}</span>
       </button>
 

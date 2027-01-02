@@ -343,70 +343,32 @@ function RegisterPageInner() {
   const isBn = locale === 'bn';
 
   return (
-    <div
-      className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10 sm:py-14"
-      style={{
-        background:
-          'radial-gradient(ellipse 75% 45% at 8% 0%, rgba(217,38,110,0.16) 0%, transparent 56%), ' +
-          'radial-gradient(ellipse 70% 45% at 92% 6%, rgba(201,168,106,0.28) 0%, transparent 58%), ' +
-          'radial-gradient(ellipse 65% 45% at 50% 95%, rgba(131,2,131,0.12) 0%, transparent 65%), ' +
-          'linear-gradient(180deg, #FFF7FB 0%, #FAF8F4 48%, #F6EFE5 100%)',
-      }}
-    >
-      <svg aria-hidden viewBox="0 0 120 90" fill="none" className="pointer-events-none absolute left-[5%] top-12 h-16 w-20 -rotate-12 opacity-20">
-        <path d="M58 44C48 22 22 6 8 18C-4 28 8 52 28 54C16 62 18 82 34 82C48 82 56 64 58 52Z" fill="#D9266E" />
-        <path d="M62 44C72 22 98 6 112 18C124 28 112 52 92 54C104 62 102 82 86 82C72 82 64 64 62 52Z" fill="#D9266E" />
-        <ellipse cx="60" cy="48" rx="3.2" ry="17" fill="#D9266E" />
-      </svg>
-      <svg aria-hidden viewBox="0 0 120 90" fill="none" className="pointer-events-none absolute right-[6%] top-20 h-20 w-24 rotate-12 opacity-25">
-        <path d="M58 44C48 22 22 6 8 18C-4 28 8 52 28 54C16 62 18 82 34 82C48 82 56 64 58 52Z" fill="#C9A86A" />
-        <path d="M62 44C72 22 98 6 112 18C124 28 112 52 92 54C104 62 102 82 86 82C72 82 64 64 62 52Z" fill="#C9A86A" />
-        <ellipse cx="60" cy="48" rx="3.2" ry="17" fill="#C9A86A" />
-      </svg>
-
-      <div className="relative z-10 w-full max-w-[490px]">
-        <div className="overflow-hidden rounded-[30px] border-2 border-[#E8D5B7] bg-white/95 shadow-[0_28px_70px_-22px_rgba(75,0,75,0.28)] backdrop-blur-sm">
-          <div
-            className="h-1.5 w-full"
-            style={{ background: 'linear-gradient(90deg, #4B004B 0%, #830283 40%, #D9266E 75%, #C9A86A 100%)' }}
-          />
-
-          {/* Brand Header */}
-          <div
-            className="border-b border-[#EFE3CE] px-6 pb-5 pt-6 text-center"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 0%, rgba(217,38,110,0.08) 0%, transparent 65%), linear-gradient(180deg, #FFFDF9 0%, #FAF5EE 100%)',
-            }}
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#FAF8F4] px-4 py-10 sm:py-14">
+      <div className="relative z-10 w-full max-w-[470px]">
+        <div className="mb-4 flex items-center justify-between">
+          <Link
+            href={`/${locale}`}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5E4863] transition-colors hover:text-[#4B004B]"
           >
-            <Link href={`/${locale}`} className="inline-flex items-center justify-center transition-transform hover:scale-[1.02]">
-              <Logo width={235} priority interaction="brand" />
+            <span aria-hidden="true">←</span>
+            <span>{isBn ? 'স্টোরে ফিরে যান' : 'Back to Store'}</span>
+          </Link>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-[#EADBC0] bg-white shadow-sm">
+          {/* Clean Brand Header */}
+          <div className="border-b border-[#EFE3CE] bg-white px-6 pb-5 pt-6 text-center">
+            <Link href={`/${locale}`} className="inline-flex items-center justify-center">
+              <Logo width={210} priority interaction="brand" />
             </Link>
-            <div className="mt-3 flex justify-center">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D3B3] bg-white px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#830283] shadow-sm">
-                <Sparkles className="h-3.5 w-3.5 text-[#D9266E]" />
-                {isBn ? 'ফ্রি মেম্বারশিপ · একাউন্ট খুলুন' : 'Free Membership · Create Account'}
-              </span>
-            </div>
-            <p className="mt-2 text-xs font-medium text-[#5E4863]">
+            <h1 className="mt-3 font-serif text-2xl font-bold text-[#4B004B]">
+              {isBn ? 'নতুন একাউন্ট খুলুন' : 'Create your account'}
+            </h1>
+            <p className="mt-1 text-xs text-[#6B5A76]">
               {isBn
-                ? 'প্রথম অর্ডার থেকেই ব্লুম পয়েন্টস, এক্সক্লুসিভ কুপন ও দ্রুত চেকআউট পান'
-                : 'Earn Bloom Points from your first order, unlock member coupons & track parcels live'}
+                ? 'প্রথম অর্ডার থেকেই ব্লুম পয়েন্টস, মেম্বার কুপন ও লাইভ পার্সেল ট্র্যাকিং পান'
+                : 'Earn Bloom Points on every order, unlock member coupons, and track parcels live'}
             </p>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#EAD4F5] bg-[#FAF5FF] px-2.5 py-1 text-[10px] font-bold text-[#4B004B]">
-                <Coins className="h-3 w-3 text-[#D97706]" />
-                {isBn ? 'ব্লুম পয়েন্টস রিওয়ার্ড' : 'Bloom Points'}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#FBCFE8] bg-[#FFF1F7] px-2.5 py-1 text-[10px] font-bold text-[#9D174D]">
-                <Gift className="h-3 w-3 text-[#D9266E]" />
-                {isBn ? 'মেম্বার কুপন' : 'VIP Coupons'}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
-                <Truck className="h-3 w-3 text-emerald-600" />
-                {isBn ? '৳১,৫০০+ ফ্রি ডেলিভারি' : 'Free Ship ৳1,500+'}
-              </span>
-            </div>
           </div>
 
           <div className="p-6 sm:p-7">

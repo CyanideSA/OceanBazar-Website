@@ -462,7 +462,7 @@ export default function OrdersPage({ initialSearch = "", liveTick = 0, onOpenCus
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-3 rounded-xl bg-gradient-to-br from-purple-600/25 to-pink-600/25 text-crm-primary border border-crm-primary/30">
+          <div className="p-3 rounded-xl bg-[#FAF5FF] text-[#4B004B] border border-[#E6D5F0]">
             <FiPackage size={24} />
           </div>
           <div>
@@ -681,7 +681,7 @@ export default function OrdersPage({ initialSearch = "", liveTick = 0, onOpenCus
                       <button
                         type="button"
                         onClick={() => printAdminInvoice(currentOrder)}
-                        className="crm-btn text-xs py-1.5 px-3 bg-gradient-to-r from-purple-600 to-pink-600 text-white border-0 hover:brightness-110"
+                        className="crm-btn text-xs py-1.5 px-3 bg-[#4B004B] text-white border-0 hover:bg-[#830283]"
                       >
                         <FiPrinter size={13} /> Invoice
                       </button>
