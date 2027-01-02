@@ -89,7 +89,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
       <section>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#9A742A]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#82601C]">
               <Layers className="h-3.5 w-3.5 text-[#D9266E]" />
               {isBn ? 'একই ক্যাটাগরির আরও পণ্য' : 'From The Same Category'}
             </span>
@@ -181,7 +181,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
       {/* 2. More products for you — Phone: 3×4 (12) | Desktop: 6×3 (18) + 1 Show More */}
       <section>
         <div className="mb-5">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#9A742A]">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#82601C]">
             <Sparkles className="h-3.5 w-3.5 text-[#D9266E]" />
             {isBn ? 'আপনার পছন্দের সাথে মিলিয়ে' : 'Curated Just For You'}
           </span>
@@ -228,7 +228,7 @@ export default function ProductRelatedSections({ productId, categoryId }: Props)
       {/* 3. Featured picks — Phone: 2×4 (8) | Desktop: 5×5 (25) + 1 Show More */}
       <section className="rounded-[26px] border border-[#E9D7B7] bg-gradient-to-b from-[#FFFDF9] to-[#F7F1E7] p-4 shadow-[0_16px_42px_-20px_rgba(75,0,75,0.14)] sm:p-6">
         <div className="mb-5">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#9A742A]">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#82601C]">
             <Sparkles className="h-3.5 w-3.5 text-[#D9266E]" />
             {isBn ? 'ব্লুমিং বাই-এর সেরা বাছাই' : 'Blooming Buy Signature Picks'}
           </span>

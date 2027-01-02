@@ -65,7 +65,7 @@ export default function RecentlyViewedProducts({ excludeId }: { excludeId?: stri
     <section className="mt-10 sm:mt-14">
       <div className="mb-5 flex items-end justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#9A742A]">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#82601C]">
             <Clock className="h-3.5 w-3.5 text-[#D9266E]" />
             {isBn ? 'আপনি সম্প্রতি দেখেছেন' : 'Your Browsing History'}
           </span>

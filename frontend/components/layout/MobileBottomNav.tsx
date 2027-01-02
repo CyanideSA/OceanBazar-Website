@@ -63,7 +63,7 @@ export default function MobileBottomNav() {
       iconColor: 'text-amber-600',
       haloBg: 'bg-gradient-to-br from-[#FEF3C7] to-[#FDE68A]/60',
       activeHalo: 'bg-gradient-to-br from-[#9A742A] via-[#D97706] to-[#F59E0B] text-white shadow-[0_6px_16px_-4px_rgba(217,119,6,0.50)]',
-      activeText: 'text-[#9A742A]',
+      activeText: 'text-[#82601C]',
     },
   ];
 

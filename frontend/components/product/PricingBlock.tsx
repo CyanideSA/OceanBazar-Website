@@ -135,7 +135,7 @@ function ActivePricingPanel({
       {(isWholesale || pricingResult.discountPct > 0) && (
         <div className="mb-2.5 flex items-center gap-2">
           {isWholesale && (
-            <span className="rounded-md bg-[#FAF3E6] px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-[#9A742A]">
+            <span className="rounded-md bg-[#FAF3E6] px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-[#82601C]">
               {tp('wholesale')}
             </span>
           )}

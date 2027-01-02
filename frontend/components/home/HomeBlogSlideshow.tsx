@@ -264,7 +264,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                                 className="inline-flex items-center gap-2 rounded-xl border border-[#E8DEC8] bg-[#FAF8F4] px-2 py-1.5 text-xs transition hover:border-[#830283]"
                               >
                                 {prod.imageUrl ? (
-                                  <img src={prod.imageUrl} alt={prod.title} className="h-8 w-8 rounded-lg object-cover" />
+                                  <img src={cloudinaryUrl(prod.imageUrl, { width: 96 }) || prod.imageUrl} alt={prod.title} loading="lazy" decoding="async" className="h-8 w-8 rounded-lg object-cover" />
                                 ) : null}
                                 <span className="max-w-[120px] truncate font-semibold text-[#4B004B]">{prod.title}</span>
                               </Link>
@@ -323,7 +323,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                   >
                     <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl bg-[#FAF8F4] flex items-center justify-center">
                       {p.coverImageUrl ? (
-                        <img src={p.coverImageUrl} alt={p.title} className="h-full w-full object-contain" />
+                        <img src={cloudinaryUrl(p.coverImageUrl, { width: 160 }) || p.coverImageUrl} alt={p.title} loading="lazy" decoding="async" className="h-full w-full object-contain" />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-[#82601C]">
                           <BookOpen className="h-4 w-4" />
@@ -375,7 +375,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                 <div key={p.id} className="w-full shrink-0">
                   <Link href={`/${locale}/blog/${p.slug}`} className="relative flex min-h-[210px] w-full items-center justify-center bg-[#FAF8F4] p-2">
                     {p.coverImageUrl ? (
-                      <img src={p.coverImageUrl} alt={p.title} className="mx-auto block h-auto max-h-[420px] w-auto max-w-full rounded-xl object-contain" />
+                      <img src={cloudinaryUrl(p.coverImageUrl, { width: 720 }) || p.coverImageUrl} alt={p.title} loading="lazy" decoding="async" className="mx-auto block h-auto max-h-[420px] w-auto max-w-full rounded-xl object-contain" />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FAF8F4] to-[#F2E4C6]/70 text-[#4B004B]/45">
                         <BookOpen className="h-8 w-8" />

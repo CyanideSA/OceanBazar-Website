@@ -290,7 +290,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 <button
                   type="button"
                   onClick={handleToggleLanguage}
-                  className="inline-flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#DFC79E] bg-white px-2 text-[11px] font-bold leading-none text-[#4B004B] transition hover:border-[#830283] active:scale-95 min-[390px]:px-2.5"
+                  className="inline-flex h-10 min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#DFC79E] bg-white px-2 text-[11px] font-bold leading-none text-[#4B004B] transition hover:border-[#830283] active:scale-95 min-[390px]:px-2.5"
                   aria-label={isBn ? 'Switch to English' : 'বাংলায় দেখুন'}
                   title={isBn ? 'Switch to English' : 'বাংলায় দেখুন'}
                   data-ob-lang-toggle="mobile"
@@ -328,7 +328,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                   <button
                     type="button"
                     onClick={() => setLoginDialogOpen(true)}
-                    className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#4B004B] text-white transition hover:bg-[#830283] active:scale-95"
+                    className="relative flex h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl bg-[#4B004B] text-white transition hover:bg-[#830283] active:scale-95"
                     aria-label={signInLabel}
                     title={signInLabel}
                     data-ob-signin-btn="mobile"

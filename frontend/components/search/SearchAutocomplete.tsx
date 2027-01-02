@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useShopRouter } from '@/lib/shopNavigation';
@@ -79,6 +79,9 @@ export default function SearchAutocomplete({
 }) {
   const locale = useLocale();
   const router = useShopRouter();
+  const uid = useId();
+  const inputId = `storefront-search-${uid}`;
+  const listId = `search-autocomplete-list-${uid}`;
   const [open, setOpen] = useState(autoFocus);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -268,7 +271,7 @@ export default function SearchAutocomplete({
           </span>
           <input
             ref={inputRef}
-            id="storefront-search-input"
+            id={inputId}
             name="q"
             type="search"
             value={query}
@@ -279,8 +282,8 @@ export default function SearchAutocomplete({
             placeholder={locale === 'bn' ? 'পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন...' : 'Search products, brands or Banglish...'}
             className="min-w-0 flex-1 bg-transparent text-[16px] leading-snug text-[#201428] placeholder:text-[#7c6689] focus:outline-none sm:text-sm"
             autoComplete="off"
-            aria-controls="search-autocomplete-list"
-            aria-activedescendant={activeIdx >= 0 ? `search-opt-${activeIdx}` : undefined}
+            aria-controls={listId}
+            aria-activedescendant={activeIdx >= 0 ? `search-opt-${uid}-${activeIdx}` : undefined}
           />
           {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#830283]" />}
           {query && (
@@ -308,7 +311,7 @@ export default function SearchAutocomplete({
         {dropdownOpen && (
           <div
             ref={dropdownRef}
-            id="search-autocomplete-list"
+            id={listId}
             role="listbox"
             className={cn(
               'absolute left-0 right-0 z-[70]',
@@ -393,7 +396,7 @@ export default function SearchAutocomplete({
                 <>
                   <ul className="py-1.5">
                     {results.map((p, idx) => (
-                      <li key={p.id} id={`search-opt-${idx}`} role="option" aria-selected={idx === activeIdx}>
+                      <li key={p.id} id={`search-opt-${uid}-${idx}`} role="option" aria-selected={idx === activeIdx}>
                         <Link
                           href={`/${locale}/product/${p.id}`}
                           onClick={() => onPick(p.title)}

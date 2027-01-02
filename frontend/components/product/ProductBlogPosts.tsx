@@ -46,7 +46,7 @@ export default function ProductBlogPosts({
             <BookOpen className="h-5 w-5" />
           </span>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9A742A]">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#82601C]">
               {isBn ? 'ব্লুমিং ব্লগ' : 'Blooming Blog'}
             </p>
             <h2 className="font-serif text-xl font-bold text-[#4B004B] sm:text-2xl">

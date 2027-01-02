@@ -290,7 +290,7 @@ export default function DashboardPage({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 crm-card">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="font-bold text-crm-text-bright">Sales Performance</h3>
+            <h2 className="font-bold text-crm-text-bright">Sales Performance</h2>
             <select
               className="crm-input w-auto h-8 py-0 text-xs"
               value={salesDays}
@@ -342,7 +342,7 @@ export default function DashboardPage({
         </div>
 
         <div className="crm-card">
-          <h3 className="font-bold text-crm-text-bright mb-6">Order Distribution</h3>
+          <h2 className="font-bold text-crm-text-bright mb-6">Order Distribution</h2>
           {data.statusDist.length === 0 ? (
             <div className="h-64 flex items-center justify-center text-sm text-crm-text-dim">No orders yet</div>
           ) : (
@@ -386,7 +386,7 @@ export default function DashboardPage({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 crm-card">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="font-bold text-crm-text-bright">Recent Orders</h3>
+            <h2 className="font-bold text-crm-text-bright">Recent Orders</h2>
             <button
               type="button"
               className="text-crm-primary hover:underline text-sm font-medium flex items-center gap-1"
@@ -442,7 +442,7 @@ export default function DashboardPage({
         </div>
 
         <div className="crm-card">
-          <h3 className="font-bold text-crm-text-bright mb-6">Activity Feed</h3>
+          <h2 className="font-bold text-crm-text-bright mb-6">Activity Feed</h2>
           {data.activity.length === 0 ? (
             <p className="text-sm text-crm-text-dim py-8 text-center">No recent activity</p>
           ) : (
@@ -516,14 +516,14 @@ function AiInsightsPanel() {
   const topSegment = (insights.segments || []).slice().sort((a, b) => b.customers - a.customers)[0];
 
   return (
-    <div className="crm-card border-l-2 border-crm-primary">
+    <div className="crm-card">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h3 className="font-bold text-crm-text-bright flex items-center gap-2">
+        <h2 className="font-bold text-crm-text-bright flex items-center gap-2">
           <span className="p-1.5 rounded-lg bg-crm-primary-dim text-crm-primary">
             <FiCpu size={16} />
           </span>
           AI Insights
-        </h3>
+        </h2>
         <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-crm-bg-hover text-crm-text-dim">
           {insights.mlConfigured ? "Model" : "On-site forecast"}
         </span>
