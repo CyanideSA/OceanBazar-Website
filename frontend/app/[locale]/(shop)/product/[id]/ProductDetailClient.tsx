@@ -395,14 +395,14 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
         <Link href={`/${locale}/products`} className="transition-colors hover:text-[#4B004B]">
           {locale === 'bn' ? 'পণ্য' : 'Products'}
         </Link>
-        {product.category?.name && (
+        {(product.category?.nameEn || product.category?.nameBn) && (
           <>
             <span aria-hidden className="text-[#C9A86A]">/</span>
             <Link
-              href={`/${locale}/products?category=${encodeURIComponent(product.category.slug || product.categoryId || '')}`}
+              href={`/${locale}/products?category=${encodeURIComponent(product.category.id || product.categoryId || '')}`}
               className="transition-colors hover:text-[#4B004B]"
             >
-              {product.category.name}
+              {locale === 'bn' ? (product.category.nameBn || product.category.nameEn) : product.category.nameEn}
             </Link>
           </>
         )}
