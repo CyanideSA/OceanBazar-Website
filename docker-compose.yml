@@ -1,4 +1,4 @@
-# Ocean Bazar — Multi-service Architecture
+# Blooming Buy — Multi-service Architecture
 #
 # Architecture:
 #   Nginx (:80/:443) → reverse-proxies everything
@@ -19,7 +19,7 @@ services:
   # ─── PostgreSQL ─────────────────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
-    container_name: oceanbazar_postgres
+    container_name: bloomingbuy_postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-oceanbazar}
       POSTGRES_USER: ${POSTGRES_USER:-oceanbazar}
@@ -38,7 +38,7 @@ services:
   # ─── Redis (cache + realtime pub/sub) ───────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: oceanbazar_redis
+    container_name: bloomingbuy_redis
     command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
     ports:
       - '${REDIS_HOST_PORT:-6399}:6379'
@@ -57,7 +57,7 @@ services:
     build:
       context: ./backend-java
       dockerfile: Dockerfile
-    container_name: oceanbazar_java_api
+    container_name: bloomingbuy_java_api
     # No host port — BFF reaches java_api:8000 on the compose network (avoids Windows port 8000/8001 reservation).
     environment:
       PORT: 8000
@@ -118,7 +118,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: oceanbazar_bff
+    container_name: bloomingbuy_bff
     # BFF host port (default 4401). Avoid 3908–4107 on Windows — Hyper-V often reserves those.
     ports:
       - '${BFF_HOST_PORT:-4401}:4000'
@@ -298,7 +298,7 @@ services:
     build:
       context: ./ml-service
       dockerfile: Dockerfile
-    container_name: oceanbazar_ml
+    container_name: bloomingbuy_ml
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-oceanbazar}:${POSTGRES_PASSWORD:-secret}@postgres:5432/oceanbazar
       ML_SERVICE_API_KEY: ${ML_SERVICE_API_KEY:-}
@@ -340,7 +340,7 @@ services:
         NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION:-}
         NEXT_PUBLIC_LIVE_CHAT_ENABLED: ${NEXT_PUBLIC_LIVE_CHAT_ENABLED:-true}
         NEXT_PUBLIC_LITE_SITE_URL: ${NEXT_PUBLIC_LITE_SITE_URL:-https://oceanbazar.com.bd/lite}
-    container_name: oceanbazar_web
+    container_name: bloomingbuy_web
     ports:
       - '3000:3000'
     environment:
@@ -369,7 +369,7 @@ services:
     build:
       context: ./frontend-lite
       dockerfile: Dockerfile
-    container_name: oceanbazar_web_lite
+    container_name: bloomingbuy_web_lite
     ports:
       - '3001:3001'
     environment:
@@ -411,7 +411,7 @@ services:
         VITE_MAINTENANCE_BYPASS_TOKEN: ${VITE_MAINTENANCE_BYPASS_TOKEN:-}
         VITE_MAINTENANCE_COOKIE_DOMAIN: ${VITE_MAINTENANCE_COOKIE_DOMAIN:-}
         VITE_MAINTENANCE_PAGE_URL: ${VITE_MAINTENANCE_PAGE_URL:-https://oceanbazar.com.bd/en/maintenance}
-    container_name: oceanbazar_admin
+    container_name: bloomingbuy_admin
     ports:
       - '5173:5173'
     depends_on:
@@ -425,7 +425,7 @@ services:
   # ─── Nginx Reverse Proxy (production) ──────────────────────────────────────
   nginx:
     image: nginx:alpine
-    container_name: oceanbazar_nginx
+    container_name: bloomingbuy_nginx
     ports:
       - '80:80'
       - '443:443'
@@ -448,7 +448,7 @@ services:
   # ─── pgAdmin (optional dev tool) ───────────────────────────────────────────
   pgadmin:
     image: dpage/pgadmin4:latest
-    container_name: oceanbazar_pgadmin
+    container_name: bloomingbuy_pgadmin
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@oceanbazar.com
       PGADMIN_DEFAULT_PASSWORD: admin
