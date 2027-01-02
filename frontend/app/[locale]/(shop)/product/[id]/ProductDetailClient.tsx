@@ -388,25 +388,25 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
     <div className="container-tight pb-44 pt-4 sm:pb-6 sm:pt-6 lg:pb-10 lg:pt-8">
       {/* Clean Editorial Breadcrumbs */}
       <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#6B546B]">
-        <Link href={`/${locale}`} className="transition-colors hover:text-[#4B004B]">
+        <Link href={`/${locale}`} className="inline-flex min-h-[28px] items-center py-1 transition-colors hover:text-[#4B004B]">
           {locale === 'bn' ? 'হোম' : 'Home'}
         </Link>
-        <span aria-hidden className="text-[#C9A86A]">/</span>
-        <Link href={`/${locale}/products`} className="transition-colors hover:text-[#4B004B]">
+        <span aria-hidden className="text-[#82601C]">/</span>
+        <Link href={`/${locale}/products`} className="inline-flex min-h-[28px] items-center py-1 transition-colors hover:text-[#4B004B]">
           {locale === 'bn' ? 'পণ্য' : 'Products'}
         </Link>
         {(product.category?.nameEn || product.category?.nameBn) && (
           <>
-            <span aria-hidden className="text-[#C9A86A]">/</span>
+            <span aria-hidden className="text-[#82601C]">/</span>
             <Link
               href={`/${locale}/products?category=${encodeURIComponent(product.category.id || product.categoryId || '')}`}
-              className="transition-colors hover:text-[#4B004B]"
+              className="inline-flex min-h-[28px] items-center py-1 transition-colors hover:text-[#4B004B]"
             >
               {locale === 'bn' ? (product.category.nameBn || product.category.nameEn) : product.category.nameEn}
             </Link>
           </>
         )}
-        <span aria-hidden className="text-[#C9A86A]">/</span>
+        <span aria-hidden className="text-[#82601C]">/</span>
         <span className="truncate max-w-[220px] sm:max-w-xs font-semibold text-[#4B004B]">{product.title}</span>
       </nav>
 
@@ -435,7 +435,7 @@ export default function ProductDetailClient({ productId, locale, initialProduct 
               {brandLogo ? (
                 <Image src={brandLogo} alt="" width={28} height={28} className="rounded object-contain" unoptimized />
               ) : null}
-              {product.brand && <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#9A742A]">{product.brand}</p>}
+              {product.brand && <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#82601C]">{product.brand}</p>}
               {!product.brand && tag && (
                 <span className="text-xs font-semibold uppercase tracking-wide text-[#830283]">
                   {tag.replace(/-/g, ' ')}

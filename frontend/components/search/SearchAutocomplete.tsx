@@ -268,15 +268,17 @@ export default function SearchAutocomplete({
           </span>
           <input
             ref={inputRef}
+            id="storefront-search-input"
+            name="q"
             type="search"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
             onFocus={() => setOpen(true)}
             onKeyDown={handleKeyDown}
+            aria-label={locale === 'bn' ? 'পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন' : 'Search products, brands or Banglish'}
             placeholder={locale === 'bn' ? 'পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন...' : 'Search products, brands or Banglish...'}
             className="min-w-0 flex-1 bg-transparent text-[16px] leading-snug text-[#201428] placeholder:text-[#7c6689] focus:outline-none sm:text-sm"
             autoComplete="off"
-            aria-expanded={open}
             aria-controls="search-autocomplete-list"
             aria-activedescendant={activeIdx >= 0 ? `search-opt-${activeIdx}` : undefined}
           />

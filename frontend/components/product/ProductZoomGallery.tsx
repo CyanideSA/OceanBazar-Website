@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
-import { cloudinaryVideoPosterUrl, getMediaUrl } from '@/lib/mediaUrl';
+import { cloudinaryUrl, cloudinaryVideoPosterUrl, getMediaUrl } from '@/lib/mediaUrl';
 import type { ProductImage } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -273,12 +273,14 @@ export default function ProductZoomGallery({ images, title, activeIndex, onSelec
       {images.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
           {images.map((img, i) => {
-            const u = getMediaUrl(img.url);
+            const u = cloudinaryUrl(img.url, { width: 160 }) || getMediaUrl(img.url);
             return (
               <button
                 key={img.id ?? i}
                 type="button"
                 onClick={() => onSelectIndex(i)}
+                aria-label={`View ${img.mediaType === 'video' ? 'video' : 'image'} ${i + 1} of ${images.length}`}
+                aria-current={i === activeIndex ? 'true' : undefined}
                 className={cn(
                   'relative h-[60px] w-[60px] shrink-0 overflow-hidden rounded-lg border-2 transition-colors sm:h-[72px] sm:w-[72px]',
                   i === activeIndex ? 'border-primary' : 'border-border hover:border-primary/50'

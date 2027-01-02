@@ -236,7 +236,7 @@ export default function DashboardPage({
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-crm-text-bright tracking-tight">Executive Dashboard</h2>
+          <h1 className="text-2xl font-bold text-crm-text-bright tracking-tight">Executive Dashboard</h1>
           <p className="text-crm-text-dim text-sm flex items-center gap-2">
             Real-time business performance overview
             <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${liveConnected ? "text-crm-success" : "text-crm-text-muted"}`}>

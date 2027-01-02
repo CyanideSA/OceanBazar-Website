@@ -335,10 +335,14 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                   }
                 }}
               >
-                <div className="flex flex-1 items-center gap-2 rounded-full border border-[#DFC79E] bg-[#FAF8F4] px-4 focus-within:border-[#830283] focus-within:bg-white">
+                <div className="flex flex-1 items-center gap-2 rounded-full border border-[#DFC79E] bg-[#FAF8F4] px-4 focus-within:border-[#830283] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#830283]/20">
                   <Mail className="h-4 w-4 text-[#830283]" />
                   <input
+                    id="footer-newsletter-email"
+                    name="email"
                     type="email"
+                    autoComplete="email"
+                    aria-label={isBn ? 'নিউজলেটার ইমেইল' : 'Newsletter email address'}
                     value={newsletterEmail}
                     onChange={(e) => setNewsletterEmail(e.target.value)}
                     required
@@ -349,10 +353,7 @@ export default function Footer({ initialSettings }: { initialSettings?: Storefro
                 <button
                   type="submit"
                   disabled={newsletterState === 'loading'}
-                  className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#F2E4C6]/65 px-6 text-sm font-extrabold text-white shadow-[0_10px_24px_-8px_rgba(131,2,131,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
-                  style={{
-                    background: 'linear-gradient(100deg, #4B004B 0%, #830283 55%, #C2185B 100%)',
-                  }}
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#4B004B] px-6 text-sm font-bold text-white transition-colors hover:bg-[#830283] active:scale-[0.99] disabled:opacity-50"
                 >
                   {newsletterState === 'loading' ? (isBn ? 'যুক্ত হচ্ছে…' : 'Joining…') : (isBn ? 'সাবস্ক্রাইব' : 'Subscribe')}
                 </button>

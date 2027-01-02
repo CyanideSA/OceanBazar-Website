@@ -16,6 +16,7 @@ import LiveChatLink from '@/components/chat/LiveChatLink';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { AB_TESTS, useAbVariant, trackAbEvent } from '@/lib/abTest';
 import { computePhotoshopEffectCss, type PhotoshopBannerEffect } from '@/lib/photoshopEffect';
+import { cloudinaryUrl } from '@/lib/mediaUrl';
 
 interface HeroOverlayBox {
   text?: string;
@@ -558,7 +559,8 @@ export default function HeroSection({
             const fy = Number.isFinite(Number(s.focalY)) ? Number(s.focalY) : 50;
             const bg = s.bgColor || '#FAF8F4';
             const videoSrc = s.videoUrl || s.mobileVideoUrl;
-            const imageSrc = s.imageUrl || s.mobileImageUrl;
+            const rawImageSrc = s.imageUrl || s.mobileImageUrl;
+            const imageSrc = rawImageSrc ? (cloudinaryUrl(rawImageSrc, { width: 1600 }) || rawImageSrc) : rawImageSrc;
             const useVideo = Boolean((s.mediaType === 'video' || videoSrc) && videoSrc);
 
             const isActiveSlide = i === current;

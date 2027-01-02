@@ -310,7 +310,7 @@ export default function Layout({
       >
         <div className={`flex p-3 mb-1 ${collapsed ? "flex-col items-center gap-2" : "items-center justify-between"}`}>
           <BrandLockup compact={collapsed} />
-          <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-xl hover:bg-crm-bg-hover text-crm-primary hover:text-crm-primary-hover transition-colors" title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          <button type="button" onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-xl hover:bg-crm-bg-hover text-crm-primary hover:text-crm-primary-hover transition-colors" title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {collapsed ? <FiChevronRight size={18} /> : <FiChevronLeft size={18} />}
           </button>
         </div>
@@ -327,7 +327,7 @@ export default function Layout({
         <nav className="flex-1 px-3 space-y-5 custom-scrollbar overflow-y-auto pb-2">
           {visibleGroups.map((group, idx) => (
             <div key={idx} className="space-y-0.5">
-              {!collapsed && <h3 className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</h3>}
+              {!collapsed && <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</p>}
               {group.items.map(item => {
                 const isActive = active === item.key;
                 const badgeVal = item.badgeKey ? liveCounters[item.badgeKey] : null;
@@ -382,10 +382,11 @@ export default function Layout({
                   onClick={() => setAccountOpen(true)}
                   className="p-1.5 rounded-md text-crm-primary hover:bg-crm-bg-hover transition-colors"
                   title="Edit my account & username"
+                  aria-label="Edit my account & username"
                 >
                   <FiEdit2 size={15} />
                 </button>
-                <button onClick={onLogout} className="p-1.5 rounded-md text-crm-text-dim hover:text-crm-danger hover:bg-crm-danger-dim transition-colors" title="Logout">
+                <button type="button" onClick={onLogout} className="p-1.5 rounded-md text-crm-text-dim hover:text-crm-danger hover:bg-crm-danger-dim transition-colors" title="Logout" aria-label="Logout">
                   <FiLogOut size={16} />
                 </button>
               </div>
@@ -404,12 +405,12 @@ export default function Layout({
             >
               <div className="flex items-center justify-between p-4">
                 <BrandLockup />
-                <button onClick={() => setMobileNavOpen(false)} className="p-1.5 text-crm-primary hover:text-crm-primary-hover"><FiX size={20} /></button>
+                <button type="button" onClick={() => setMobileNavOpen(false)} aria-label="Close sidebar" className="p-1.5 text-crm-primary hover:text-crm-primary-hover"><FiX size={20} /></button>
               </div>
               <nav className="flex-1 px-3 space-y-5 overflow-y-auto pb-4">
                 {visibleGroups.map((group, idx) => (
                   <div key={idx} className="space-y-0.5">
-                    <h3 className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</h3>
+                    <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-text-dim mb-1.5">{group.title}</p>
                     {group.items.map(item => (
                       <button key={item.key} onClick={() => onSelectAndClose(item.key)}
                         className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all font-semibold ${active === item.key ? "bg-crm-primary text-white" : "text-crm-text-bright hover:bg-crm-bg-hover"}`}
@@ -436,10 +437,11 @@ export default function Layout({
                     onClick={() => { setMobileNavOpen(false); setAccountOpen(true); }}
                     className="p-1.5 text-crm-primary"
                     title="Edit My Account"
+                    aria-label="Edit My Account"
                   >
                     <FiEdit2 size={16} />
                   </button>
-                  <button onClick={onLogout} className="p-1.5 text-crm-primary hover:text-crm-danger"><FiLogOut size={16} /></button>
+                  <button type="button" onClick={onLogout} aria-label="Logout" title="Logout" className="p-1.5 text-crm-primary hover:text-crm-danger"><FiLogOut size={16} /></button>
                 </div>
               </div>
             </motion.aside>
@@ -498,31 +500,42 @@ export default function Layout({
               onClick={() => setAccountOpen(true)}
               className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors"
               title="My Account & Username"
+              aria-label="My Account & Username"
             >
               <FiUser size={18} />
             </button>
 
             {/* Sound toggle */}
-            <button onClick={onToggleSound}
+            <button type="button" onClick={onToggleSound}
               className={`p-2 rounded-lg transition-colors ${soundEnabled ? "text-crm-primary bg-crm-primary-dim" : "text-crm-text-dim hover:bg-crm-bg-hover"}`}
               title={soundEnabled ? "Mute" : "Unmute"}
+              aria-label={soundEnabled ? "Mute alert sound" : "Unmute alert sound"}
             >
               {soundEnabled ? <FiVolume2 size={18} /> : <FiVolumeX size={18} />}
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 onToggleTheme?.();
               }}
               className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors"
               title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             >
               {theme === "dark" ? <FiSun size={18} /> : <FiMoon size={18} />}
             </button>
 
             {/* Notification bell + dropdown */}
             <div className="relative" ref={notifRef}>
-              <button onClick={() => setNotifOpen(o => !o)} className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen(o => !o)}
+                aria-label="Notifications"
+                title="Notifications"
+                aria-expanded={notifOpen}
+                className="p-2 rounded-lg text-crm-primary hover:bg-crm-bg-hover hover:text-crm-primary-hover transition-colors relative"
+              >
                 <FiBell size={18} />
                 {adminUnreadCount > 0 && (
                   <span className="absolute top-1 right-1 h-4 min-w-[1rem] px-1 bg-crm-danger text-[10px] font-bold text-white rounded-full flex items-center justify-center">

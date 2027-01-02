@@ -261,7 +261,7 @@ export default function Header({ initialFlashSale }: { initialFlashSale?: FlashS
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition active:scale-95"
+                  className="flex h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-[#DFC79E] bg-white text-[#4B004B] transition active:scale-95"
                   aria-label={isBn ? 'মেনু খুলুন' : 'Open menu'}
                   aria-expanded={mobileMenuOpen}
                   data-ob-menu-trigger="mobile"

@@ -93,7 +93,7 @@ export default function HomeBloomPointsSection() {
                     href={`/${locale}/account/points`}
                     className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#4B004B]/25 bg-[#FAF8F4] px-6 py-3 text-sm font-bold text-[#4B004B] transition-colors hover:border-[#830283] hover:text-[#830283]"
                   >
-                    <Coins className="h-4 w-4 text-[#9A742A]" />
+                    <Coins className="h-4 w-4 text-[#82601C]" />
                     <span>{isBn ? 'আমার ব্লুম পয়েন্ট দেখুন' : 'View My Bloom Points'}</span>
                   </Link>
                 ) : (
@@ -102,7 +102,7 @@ export default function HomeBloomPointsSection() {
                     onClick={() => setLoginDialogOpen(true)}
                     className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#4B004B]/25 bg-[#FAF8F4] px-6 py-3 text-sm font-bold text-[#4B004B] transition-colors hover:border-[#830283] hover:text-[#830283]"
                   >
-                    <UserPlus className="h-4 w-4 text-[#9A742A]" />
+                    <UserPlus className="h-4 w-4 text-[#82601C]" />
                     <span>{isBn ? 'ফ্রি মেম্বার হোন' : 'Join Free Now'}</span>
                   </button>
                 )}
@@ -112,7 +112,7 @@ export default function HomeBloomPointsSection() {
             {/* Clean Reward Rate Ledger (Replaces generic fintech credit card mockup) */}
             <div className="lg:col-span-5">
               <div className="rounded-2xl border border-[#E5D7C0] bg-[#FAF8F4] p-5 sm:p-6">
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#9A742A]">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#82601C]">
                   {isBn ? 'পয়েন্ট আয়ের হার' : 'Bloom Points Earn Rates'}
                 </p>
                 <dl className="mt-4 divide-y divide-[#E8DEC8]">
@@ -141,7 +141,7 @@ export default function HomeBloomPointsSection() {
                       <Check className="h-4 w-4 text-emerald-600" />
                       {isBn ? 'চেকআউটে সরাসরি রিডিম করুন' : 'Instant Taka discount at checkout'}
                     </dt>
-                    <dd className="text-xs font-bold text-[#9A742A]">
+                    <dd className="text-xs font-bold text-[#82601C]">
                       {isBn ? 'কোনো ঝামেলা নেই' : 'No expiry'}
                     </dd>
                   </div>
@@ -158,7 +158,7 @@ export default function HomeBloomPointsSection() {
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FAF8F4] border border-[#E5D7C0] text-[#4B004B]">
                     <s.Icon className="h-4 w-4" />
                   </span>
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#9A742A]">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#82601C]">
                     {isBn ? `ধাপ ${s.num}` : `Step ${s.num}`}
                   </span>
                 </div>

@@ -300,7 +300,7 @@ export default function LoginPage({ onLogin, loading }) {
             alt="Blooming Buy"
             className="h-12 w-auto object-contain"
           />
-          <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9A742A]">
+          <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#82601C]">
             Operations &amp; Commerce CRM
           </p>
         </div>
@@ -395,7 +395,7 @@ export default function LoginPage({ onLogin, loading }) {
                       </div>
                     </div>
                     <p className="text-xs text-[#6B5A76] flex items-center gap-2 pt-0.5">
-                      <FiShield className="shrink-0 text-[#9A742A]" size={14} />
+                      <FiShield className="shrink-0 text-[#82601C]" size={14} />
                       Google Authenticator 2FA required on the next step.
                     </p>
                   </>

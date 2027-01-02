@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { categoriesApi } from '@/lib/api';
+import { cloudinaryUrl } from '@/lib/mediaUrl';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import type { CategoryProductBannerGroup, CategoryProductBannerSlide } from '@/lib/fetchStorefrontCatalog';
 import type { ProductDetail } from '@/types';
@@ -250,10 +251,10 @@ export default function CategoryProductBannerSlider({ product }: { product: Prod
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={s.imageUrl}
+                  src={cloudinaryUrl(s.imageUrl, { width: 1600 }) || s.imageUrl}
                   alt={s.alt || matchedGroup?.categoryName || 'Category Banner'}
                   className="h-full w-full object-cover"
-                  loading={i === 0 ? 'eager' : 'lazy'}
+                  loading="lazy"
                 />
               );
 

@@ -61,6 +61,11 @@ export default async function HomePage(props: { params: Promise<{ locale: string
   return (
     <>
       <HomeWebPageJsonLd locale={params.locale} />
+      <h1 className="sr-only">
+        {params.locale === 'bn'
+          ? 'Blooming Buy — বাংলাদেশের আসল স্কিনকেয়ার, প্রেস-অন নেলস, হেয়ার কেয়ার ও গহনা'
+          : 'Blooming Buy — Authentic Skincare, Press-On Nails, Hair Care & Ornaments in Bangladesh'}
+      </h1>
       <HomePageContent catalog={catalog} />
     </>
   );

@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Clock, Pin, Play } from 'lucide-react';
 import { blogApi } from '@/lib/api';
+import { cloudinaryUrl } from '@/lib/mediaUrl';
 import type { BlogPostSummary } from '@/lib/blog';
 
 interface HomeBlogSlideshowProps {
@@ -98,7 +99,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
         {/* Header */}
         <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1.5">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#9A742A]">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#82601C]">
               {isBn ? 'ব্লুমিং ব্লগ · স্টোরি ও গাইড' : 'Blooming Blog · Stories & Guides'}
             </p>
             <h2
@@ -177,7 +178,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                   >
                     {slide.coverImageUrl ? (
                       <img
-                        src={slide.coverImageUrl}
+                        src={cloudinaryUrl(slide.coverImageUrl, { width: 960 })}
                         alt={slide.title}
                         className="max-h-[456px] w-auto max-w-full rounded-2xl object-contain transition-transform duration-700 group-hover:scale-[1.02]"
                       />
@@ -191,7 +192,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                     <div className="absolute left-4 top-4 flex flex-wrap items-center gap-2">
                       {slide.isPinned && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#F2E4C6] px-3 py-1 text-xs font-bold text-[#4B004B] shadow-sm">
-                          <Pin className="h-3.5 w-3.5 text-[#9A742A]" />
+                          <Pin className="h-3.5 w-3.5 text-[#82601C]" />
                           {isBn ? 'পিন করা' : 'Pinned'}
                         </span>
                       )}
@@ -227,7 +228,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                           </span>
                         )}
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5 text-[#9A742A]" />
+                          <Clock className="h-3.5 w-3.5 text-[#82601C]" />
                           {isBn ? `${slide.readingTimeMin} মিনিট পড়া` : `${slide.readingTimeMin} min read`}
                         </span>
                       </div>
@@ -252,7 +253,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
 
                       {Array.isArray(slide.linkedProducts) && slide.linkedProducts.length > 0 && (
                         <div className="pt-2">
-                          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#9A742A]">
+                          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#82601C]">
                             {isBn ? 'এই পোস্টে সংযুক্ত পণ্য' : 'Featured in this post'}
                           </p>
                           <div className="flex flex-wrap items-center gap-2">
@@ -324,7 +325,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                       {p.coverImageUrl ? (
                         <img src={p.coverImageUrl} alt={p.title} className="h-full w-full object-contain" />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[#9A742A]">
+                        <div className="flex h-full w-full items-center justify-center text-[#82601C]">
                           <BookOpen className="h-4 w-4" />
                         </div>
                       )}
@@ -384,7 +385,7 @@ export default function HomeBlogSlideshow({ initialPosts = [] }: HomeBlogSlidesh
                     <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
                       {p.isPinned && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#F2E4C6] px-2.5 py-0.5 text-[11px] font-bold text-[#4B004B]">
-                          <Pin className="h-3 w-3 text-[#9A742A]" /> {isBn ? 'পিন করা' : 'Pinned'}
+                          <Pin className="h-3 w-3 text-[#82601C]" /> {isBn ? 'পিন করা' : 'Pinned'}
                         </span>
                       )}
                       {p.groups?.[0] && (

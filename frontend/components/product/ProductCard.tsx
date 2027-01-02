@@ -13,7 +13,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useWishlistStore } from '@/stores/wishlistStore';
 import { useNormalizedCart } from '@/hooks/useNormalizedCart';
 import { calculatePrice } from '@/lib/pricing';
-import { getMediaUrl } from '@/lib/mediaUrl';
+import { getMediaUrl, cloudinaryUrl } from '@/lib/mediaUrl';
 import { cn } from '@/lib/utils';
 import { useStorefrontSettings } from '@/lib/useStorefrontSettings';
 import { useToast } from '@/hooks/useToast';
@@ -109,6 +109,7 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
   const showProductReviews = Boolean(settings?.showProductReviews) || settings?.useDisplayOrderBoost !== false;
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [activeImgIdx, setActiveImgIdx] = useState(0);
+  const [hasCycled, setHasCycled] = useState(false);
   const userType = user?.userType ?? 'retail';
 
   // Live cart reflection — reverses colors & disables button once product is in cart
@@ -118,12 +119,14 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
   );
 
   // Build list of static raster images (jpg/jpeg/png/webp only — zero videos/gifs)
+  // Served via Cloudinary f_auto,q_auto,w_... to avoid multi-megabyte raw image downloads
   const cardImages = useMemo(() => {
     const urls: string[] = [];
     const seen = new Set<string>();
+    const imgWidth = compact ? 380 : 540;
     const pushIfValid = (u?: string | null, mediaType?: string | null) => {
       if (!isStaticCardImage(u, mediaType)) return;
-      const resolved = getMediaUrl(u!);
+      const resolved = cloudinaryUrl(u!, { width: imgWidth }) || getMediaUrl(u!);
       if (!resolved || seen.has(resolved) || failedSrcs[resolved]) return;
       seen.add(resolved);
       urls.push(resolved);
@@ -136,16 +139,18 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
       }
     }
     return urls;
-  }, [product.primaryImage, product.images, failedSrcs]);
+  }, [product.primaryImage, product.images, failedSrcs, compact]);
 
   // 7-second repeating crossfade between product images
   useEffect(() => {
     setActiveImgIdx(0);
+    setHasCycled(false);
   }, [product.id]);
 
   useEffect(() => {
     if (cardImages.length <= 1) return;
     const id = window.setInterval(() => {
+      setHasCycled(true);
       setActiveImgIdx((prev) => (prev + 1) % cardImages.length);
     }, 7000);
     return () => window.clearInterval(id);
@@ -282,13 +287,13 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
       aria-label={isBn ? 'উইশলিস্ট' : 'Add to wishlist'}
       className={cn(
         'flex items-center justify-center rounded-full border transition-all active:scale-90',
-        compact ? 'h-6 w-6' : 'h-8 w-8',
+        compact ? 'h-8 w-8 min-h-[32px] min-w-[32px]' : 'h-9 w-9 min-h-[36px] min-w-[36px]',
         wishHas
           ? 'border-[#BE123C]/40 bg-[#FFF1F2] text-[#BE123C]'
           : 'border-[#EADBC0] bg-white/95 text-[#6E5A7A] hover:border-[#830283]/40 hover:text-[#830283]',
       )}
     >
-      <Heart className={cn(compact ? 'h-3 w-3' : 'h-4 w-4', wishHas && 'fill-current')} />
+      <Heart className={cn(compact ? 'h-3.5 w-3.5' : 'h-4 w-4', wishHas && 'fill-current')} />
     </button>
   );
 
@@ -334,8 +339,10 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
         </div>
       );
     }
-    return cardImages.map((srcUrl, idx) => {
-      const isActive = idx === activeImgIdx % cardImages.length;
+    // Mount only the primary image on initial load; hydrate secondary crossfade frames after first 7s cycle
+    const visibleImages = hasCycled ? cardImages : cardImages.slice(0, 1);
+    return visibleImages.map((srcUrl, idx) => {
+      const isActive = idx === activeImgIdx % visibleImages.length;
       return (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -346,7 +353,7 @@ function ProductCard({ product, variant = 'vertical', compact = false }: Props) 
             'absolute inset-0 h-full w-full object-contain p-2 transition-opacity duration-700 ease-in-out sm:p-2.5',
             isActive ? 'z-[2] opacity-100 group-hover:scale-105 transition-all' : 'z-[1] opacity-0 pointer-events-none',
           )}
-          loading={idx === 0 ? 'lazy' : 'lazy'}
+          loading="lazy"
           decoding="async"
           onError={() => setFailedSrcs((prev) => ({ ...prev, [srcUrl]: true }))}
         />

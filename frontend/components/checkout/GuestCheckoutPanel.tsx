@@ -437,7 +437,7 @@ export default function GuestCheckoutPanel({ cart }: Props) {
         {/* ═══ EXPRESS GUEST CHECKOUT HEADER ═══ */}
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-[#EADBC0] pb-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9A742A]">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#82601C]">
               {isBn ? 'দ্রুত গেস্ট অর্ডার · অ্যাকাউন্ট লাগবে না' : 'Express Checkout · No Account Needed'}
             </p>
             <h1 className="mt-0.5 font-serif text-2xl font-bold tracking-tight text-[#4B004B] sm:text-3xl">
